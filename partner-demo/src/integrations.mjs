@@ -1,7 +1,9 @@
 // The two apps of the sample client, and how their records line up.
 // For another client, change the app names and the field readers here.
 export const APPS = {
-  crm: { integration: 'hubspot', contacts: 'contacts' },
+  // HubSpot returns only email, firstname and lastname unless it is asked for
+  // more, so the contacts read names the properties the matching needs.
+  crm: { integration: 'hubspot', contacts: 'contacts', contactsQuery: { properties: 'email,firstname,lastname,company' } },
   accounting: { integration: 'quickbooks', customers: 'customers', invoices: 'invoices' },
 }
 

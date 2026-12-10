@@ -71,7 +71,7 @@ AI agent ── MCP (one server per connected account) ──> api.truto.one
 
 - The server creates link tokens (`POST /link-token`). The browser never sees the API token.
 - The demo user is one Truto tenant, `northwind-dental` (set `DEMO_TENANT_ID` in `.env` to change it). The tenant owns the HubSpot and the QuickBooks account.
-- The **Customers** page reads `GET /proxy/contacts`, `GET /proxy/customers` and `GET /proxy/invoices`, following `next_cursor`, and joins them in [`src/integrations.mjs`](src/integrations.mjs). The Proxy API returns each app's data as the app sends it.
+- The **Customers** page reads `GET /proxy/contacts` (with `properties=email,firstname,lastname,company`, because HubSpot leaves out `company` unless asked), `GET /proxy/customers` and `GET /proxy/invoices`, following `next_cursor`, and joins them in [`src/integrations.mjs`](src/integrations.mjs). The Proxy API returns each app's data as the app sends it.
 - If an app rate-limits a call, Truto passes the `429` on. The app waits as long as `Retry-After` says, then tries again ([`src/truto.mjs`](src/truto.mjs)).
 - The webhook endpoint checks `X-Truto-Signature` on the raw body, drops repeated deliveries, and keeps each account's status ([`src/webhooks.mjs`](src/webhooks.mjs)). The **Connect apps** page also reads the accounts from Truto, so it works before your webhook is set up.
 - The MCP servers are read-only (`"methods": ["read"]`) and expire after 7 days. They are named `truto-partner-demo`: clicking **Create MCP servers** again replaces them, and **Delete MCP servers** removes them. Servers you made yourself are left alone.

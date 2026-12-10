@@ -63,10 +63,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       }
       const crm = find(APPS.crm.integration)
       const accounting = find(APPS.accounting.integration)
-      const read = (account, resource) =>
-        truto.listAll(`/proxy/${encodeURIComponent(resource)}`, { integrated_account_id: account.id, limit: 100 }, { max: MAX_RECORDS })
+      const read = (account, resource, query = {}) =>
+        truto.listAll(`/proxy/${encodeURIComponent(resource)}`, { ...query, integrated_account_id: account.id, limit: 100 }, { max: MAX_RECORDS })
       const [contacts, customers, invoices] = await Promise.all([
-        read(crm, APPS.crm.contacts),
+        read(crm, APPS.crm.contacts, APPS.crm.contactsQuery),
         read(accounting, APPS.accounting.customers),
         read(accounting, APPS.accounting.invoices),
       ])

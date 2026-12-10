@@ -108,6 +108,11 @@ describe('Customers', () => {
     assert.ok(html.includes('&lt;b&gt;Example&lt;/b&gt;'), 'app data is escaped')
     assert.ok(!html.includes('<b>Example</b>'))
     assert.deepEqual(callsTo('GET', '/proxy/invoices')[0].query, { integrated_account_id: quickbooks.id, limit: '100' })
+    assert.deepEqual(callsTo('GET', '/proxy/contacts')[0].query, {
+      properties: 'email,firstname,lastname,company',
+      integrated_account_id: hubspot.id,
+      limit: '100',
+    }, 'asks HubSpot for the company property the matching reads')
   })
 
   test('says which app to connect when one is missing', async () => {
