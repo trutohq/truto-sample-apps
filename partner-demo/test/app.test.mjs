@@ -56,7 +56,8 @@ describe('Connect apps', () => {
     assert.equal(res.status, 200)
     assert.match(html, /data-integration="hubspot"/)
     assert.match(html, /data-integration="quickbooks"/)
-    for (const account of sampleAccounts()) assert.ok(html.includes(account.id))
+    for (const account of sampleAccounts()) assert.ok(html.includes(account.id.slice(0, 8)))
+    assert.match(html, /<td class="status-active">Active<\/td>/)
     assert.equal(callsTo('GET', '/integrated-account')[0].query.tenant_id, 'northwind-dental')
   })
 
@@ -189,7 +190,8 @@ describe('Agent access', () => {
     })
     await post('/api/mcp')
     const html = await (await post('/api/mcp/delete')).text()
-    assert.match(html, /Deleted 2 MCP server/)
+    assert.match(html, /Deleted 2 MCP servers\./)
+    assert.match(await (await post('/api/mcp/delete')).text(), /No MCP servers to delete\./)
     assert.deepEqual(fake.state.servers.map((s) => s.name), ['my-own-agent'])
   })
 
@@ -266,10 +268,10 @@ describe('webhooks', () => {
     assert.ok(html.includes('3da3'))
     await signedWebhook(event('e2', 'integrated_account:authentication_error'))
     html = await (await app.request('/')).text()
-    assert.match(html, /Sign-in stopped working: connect it again/)
+    assert.match(html, /<td class="status-reconnect">Reconnect<\/td>/)
     await signedWebhook(event('e3', 'integrated_account:reactivated'))
     html = await (await app.request('/')).text()
-    assert.ok(!html.includes('Sign-in stopped working'))
+    assert.ok(!html.includes('>Reconnect<'))
   })
 
   test('drops a repeated delivery of the same event id', async () => {

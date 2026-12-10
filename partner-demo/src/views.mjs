@@ -2,7 +2,9 @@
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
-const money = (n) => Number(n).toFixed(2)
+const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const STATUS_LABELS = { active: 'Active', reconnect: 'Reconnect' }
+const statusLabel = (status) => STATUS_LABELS[status] || String(status ?? '').replace(/^./, (c) => c.toUpperCase())
 
 function layout(title, body, { script } = {}) {
   return `<!doctype html>
@@ -36,11 +38,14 @@ function layout(title, body, { script } = {}) {
   .note { padding: 12px 16px; border-radius: 6px; background: #fff7e0; border: 1px solid #f0d58a; margin: 16px 0; }
   .error { background: #fdecec; border-color: #f1b0b0; }
   pre { background: #fff; border: 1px solid #e5e5e5; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
-  @media (max-width: 480px) { header { padding: 0 16px; } main { padding: 24px 16px; } nav { gap: 16px; } }
+  @media (max-width: 480px) { header { padding: 0 16px; } main { padding: 24px 16px; } nav { gap: 16px; } th, td { padding: 8px; } .invoice { white-space: normal; } .owed-col { display: none; } td .owed-inline { display: block; } }
   .nowrap { white-space: nowrap; }
-  .id { word-break: break-all; font-size: 14px; }
+  .id { overflow-wrap: anywhere; font-size: 14px; }
+  .invoice { white-space: nowrap; }
+  .owed-inline { display: none; font-weight: 600; }
   .status-reconnect { color: #a33; font-weight: 600; }
   .muted { color: #666; }
+  .done { padding: 12px 16px; border-radius: 6px; background: #fff; border: 1px solid #e5e5e5; margin: 16px 0; }
 </style>
 </head>
 <body>
@@ -67,9 +72,7 @@ export function errorNote(message) {
 export function connectPage({ accounts, apps, error }) {
   const rows = accounts
     .map(
-      (a) => `<tr><td>${esc(a.label)}</td><td class="status-${esc(a.status)}">${
-        a.status === 'reconnect' ? 'Sign-in stopped working: connect it again' : esc(a.status)
-      }</td><td class="muted id">${esc(a.id)}</td></tr>`
+      (a) => `<tr><td>${esc(a.label)}</td><td class="status-${esc(a.status)}">${esc(statusLabel(a.status))}</td><td class="muted id">${esc(String(a.id).slice(0, 8))}</td></tr>`
     )
     .join('')
   return layout(
@@ -96,11 +99,11 @@ export function customersPage({ rows, counts, error }) {
   if (rows.length === 0) {
     body += '<p>No contact has an unpaid invoice. Contacts and customers are matched by email, then by company name.</p>'
   } else {
-    body += `<div class="table-wrap"><table><thead><tr><th>Contact</th><th>Open invoices</th><th class="num">Owed</th></tr></thead><tbody>${rows
+    body += `<div class="table-wrap"><table><thead><tr><th>Contact</th><th>Open invoices</th><th class="num owed-col">Owed</th></tr></thead><tbody>${rows
       .map(
-        ({ contact, invoices, owed }) => `<tr><td>${esc(contact.name)}<br><span class="muted id">${esc(contact.email || '')}</span></td><td>${invoices
-          .map((i) => `<span class="nowrap">#${esc(i.number)}: ${money(i.balance)}</span>${i.dueDate ? ` <span class="muted nowrap">due ${esc(i.dueDate)}</span>` : ''}`)
-          .join('<br>')}</td><td class="num">${money(owed)}</td></tr>`
+        ({ contact, invoices, owed }) => `<tr><td>${esc(contact.name)}<br><span class="muted id">${esc(contact.email || '')}</span><span class="owed-inline">Owed ${money(owed)}</span></td><td>${invoices
+          .map((i) => `<span class="invoice">#${esc(i.number)}: ${money(i.balance)}</span>${i.dueDate ? ` <span class="muted nowrap">due ${esc(i.dueDate)}</span>` : ''}`)
+          .join('<br>')}</td><td class="num owed-col">${money(owed)}</td></tr>`
       )
       .join('')}</tbody></table></div>`
   }
@@ -111,7 +114,7 @@ export function agentPage({ servers, snippets, deleted, error, expiresInDays }) 
   let body = `<h1>Agent access</h1>
 <p>Give an AI agent read-only access to each connected app, through one MCP server per account. Each server stops working after ${expiresInDays} days.</p>
 ${error ? errorNote(error) : ''}
-${deleted !== undefined ? `<p class="note">Deleted ${deleted} MCP server(s).</p>` : ''}
+${deleted !== undefined ? `<p class="done" role="status">${deleted === 0 ? 'No MCP servers to delete.' : `Deleted ${deleted} MCP server${deleted === 1 ? '' : 's'}.`}</p>` : ''}
 <div class="actions">
   <form method="post" action="/api/mcp"><button>Create MCP servers</button></form>
   <form method="post" action="/api/mcp/delete"><button class="secondary">Delete MCP servers</button></form>

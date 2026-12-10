@@ -146,7 +146,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
 
 export function clientSnippets(servers) {
   return {
-    claudeCode: servers.map((s) => `claude mcp add --transport http ${s.key} ${s.url}`).join('\n'),
+    claudeCode: servers.map((s) => `claude mcp add --transport http ${s.key} ${s.url}`).join('\n\n'),
     cursor: JSON.stringify({ mcpServers: Object.fromEntries(servers.map((s) => [s.key, { url: s.url }])) }, null, 2),
   }
 }

@@ -13,7 +13,7 @@ It runs on Truto's **Free plan**, for as long as you like: it uses the Proxy API
 | **Connect apps** page | The user connects HubSpot and QuickBooks. | Truto Link (`@truto/truto-link-sdk`) |
 | **Customers** page | Lists CRM contacts next to their unpaid invoices. | Proxy API |
 | **Agent access** page | Creates a read-only MCP server for each connected app and shows the setup for Claude Code or Cursor. | Per-account MCP servers |
-| Webhook endpoint | Saves each account when it connects. Shows a "connect it again" note when its sign-in stops working. | Truto webhooks |
+| Webhook endpoint | Saves each account when it connects. Marks an account "Reconnect" when its sign-in stops working. | Truto webhooks |
 
 ## Before you start
 
@@ -92,11 +92,11 @@ The demo uses two connections, a few dozen API calls each time you open **Custom
 | `This integration is not yet AI-ready` | The app has no tools an agent can use yet. Contact support@truto.one. |
 | `Maximum of 3 tokens allowed per integrated account` | The account already has as many MCP servers as your plan allows. Delete one under **Integrated Accounts → the account → MCP Servers**, then try again. |
 | Webhooks answer `401` | `TRUTO_WEBHOOK_SECRET` in `.env` is not the secret of the webhook that sends them. |
-| QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys. |
+| QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys and click **Save**. |
 
 ## Use it for a client project
 
-- Run it in the client's own Truto team. See [Build client projects on Truto](https://truto.one/docs/).
+- Run it in the client's own Truto team. See the [Truto docs](https://truto.one/docs/).
 - Change the app names and field readers in [`src/integrations.mjs`](src/integrations.mjs) to the client's apps.
 - Set the client's own OAuth apps before go-live, so its name shows on each consent screen.
 
