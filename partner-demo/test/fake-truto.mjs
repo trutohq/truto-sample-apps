@@ -45,8 +45,11 @@ export async function startFakeTruto({
   mcpLimit = 3,
   pageSize = 1,
   now = () => Date.now(),
+  rateLimitOnce = [],
 } = {}) {
   const state = { accounts, servers: [], calls: [], nextId: 1 }
+  // Paths that answer 429 once, as an app's rate limit passed on by Truto.
+  const limited = new Set(rateLimitOnce)
 
   const send = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -75,6 +78,11 @@ export async function startFakeTruto({
       }
       const tools = toolsOf(account).filter((t) => matchesMethods(t.method, found.config?.methods))
       return send(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: tools.map((t) => ({ name: t.name, inputSchema: { type: 'object' } })) } })
+    }
+
+    if (limited.delete(url.pathname)) {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '1' })
+      return res.end(JSON.stringify({ statusCode: 429, error: 'Too Many Requests', message: 'Rate limited' }))
     }
 
     // Every other call needs `Authorization: Bearer <API token>` (openapi.yml BearerAuth).

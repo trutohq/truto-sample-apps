@@ -2,19 +2,19 @@
   "name": "truto-partner-demo",
   "version": "1.0.0",
   "private": true,
-  "description": "A sample client project on Truto: one CRM and one accounting app, read through the Proxy API and given to an AI agent through each account's MCP server.",
+  "description": "A sample client app on Truto: users connect HubSpot and QuickBooks, see contacts with unpaid invoices through the Proxy API, and give an AI agent read-only MCP servers.",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22.12"
   },
   "scripts": {
-    "connect": "node --env-file=.env scripts/connect.mjs",
-    "accounts": "node --env-file=.env scripts/accounts.mjs",
-    "proxy": "node --env-file=.env scripts/proxy-demo.mjs",
-    "mcp": "node --env-file=.env scripts/create-mcp.mjs",
-    "mcp:check": "node --env-file=.env scripts/check-mcp.mjs",
-    "cleanup": "node --env-file=.env scripts/cleanup.mjs",
+    "dev": "node --env-file=.env --watch src/main.mjs",
+    "start": "node --env-file=.env src/main.mjs",
     "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "5.0.1"
   }
 }

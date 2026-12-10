@@ -1,4 +1,4 @@
-// Reads the demo's settings from the environment (load them with `node --env-file=.env`).
+// Reads the demo's settings from the environment (`node --env-file=.env`).
 export const DEFAULT_API_URL = 'https://api.truto.one'
 export const DEFAULT_TENANT_ID = 'northwind-dental'
 
@@ -12,7 +12,9 @@ export function loadConfig(env = process.env) {
   return {
     token,
     apiUrl: (env.TRUTO_API_URL || DEFAULT_API_URL).replace(/\/+$/, ''),
-    tenantId: (env.TENANT_ID || DEFAULT_TENANT_ID).trim(),
-    serversFile: env.MCP_SERVERS_FILE || '.mcp-servers.json',
+    tenantId: (env.DEMO_TENANT_ID || DEFAULT_TENANT_ID).trim(),
+    webhookSecret: (env.TRUTO_WEBHOOK_SECRET || '').trim(),
+    dataFile: env.DATA_FILE || '.data/accounts.json',
+    port: Number(env.PORT) || 3000,
   }
 }
