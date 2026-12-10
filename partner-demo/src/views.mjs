@@ -35,7 +35,7 @@ function layout(title, body, { script } = {}) {
   .apps { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0 24px; }
   .note { padding: 12px 16px; border-radius: 6px; background: #fff7e0; border: 1px solid #f0d58a; margin: 16px 0; }
   .error { background: #fdecec; border-color: #f1b0b0; }
-  pre { background: #fff; border: 1px solid #e5e5e5; padding: 12px; overflow-x: auto; font-size: 13px; }
+  pre { background: #fff; border: 1px solid #e5e5e5; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
   @media (max-width: 480px) { header { padding: 0 16px; } main { padding: 24px 16px; } nav { gap: 16px; } }
   .nowrap { white-space: nowrap; }
   .id { word-break: break-all; font-size: 14px; }

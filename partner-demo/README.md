@@ -18,22 +18,22 @@ It runs on Truto's **Free plan**, for as long as you like: it uses the Proxy API
 ## Before you start
 
 - A Truto team. Sign up free, with no card, at [app.truto.one/signup](https://app.truto.one/signup).
-- Node.js 22 or later.
+- [Node.js](https://nodejs.org/en/download) 22.12 or later.
 - A HubSpot account you can connect. A free HubSpot account works.
 - An [Intuit developer account](https://developer.intuit.com/) with a QuickBooks sandbox company (free). ([QuickBooks guide](https://truto.one/docs/integration-guides/quickbooks))
-- A tunnel to your machine, such as `cloudflared` or `ngrok`, so Truto can reach your webhook endpoint.
+- A tunnel to your machine, so Truto can reach your webhook endpoint: [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or [ngrok](https://ngrok.com/download).
 
 ## 1. Set up Truto
 
 1. In the [Catalog](https://app.truto.one/catalog/integrations), install **HubSpot** and **QuickBooks** in your `development` environment.
 2. Give QuickBooks your own Intuit app. On the Free plan, Truto's own QuickBooks app works only during your first 30 days; your own app keeps working.
-   1. In the [Intuit developer portal](https://developer.intuit.com/), create an app with the **Accounting** scope (`com.intuit.quickbooks.accounting`).
-   2. Add the redirect URI `https://api.truto.one/connect/quickbooks/callback` to its development keys.
-   3. Enter its Client ID and Client Secret on the installed QuickBooks integration. ([Overriding OAuth credentials](https://truto.one/docs/guides/integrations/overriding-oauth-credentials))
+   1. Sign up at the [Intuit developer portal](https://developer.intuit.com/) and create an app. Sign-up asks for a workspace name and a legal name and address: your own name and address are fine. Intuit shows a note about platform fees; they apply to apps used in production, not to the sandbox this demo uses. Truto asks for the accounting scope (`com.intuit.quickbooks.accounting`) when you connect, so you don't need to pick one on the app.
+   2. In the app's development keys, add the redirect URI `https://api.truto.one/connect/quickbooks/callback` and click **Save**. Without Save, connecting fails with Intuit's "redirect_uri is invalid".
+   3. In Truto, open **Integrations → QuickBooks → Authentication**, turn on **Use your own OAuth settings**, paste the app's Client ID and Client Secret, and click **Save**. ([Overriding OAuth credentials](https://truto.one/docs/guides/integrations/overriding-oauth-credentials))
 
    HubSpot uses Truto's own HubSpot app, so it needs nothing more.
 3. Create an API token in **Settings → API tokens**, in the same environment. ([Creating API tokens](https://truto.one/docs/guides/api-tokens/creating-api-tokens))
-4. Start your tunnel to port 3000, for example `cloudflared tunnel --url http://127.0.0.1:3000`. Create a webhook to `https://<your-tunnel>/webhooks/truto` for the `integrated_account` events, and copy its signing secret. ([Creating a webhook](https://truto.one/docs/guides/webhooks/creating-a-webhook-through-ui))
+4. In a terminal of its own, start your tunnel to port 3000, for example `cloudflared tunnel --url http://127.0.0.1:3000`, and keep it running while you use the demo. Create a webhook to `https://<your-tunnel>/webhooks/truto` for the `integrated_account` events, turn on its **Active** switch (it is off by default, and no events arrive without it), and copy its signing secret. A quick tunnel gets a new address each time it starts: when it does, change the webhook's URL to the new one. ([Creating a webhook](https://truto.one/docs/guides/webhooks/creating-a-webhook-through-ui))
 
 ## 2. Run the app
 
