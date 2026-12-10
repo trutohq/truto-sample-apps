@@ -103,7 +103,7 @@ describe('Customers', () => {
     hubspot.data.contacts = [{ id: '101', properties: { firstname: 'Pat', lastname: '<b>Example</b>', email: 'pat@example.com' } }]
     await start({ accounts: [hubspot, quickbooks] })
     const html = await (await app.request('/customers')).text()
-    assert.match(html, /#1009: 120\.00, due 2026-12-01/)
+    assert.match(html, /#1009: 120\.00<\/span> <span class="muted nowrap">due 2026-12-01/)
     assert.ok(!html.includes('#1010'), 'paid invoices are left out')
     assert.ok(html.includes('&lt;b&gt;Example&lt;/b&gt;'), 'app data is escaped')
     assert.ok(!html.includes('<b>Example</b>'))
