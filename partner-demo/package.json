@@ -1,0 +1,20 @@
+{
+  "name": "truto-partner-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A sample client app on Truto: users connect HubSpot and QuickBooks, see contacts with unpaid invoices through the Proxy API, and give an AI agent read-only MCP servers.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node --env-file=.env --watch src/main.mjs",
+    "start": "node --env-file=.env src/main.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "hono": "5.0.1"
+  }
+}

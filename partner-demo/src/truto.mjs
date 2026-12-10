@@ -1,0 +1,99 @@
+// A small client for the Truto API: Bearer token, JSON, paging, a retry on
+// 429, and errors that keep the API's own message.
+
+export class TrutoApiError extends Error {
+  constructor(status, method, path, body) {
+    const detail =
+      (body && typeof body === 'object' && (body.message || body.error)) ||
+      (typeof body === 'string' && body) ||
+      'no message'
+    super(`Truto answered ${status} to ${method} ${path}: ${detail}`)
+    this.name = 'TrutoApiError'
+    this.status = status
+    this.body = body
+  }
+}
+
+const MAX_ATTEMPTS = 3
+const MAX_WAIT_MS = 60_000
+
+// Seconds or an HTTP date, as Retry-After allows; 1 second when missing.
+export function retryAfterMs(header, now = Date.now()) {
+  if (!header) return 1000
+  const seconds = Number(header)
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now
+  return Math.min(Math.max(Number.isFinite(ms) ? ms : 1000, 0), MAX_WAIT_MS)
+}
+
+export function createTrutoClient({
+  token,
+  apiUrl,
+  fetchImpl = fetch,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+}) {
+  async function request(method, path, { query, body } = {}) {
+    const url = new URL(apiUrl + path)
+    for (const [key, value] of Object.entries(query || {})) {
+      if (value === undefined || value === null) continue
+      url.searchParams.set(key, String(value))
+    }
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetchImpl(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      // Truto passes an app's rate limit on as 429 and does not retry Proxy
+      // calls itself: wait as long as Retry-After says, then try again.
+      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
+        await response.text()
+        await sleep(retryAfterMs(response.headers.get('retry-after')))
+        continue
+      }
+      const text = await response.text()
+      let parsed = text
+      try {
+        parsed = text ? JSON.parse(text) : null
+      } catch {
+        // Not JSON: keep the text, so the error shows what came back.
+      }
+      if (!response.ok) throw new TrutoApiError(response.status, method, path, parsed)
+      return parsed
+    }
+  }
+
+  // Follows next_cursor, with the same query, until it is null or `max` items are read.
+  async function listAll(path, query = {}, { max = Infinity } = {}) {
+    const items = []
+    let cursor
+    do {
+      const page = await request('GET', path, { query: { ...query, next_cursor: cursor } })
+      items.push(...(page?.result || []))
+      cursor = page?.next_cursor || undefined
+    } while (cursor && items.length < max)
+    return items.slice(0, max)
+  }
+
+  return {
+    request,
+    listAll,
+    get: (path, query) => request('GET', path, { query }),
+    post: (path, body) => request('POST', path, { body }),
+    delete: (path) => request('DELETE', path),
+  }
+}
+
+// Hides the secret part of an MCP URL, for logs: https://api.truto.one/mcp/trtmcp_…1a2b
+export function redact(secret) {
+  const s = String(secret)
+  const at = s.indexOf('/mcp/')
+  const head = at >= 0 ? s.slice(0, at + 5) : ''
+  const token = at >= 0 ? s.slice(at + 5) : s
+  if (token.length <= 12) return `${head}…`
+  const prefix = token.startsWith('trtmcp_') ? 'trtmcp_' : ''
+  return `${head}${prefix}…${token.slice(-4)}`
+}
