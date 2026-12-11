@@ -1,0 +1,105 @@
+import type * as React from 'react'
+import { Link } from 'react-router'
+import { AlertTriangle, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ApiError, type Collections } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
+
+// What the numbers leave out: lists that stopped at the record cap, and
+// customers who owe money but share an email. Shown on Overview and Collections.
+export function DataNotes({ data, className }: { data: Collections; className?: string }) {
+  const leftOut = data.leftOut.flatMap((g) => g.customers)
+  if (!data.capped.length && !leftOut.length) return null
+  return (
+    <div className={cn('space-y-2 text-sm text-muted-foreground', className)}>
+      {data.capped.length > 0 && (
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Showing the first {data.maxRecords.toLocaleString('en-US')} {list(data.capped)}, so the totals may miss some.
+          </span>
+        </p>
+      )}
+      {leftOut.length > 0 && (
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Left out: {list(leftOut)}. {leftOut.length === 1 ? 'This customer shares' : 'These customers share'} an email with another QuickBooks
+            customer, so Chasewell can't tell which HubSpot contact is theirs. Give each customer its own email in QuickBooks to include them.
+          </span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The empty state of Overview and Collections. When everyone who owes money
+// was left out, it says so instead of "No one owes you money".
+export function NothingOwed({ data }: { data: Collections }) {
+  const leftOut = data.leftOut.length > 0
+  return (
+    <>
+      <EmptyState icon={leftOut ? <Info /> : <PartyPopper />} title={leftOut ? 'No customers to show.' : 'No one owes you money.'}>
+        {leftOut ? 'Everyone who owes money shares an email with another customer.' : 'Every invoice is paid.'}
+      </EmptyState>
+      <DataNotes data={data} className="border-t px-6 py-4" />
+    </>
+  )
+}
+
+export function EmptyState({
+  icon,
+  title,
+  children,
+  action,
+  className,
+}: {
+  icon: React.ReactNode
+  title: string
+  children?: React.ReactNode
+  action?: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cn('flex flex-col items-center px-6 py-14 text-center', className)}>
+      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-700 [&_svg]:size-6">{icon}</span>
+      <h2 className="text-base font-semibold">{title}</h2>
+      {children && <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">{children}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  )
+}
+
+// The state of a screen whose data could not load. "Not connected" and
+// "needs reconnect" answers send the user to Connections instead.
+export function LoadError({ error, retry, what }: { error: unknown; retry: () => void; what: string }) {
+  if (error instanceof ApiError && (error.code === 'not_connected' || error.code === 'needs_reconnect')) {
+    return (
+      <EmptyState
+        icon={<PlugZap />}
+        title={error.code === 'not_connected' ? 'Connect your apps' : 'Reconnect your apps'}
+        action={
+          <Button asChild size="lg">
+            <Link to="/connections">Go to Connections</Link>
+          </Button>
+        }
+      >
+        {error.message}
+      </EmptyState>
+    )
+  }
+  return (
+    <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
+      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-700">
+        <AlertTriangle className="size-6" />
+      </span>
+      <h2 className="text-base font-semibold">Couldn't load {what}.</h2>
+      <p className="mt-1.5 max-w-md text-sm break-words text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
+      <Button variant="outline" size="lg" className="mt-5" onClick={retry}>
+        <RefreshCw /> Try again
+      </Button>
+    </div>
+  )
+}
