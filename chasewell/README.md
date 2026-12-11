@@ -107,20 +107,20 @@ AI agent ── MCP (one read-only server per connected account) ──> api.tru
 
 - **HubSpot:** `GET /proxy/contacts` with `properties=email,firstname,lastname,company,phone,jobtitle` and `associations=notes`. HubSpot leaves out properties unless asked, and the `notes` association gives each contact's note ids ([`server/hubspot.mjs`](server/hubspot.mjs)).
 - **QuickBooks:** `GET /proxy/customers` and `GET /proxy/invoices` ([`server/quickbooks.mjs`](server/quickbooks.mjs)). An invoice is open while its `Balance` is more than 0.
-- Each list follows `next_cursor` until it is empty, and stops at **1,000 records** per list, so a large account cannot run the page for minutes. Change `MAX_RECORDS` in [`server/hubspot.mjs`](server/hubspot.mjs) for more.
-- If an app rate-limits a call, Truto passes the `429` on. The app waits as long as `Retry-After` says, then tries again ([`server/truto.mjs`](server/truto.mjs)).
+- Each list follows `next_cursor` until it is empty, and stops at **1,000 records** per list, so a large account cannot run the page for minutes. When a list reaches it, Overview and Collections say "Showing the first 1,000 …", because the totals may then miss some. Paid invoices count toward the 1,000 too. Change `MAX_RECORDS` in [`server/hubspot.mjs`](server/hubspot.mjs) for more.
+- If an app rate-limits a call, Truto passes the `429` on. The app waits as long as `Retry-After` says, then tries again ([`server/truto.mjs`](server/truto.mjs)). Truto keeps every answer under its `Idempotency-Key` for 24 hours, a `429` included, so each retry of the note write sends its own key (`<key>-retry1`, `<key>-retry2`).
 
 ### Joining customers to contacts
 
 - A QuickBooks customer matches the HubSpot contact with the same email. Case does not matter.
-- If more than one QuickBooks customer has the same email, Chasewell cannot tell which one the contact is. It leaves those customers out, and the Collections page lists them under "left out" with the reason. Give each customer its own email in QuickBooks to bring them back.
+- If more than one QuickBooks customer has the same email, Chasewell cannot tell which one the contact is. It leaves those customers out, and Overview and Collections name the ones who owe money, with the reason. Give each customer its own email in QuickBooks to bring them back.
 - A customer who owes money but has no HubSpot contact still shows, marked **Not in HubSpot**. You can copy their reminder, but not mark it as sent, because there is no contact to write the note on.
 - The join is in [`server/collections.mjs`](server/collections.mjs), with the ageing buckets and the "chase first" order: the customers with the most overdue money first, where older money counts for more.
 
 ### Reminder notes
 
 - **Mark as reminded** writes one HubSpot note with `POST /proxy/notes`. The body is HubSpot's own: `properties.hs_note_body` (for example "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75)"), `properties.hs_timestamp`, and `associations` to the contact (association type `202`, note to contact).
-- The server sends an `Idempotency-Key` header, which it builds from the contact, the UTC date, and each open invoice with its balance. A double click, a second browser tab or a retry on the same day sends the same key, so Truto writes one note, not two. The button is also off while the note is being written, and after the customer was reminded today.
+- The server sends an `Idempotency-Key` header, which it builds from the contact, the UTC date, and each open invoice with its balance. A double click or a second browser tab on the same day sends the same key, so Truto writes one note, not two. Truto also keeps an error under its key for 24 hours, so once a write has failed (for example before you reconnect HubSpot), the server adds a counter to the key (`-r1`, `-r2`) and the next click can succeed. The button is also off while the note is being written, and after the customer was reminded today.
 - To show reminders, Chasewell reads the **5 newest notes of each contact who owes money** (`GET /proxy/notes/{id}`), from the note ids on the contact, and keeps the ones that start with "Payment reminder sent on". It does not list every note in your HubSpot account, so the newest reminder shows however many notes the account has.
 - If the write fails, the side panel says why, and nothing changes in the table.
 
@@ -156,7 +156,7 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 | `Truto answered 401` | The API token is wrong or deleted. Make a new one under **Settings → API tokens**. |
 | An app is missing from **Connections** after connecting | Reload the page. If it is still missing, check that the API token and the integrations are in the same environment. |
 | "HubSpot did not allow Chasewell to add notes" | Reconnect HubSpot and approve all the access it asks for. See [HubSpot access for notes](#hubspot-access-for-notes). |
-| A customer is under "left out" | Two or more QuickBooks customers share that email. Give each its own email. |
+| A customer is named under "Left out" | Two or more QuickBooks customers share that email. Give each its own email. |
 | No one shows in **Collections** | No QuickBooks invoice has a balance. Create an open invoice in your sandbox company. |
 | `This integration is not yet AI-ready` | The app has no tools an agent can use yet. Contact support@truto.one. |
 | `Maximum of 3 tokens allowed per integrated account` | The account already has as many MCP servers as your plan allows. Delete one under **Integrated Accounts → the account → MCP Servers**, then try again. |
