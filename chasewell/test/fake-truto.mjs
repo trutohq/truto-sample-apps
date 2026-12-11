@@ -1,0 +1,219 @@
+// A stand-in for api.truto.one, for the tests and `npm run demo`. It refuses
+// what the real API and the apps behind it refuse (each rule cites where it
+// comes from), so the app is tested against errors a partner can really meet.
+import { createServer } from 'node:http'
+import { northwindSeed } from './seed.mjs'
+
+export const VALID_TOKEN = 'test-api-token'
+const ENV = '05daecaf-4365-42e8-8370-8b8b3a0a4d4e'
+
+export async function startFakeTruto({
+  accounts,
+  today = new Date().toISOString().slice(0, 10),
+  mcpLimit = 3,
+  pageSize = 100,
+  now = () => Date.now(),
+  rateLimitOnce = [],
+  port = 0,
+} = {}) {
+  const state = { accounts: accounts || northwindSeed({ today }), servers: [], calls: [], nextId: 1, idempotent: new Map() }
+  // Paths that answer 429 once, as an app's rate limit passed on by Truto.
+  const limited = new Set(rateLimitOnce)
+
+  const send = (res, status, body) => {
+    res.writeHead(status, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(body))
+  }
+  // http-errors-enhanced's shape, which Truto's app.onError answers with.
+  const refuse = (res, status, message) => send(res, status, { statusCode: status, error: errorName(status), message })
+
+  // One page of `list`, with Truto's next_cursor (openapi.yml /proxy/{resource}: "Paginate with next_cursor").
+  const page = (url, list) => {
+    const size = Math.min(Number(url.searchParams.get('limit') || pageSize), pageSize)
+    const start = Number(url.searchParams.get('next_cursor') || 0)
+    const next = start + size < list.length ? String(start + size) : null
+    return { result: list.slice(start, start + size), next_cursor: next }
+  }
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    let body
+    try {
+      body = raw ? JSON.parse(raw) : undefined
+    } catch {
+      return refuse(res, 400, 'The body is not valid JSON')
+    }
+    state.calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers: req.headers })
+
+    if (limited.delete(url.pathname)) {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '1' })
+      return res.end(JSON.stringify({ statusCode: 429, error: 'Too Many Requests', message: 'Rate limited' }))
+    }
+
+    // Every call needs `Authorization: Bearer <API token>` (openapi.yml BearerAuth).
+    if (req.headers.authorization !== `Bearer ${VALID_TOKEN}`) return refuse(res, 401, 'Unauthorized')
+
+    if (req.method === 'POST' && url.pathname === '/link-token') {
+      // New connection: tenant_id. Reconnect: integrated_account_id and NOT tenant_id (openapi.yml /link-token).
+      if (body?.integrated_account_id) {
+        if (body.tenant_id) return refuse(res, 400, 'Do not send tenant_id when reauthorizing an integrated account')
+        if (!state.accounts.some((a) => a.id === body.integrated_account_id)) return refuse(res, 404, 'Integrated account not found')
+      } else if (!body?.tenant_id) {
+        return refuse(res, 400, 'tenant_id is required')
+      }
+      return send(res, 201, { link_token: `trtlnk_${ENV}_${'a'.repeat(64)}` })
+    }
+
+    if (req.method === 'GET' && url.pathname === '/integrated-account') {
+      const tenant = url.searchParams.get('tenant_id')
+      return send(res, 200, page(url, state.accounts.filter((a) => !tenant || a.tenant_id === tenant).map(publicAccount)))
+    }
+
+    const accountPath = url.pathname.match(/^\/integrated-account\/([^/]+)\/mcp(?:\/([^/]+))?$/)
+    if (accountPath) {
+      const [, accountId, mcpId] = accountPath
+      const account = state.accounts.find((a) => a.id === accountId)
+      if (!account) return refuse(res, 404, 'Integrated account not found')
+      if (req.method === 'GET' && !mcpId) {
+        return send(res, 200, { result: state.servers.filter((s) => s.integrated_account_id === accountId).map(publicServer), next_cursor: null })
+      }
+      if (req.method === 'DELETE' && mcpId) {
+        const found = state.servers.find((s) => s.id === mcpId && s.integrated_account_id === accountId)
+        if (!found) return refuse(res, 404, 'MCP Server not found')
+        state.servers = state.servers.filter((s) => s !== found)
+        return send(res, 200, { id: mcpId })
+      }
+      if (req.method === 'POST' && !mcpId) {
+        // Rules of POST /integrated-account/:id/mcp (docs: guides/integrated-accounts/mcp-servers).
+        if (!body?.name) return refuse(res, 400, 'name is required')
+        const count = state.servers.filter((s) => s.integrated_account_id === accountId).length
+        if (count >= mcpLimit) return refuse(res, 400, `Maximum of ${mcpLimit} tokens allowed per integrated account. To raise the limit, email support@truto.one.`)
+        if (body.expires_at && Date.parse(body.expires_at) <= now() + 60_000) return refuse(res, 400, 'expires_at must be more than 60 seconds in the future')
+        const token = `trtmcp_${ENV}_${String(state.nextId).padStart(64, '0')}`
+        const created = { id: `mcp-${state.nextId++}`, name: body.name, integrated_account_id: accountId, config: body.config || {}, expires_at: body.expires_at || null, token }
+        state.servers.push(created)
+        return send(res, 201, { ...publicServer(created), token, url: `${baseUrl}/mcp/${token}` })
+      }
+    }
+
+    const proxy = url.pathname.match(/^\/proxy\/([^/]+)(?:\/([^/]+))?$/)
+    if (proxy) {
+      const [, resourceName, recordId] = proxy
+      const accountId = url.searchParams.get('integrated_account_id')
+      if (!accountId) return refuse(res, 400, 'integrated_account_id is required')
+      const account = state.accounts.find((a) => a.id === accountId)
+      if (!account) return refuse(res, 404, 'Integrated account not found')
+      const method = req.method === 'GET' ? (recordId ? 'get' : 'list') : req.method === 'POST' && !recordId ? 'create' : null
+      const resource = account.proxy.find((r) => r.resource === resourceName && r.methods.includes(method))
+      if (!resource) return refuse(res, 400, `Method ${method} is not defined for resource ${resourceName}`)
+
+      // Idempotency-Key: a retry with the same key, path and account within 24 hours returns the first answer (openapi.yml IdempotencyKey).
+      const key = req.headers['idempotency-key']
+      const memo = key && `${key}|${url.pathname}|${accountId}`
+      if (memo && state.idempotent.has(memo)) {
+        const first = state.idempotent.get(memo)
+        return send(res, first.status, first.body)
+      }
+      const answer = (status, payload) => {
+        if (memo && status < 500) state.idempotent.set(memo, { status, body: payload })
+        return send(res, status, payload)
+      }
+
+      const integration = account.integration.name
+      if (integration === 'hubspot') return hubspot({ account, resourceName, recordId, method, url, body, answer })
+      const records = account.data?.[resourceName] || []
+      if (method === 'list') return answer(200, page(url, records))
+      if (method === 'get') {
+        const found = records.find((r) => String(r.Id ?? r.id) === recordId)
+        return found ? answer(200, found) : refuse(res, 404, 'Object Not Found')
+      }
+    }
+
+    return refuse(res, 404, 'Not Found')
+  })
+
+  // HubSpot's CRM objects API, as the Proxy API passes it on.
+  function hubspot({ account, resourceName, recordId, method, url, body, answer }) {
+    const data = account.data
+    // HubSpot returns only the properties asked for (contacts: email, firstname,
+    // lastname by default; notes: none of the note's own fields), plus the
+    // associations only when `associations` names them.
+    // (developers.hubspot.com/docs/api-reference/2026-03/crm/activities/notes/guide.md, "Retrieve notes")
+    const pick = (record, defaults) => {
+      const wanted = (url.searchParams.get('properties') || defaults).split(',').filter(Boolean)
+      const properties = Object.fromEntries(wanted.filter((p) => p in record.properties).map((p) => [p, record.properties[p]]))
+      const out = { id: record.id, properties: { ...properties, hs_object_id: record.id }, createdAt: record.createdAt || '2026-01-01T00:00:00.000Z', archived: false }
+      const assoc = (url.searchParams.get('associations') || '').split(',').filter(Boolean)
+      if (resourceName === 'contacts' && assoc.includes('notes')) {
+        const ids = data.notes.filter((n) => n.associations?.contacts?.results?.some((r) => r.id === record.id)).map((n) => ({ id: n.id, type: 'contact_to_note' }))
+        if (ids.length) out.associations = { notes: { results: ids } }
+      }
+      if (resourceName === 'notes' && assoc.includes('contacts') && record.associations?.contacts) out.associations = record.associations
+      return out
+    }
+    const defaults = resourceName === 'contacts' ? 'email,firstname,lastname' : ''
+    const records = data[resourceName] || []
+
+    if (method === 'list') {
+      const listed = page(url, records)
+      return answer(200, { ...listed, result: listed.result.map((r) => pick(r, defaults)) })
+    }
+    if (method === 'get') {
+      const found = records.find((r) => r.id === recordId)
+      if (!found) return answer(404, { status: 'error', message: 'Object not found.  objectId are usually numeric.', category: 'OBJECT_NOT_FOUND' })
+      return answer(200, pick(found, defaults))
+    }
+    if (method === 'create' && resourceName === 'notes') {
+      // Creating a note on a contact needs crm.objects.contacts.write; HubSpot answers 403 MISSING_SCOPES
+      // (notes guide, "Scope requirements"; developers.hubspot.com/docs/api/error-handling).
+      if (!account.scopes?.includes('crm.objects.contacts.write')) {
+        return answer(403, {
+          status: 'error',
+          message: 'This app hasn\'t been granted all required scopes to make this call. Read more about required scopes here: https://developers.hubspot.com/scopes.',
+          category: 'MISSING_SCOPES',
+          errors: [{ message: 'One or more of the following scopes are required.', context: { requiredGranularScopes: ['crm.objects.contacts.write'] } }],
+        })
+      }
+      // The create body: properties (hs_timestamp is required) and associations (create-note.md, SimplePublicObjectInputForCreate).
+      if (!body?.properties?.hs_timestamp) {
+        return answer(400, { status: 'error', message: 'Property values were not valid: [{"isValid":false,"message":"hs_timestamp is required","error":"REQUIRED_FIELD","name":"hs_timestamp"}]', category: 'VALIDATION_ERROR' })
+      }
+      for (const association of body.associations || []) {
+        const type = association?.types?.[0]
+        if (type?.associationCategory !== 'HUBSPOT_DEFINED' || type?.associationTypeId !== 202) {
+          return answer(400, { status: 'error', message: `Invalid association type ${type?.associationTypeId} for note to contact`, category: 'VALIDATION_ERROR' })
+        }
+        if (!data.contacts.some((c) => c.id === String(association?.to?.id))) {
+          return answer(400, { status: 'error', message: `No contact with ID ${association?.to?.id} exists`, category: 'VALIDATION_ERROR' })
+        }
+      }
+      const note = {
+        id: String(Math.max(9000, ...data.notes.map((n) => Number(n.id))) + 1),
+        properties: { hs_note_body: body.properties.hs_note_body || '', hs_timestamp: body.properties.hs_timestamp },
+        associations: { contacts: { results: (body.associations || []).map((a) => ({ id: String(a.to.id), type: 'note_to_contact' })) } },
+        createdAt: new Date(now()).toISOString(),
+      }
+      data.notes.push(note)
+      return answer(201, { id: note.id, properties: { ...note.properties, hs_object_id: note.id }, createdAt: note.createdAt, updatedAt: note.createdAt, archived: false })
+    }
+    return answer(400, { status: 'error', message: `Unsupported ${method} on ${resourceName}`, category: 'VALIDATION_ERROR' })
+  }
+
+  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
+  const baseUrl = `http://127.0.0.1:${server.address().port}`
+  return { url: baseUrl, state, close: () => new Promise((resolve) => server.close(resolve)) }
+}
+
+function publicAccount({ proxy, data, scopes, ...rest }) {
+  return rest
+}
+
+function publicServer({ token, ...rest }) {
+  return rest
+}
+
+function errorName(status) {
+  return { 400: 'Bad Request', 401: 'Unauthorized', 404: 'Not Found' }[status] || 'Error'
+}
