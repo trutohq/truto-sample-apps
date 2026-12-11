@@ -41,6 +41,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // The last collections read from Truto. "Mark as reminded" builds its note
   // from it, never from text the browser sends.
   let snapshot = null
+  // Reminder keys whose note write failed, and how many times, so the next try uses a new key.
+  const failedReminders = new Map()
 
   app.onError((error, c) => {
     if (error instanceof AppError) return c.json({ error: error.message, code: error.code }, error.status)
@@ -137,12 +139,16 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
 
     const today = utcToday(now())
     const text = reminderNoteText({ date: today, invoices: customer.invoices })
-    // The same reminder (contact, invoices, day) always sends the same key, so
-    // a double click or a retry writes one note, not two.
-    const idempotencyKey = `chasewell-reminder-${createHash('sha256')
+    // The same reminder (contact, invoices, day) sends the same key, so a
+    // double click writes one note, not two. Truto keeps an error answer under
+    // its key for 24 hours too, so once a try has failed the next click gets
+    // a new key (`-r1`, `-r2`): after a reconnect, the next click can succeed.
+    const baseKey = `chasewell-reminder-${createHash('sha256')
       .update([customer.contact.id, today, ...customer.invoices.map((i) => `${i.id}:${i.balance}`)].join('|'))
       .digest('hex')
       .slice(0, 40)}`
+    const failures = failedReminders.get(baseKey) || 0
+    const idempotencyKey = failures ? `${baseKey}-r${failures}` : baseKey
     let note
     try {
       note = await writeReminderNote(truto, snapshot.crm.id, {
@@ -152,6 +158,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
         idempotencyKey,
       })
     } catch (error) {
+      // Count a failure once, even when a double click failed twice on the same key.
+      if ((failedReminders.get(baseKey) || 0) === failures) failedReminders.set(baseKey, failures + 1)
       if (error instanceof TrutoApiError) {
         const missingScope = error.status === 403 || /MISSING_SCOPES/.test(JSON.stringify(error.body || ''))
         const hint = missingScope

@@ -224,6 +224,49 @@ describe('mark as reminded', () => {
     assert.equal((await brightside()).lastReminder, null)
   })
 
+  // Brightside's reminder notes in the stand-in's HubSpot.
+  const reminderNotes = (customer) =>
+    hubspot().data.notes.filter((n) => n.associations?.contacts?.results?.some((r) => r.id === customer.contact.id) && n.properties.hs_note_body.startsWith('Payment'))
+
+  test('after a refusal for a missing scope, a reconnect and a second click write one note', async () => {
+    hubspot().scopes = ['crm.objects.contacts.read']
+    const customer = await brightside()
+    assert.equal((await post(`/api/customers/${customer.id}/reminders`)).body.code, 'missing_scope')
+    // The user reconnects HubSpot and approves the write access.
+    hubspot().scopes = ['crm.objects.contacts.read', 'crm.objects.contacts.write']
+    const retry = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(retry.status, 200)
+    const again = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(again.body.note.id, retry.body.note.id)
+    const keys = callsTo('POST', '/proxy/notes').map((c) => c.headers['idempotency-key'])
+    assert.notEqual(keys[1], keys[0])
+    assert.equal(keys[2], keys[1])
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a 429 on the note write is retried with a new key, and a second click writes no second note', async () => {
+    await start({ rateLimitOnce: ['/proxy/notes'] })
+    const customer = await brightside()
+    const first = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(first.status, 200)
+    assert.deepEqual(sleeps, [1000])
+    const second = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(second.body.note.id, first.body.note.id)
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('the stand-in keeps every answer under its key, errors included, as Truto does', async () => {
+    await start({ rateLimitOnce: ['/proxy/notes'] })
+    const send = () =>
+      fetch(`${fake.url}/proxy/notes?integrated_account_id=${HUBSPOT_ACCOUNT_ID}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${VALID_TOKEN}`, 'Idempotency-Key': 'same' },
+        body: JSON.stringify({ properties: { hs_timestamp: 'now' } }),
+      })
+    assert.equal((await send()).status, 429)
+    assert.equal((await send()).status, 429)
+  })
+
   test('refuses a customer with no HubSpot contact, and an unknown customer, without writing', async () => {
     const collections = (await get('/api/collections')).body
     const riverside = byName(collections, 'Riverside Dental Care')

@@ -20,8 +20,8 @@ export async function startFakeTruto({
   // Paths that answer 429 once, as an app's rate limit passed on by Truto.
   const limited = new Set(rateLimitOnce)
 
-  const send = (res, status, body) => {
-    res.writeHead(status, { 'Content-Type': 'application/json' })
+  const send = (res, status, body, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': 'application/json', ...headers })
     res.end(JSON.stringify(body))
   }
   // http-errors-enhanced's shape, which Truto's app.onError answers with.
@@ -47,10 +47,9 @@ export async function startFakeTruto({
     }
     state.calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers: req.headers })
 
-    if (limited.delete(url.pathname)) {
-      res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '1' })
-      return res.end(JSON.stringify({ statusCode: 429, error: 'Too Many Requests', message: 'Rate limited' }))
-    }
+    const rateLimited = { statusCode: 429, error: 'Too Many Requests', message: 'Rate limited' }
+    // Proxy calls meet the rate limit after the Idempotency-Key check, below.
+    if (!url.pathname.startsWith('/proxy/') && limited.delete(url.pathname)) return send(res, 429, rateLimited, { 'Retry-After': '1' })
 
     // Every call needs `Authorization: Bearer <API token>` (openapi.yml BearerAuth).
     if (req.headers.authorization !== `Bearer ${VALID_TOKEN}`) return refuse(res, 401, 'Unauthorized')
@@ -109,17 +108,21 @@ export async function startFakeTruto({
       const resource = account.proxy.find((r) => r.resource === resourceName && r.methods.includes(method))
       if (!resource) return refuse(res, 400, `Method ${method} is not defined for resource ${resourceName}`)
 
-      // Idempotency-Key: a retry with the same key, path and account within 24 hours returns the first answer (openapi.yml IdempotencyKey).
+      // Idempotency-Key: a retry with the same key, path and account within 24 hours returns the first
+      // answer, whatever its status: 4xx, 429 and 5xx are kept too (openapi.yml IdempotencyKey;
+      // truto src/common/useIntegratedAccountIdempotencyCache.ts stores c.res for every status).
       const key = req.headers['idempotency-key']
       const memo = key && `${key}|${url.pathname}|${accountId}`
       if (memo && state.idempotent.has(memo)) {
         const first = state.idempotent.get(memo)
         return send(res, first.status, first.body)
       }
-      const answer = (status, payload) => {
-        if (memo && status < 500) state.idempotent.set(memo, { status, body: payload })
-        return send(res, status, payload)
+      const answer = (status, payload, headers) => {
+        if (memo) state.idempotent.set(memo, { status, body: payload })
+        return send(res, status, payload, headers)
       }
+      // The app's rate limit, passed on by Truto, is an answer like any other.
+      if (limited.delete(url.pathname)) return answer(429, rateLimited, { 'Retry-After': '1' })
 
       const integration = account.integration.name
       if (integration === 'hubspot') return hubspot({ account, resourceName, recordId, method, url, body, answer })

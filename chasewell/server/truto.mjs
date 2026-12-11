@@ -33,7 +33,10 @@ export function createTrutoClient({
 }) {
   // `idempotencyKey` goes out as Truto's Idempotency-Key header: a second
   // call with the same key, path and account within 24 hours returns the
-  // first answer instead of calling the app again.
+  // first answer instead of calling the app again. Truto keeps that answer
+  // even when it is an error, a 429 included, so each 429 retry sends its own
+  // key (`<key>-retry1`, `<key>-retry2`). These keys are the same on every
+  // call, so a second click that meets the same 429 gets the retry's answer.
   async function request(method, path, { query, body, idempotencyKey } = {}) {
     const url = new URL(apiUrl + path)
     for (const [key, value] of Object.entries(query || {})) {
@@ -41,13 +44,14 @@ export function createTrutoClient({
       url.searchParams.set(key, String(value))
     }
     for (let attempt = 1; ; attempt++) {
+      const key = idempotencyKey && (attempt === 1 ? idempotencyKey : `${idempotencyKey}-retry${attempt - 1}`)
       const response = await fetchImpl(url, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+          ...(key ? { 'Idempotency-Key': key } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })

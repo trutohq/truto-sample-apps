@@ -23,17 +23,16 @@ test('sends the Bearer token and JSON body, and drops empty query values', async
   assert.equal(calls[0].init.headers['Idempotency-Key'], undefined)
 })
 
-test('post sends the Idempotency-Key and the query it is given, and keeps the key on a 429 retry', async () => {
+test('post sends the Idempotency-Key and the query it is given, and a new key on each 429 retry', async () => {
+  // Truto keeps the 429 under the first key, so a retry with that key would get the 429 again.
   const { impl, calls } = fakeFetch([
+    { status: 429, body: '', headers: { 'Retry-After': '1' } },
     { status: 429, body: '', headers: { 'Retry-After': '1' } },
     { status: 201, body: { id: '1' } },
   ])
   await client(impl).post('/proxy/notes', { a: 1 }, { query: { integrated_account_id: 'acc' }, idempotencyKey: 'k-1' })
-  assert.equal(calls.length, 2)
-  for (const call of calls) {
-    assert.equal(call.url, 'https://api.example/proxy/notes?integrated_account_id=acc')
-    assert.equal(call.init.headers['Idempotency-Key'], 'k-1')
-  }
+  assert.deepEqual(calls.map((c) => c.init.headers['Idempotency-Key']), ['k-1', 'k-1-retry1', 'k-1-retry2'])
+  for (const call of calls) assert.equal(call.url, 'https://api.example/proxy/notes?integrated_account_id=acc')
 })
 
 test('an error keeps the status and the API\'s message', async () => {
