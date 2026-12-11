@@ -88,6 +88,12 @@ describe('the collections', () => {
     ])
   })
 
+  test('a customer with nothing due yet shows how many days until it is due, not 0', () => {
+    const only = buildCollections({ joined: joinByEmail({ contacts: [], customers: [customer('9', null)] }), invoices: [invoice('9', '9', 10, '2026-12-31')], today: TODAY })
+    assert.equal(only.customers[0].daysOverdue, -20)
+    assert.equal(only.customers[0].tone, 'friendly')
+  })
+
   test('chases first by overdue amount weighted by age', () => {
     // Delta 200 × 1.5 = 300, Beta 80 × 2 = 160, Alpha 100 × 1 = 100.
     assert.deepEqual(result.chaseFirst.map((id) => result.customers.find((c) => c.id === id).name), ['Delta', 'Beta', 'Alpha'])

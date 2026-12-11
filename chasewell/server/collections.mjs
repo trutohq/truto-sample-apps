@@ -47,7 +47,8 @@ export function buildCollections({ joined, invoices, remindersByContact = new Ma
     const open = openByCustomer.get(customer.id)
     if (!open?.length) continue
     const overdue = open.filter((i) => i.daysOverdue > 0)
-    const maxDays = Math.max(0, ...open.map((i) => i.daysOverdue))
+    // The oldest invoice's days overdue; negative when nothing is due yet.
+    const maxDays = Math.max(...open.map((i) => i.daysOverdue))
     const reminders = (contact && remindersByContact.get(contact.id)) || []
     rows.push({
       id: customer.id,

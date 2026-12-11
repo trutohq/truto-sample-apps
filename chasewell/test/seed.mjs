@@ -43,6 +43,8 @@ const PROSPECTS = [
   { first: 'Marcus', last: 'Lee', email: 'marcus.lee@northgatefamily-dds.example', company: 'Northgate Family Dental', title: 'Dentist' },
 ]
 
+const LEGAL_SUFFIX = ['PLLC', 'LLC', 'PC', 'Inc.', 'DDS PC']
+
 export function northwindSeed({ today }) {
   const customers = []
   const invoices = []
@@ -56,7 +58,8 @@ export function northwindSeed({ today }) {
     customers.push({
       Id: id,
       DisplayName: customer.name,
-      CompanyName: customer.name,
+      // The legal name on the books, as QuickBooks keeps it next to the display name.
+      CompanyName: `${customer.name.replace(/ (Downtown|Eastside)$/, '')} ${LEGAL_SUFFIX[index % LEGAL_SUFFIX.length]}`,
       ...(customer.email ? { PrimaryEmailAddr: { Address: customer.email } } : {}),
       ...(customer.phone ? { PrimaryPhone: { FreeFormNumber: customer.phone } } : {}),
     })
