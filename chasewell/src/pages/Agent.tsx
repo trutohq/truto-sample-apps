@@ -19,7 +19,8 @@ const QUESTIONS = ['Who should I chase first this week?', 'Which invoices are mo
 function Snippet({ text }: { text: string }) {
   return (
     <div className="mt-3 overflow-hidden rounded-lg border bg-slate-950">
-      <pre data-lenis-prevent className="max-h-80 overflow-auto p-4 font-mono text-[13px] leading-relaxed break-all whitespace-pre-wrap text-slate-100">
+      {/* Each command stays whole: it scrolls sideways instead of breaking mid-word. */}
+      <pre data-lenis-prevent className="max-h-80 overflow-auto p-4 font-mono text-[13px] leading-relaxed whitespace-pre text-slate-100">
         {text}
       </pre>
       <div className="flex justify-end border-t border-white/10 bg-slate-900 px-3 py-2">

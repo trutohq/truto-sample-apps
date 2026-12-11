@@ -1,6 +1,19 @@
+import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
+
+// True while the media query matches, for example '(min-width: 1440px)'.
+export function useMediaQuery(query: string) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const list = window.matchMedia(query)
+      list.addEventListener('change', onChange)
+      return () => list.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia(query).matches
+  )
+}
 
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: api.accounts })
 export const useCollections = () => useQuery({ queryKey: ['collections'], queryFn: api.collections })

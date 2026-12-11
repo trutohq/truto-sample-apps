@@ -135,6 +135,15 @@ describe('collections', () => {
     assert.ok(callsTo('GET', '/proxy/notes/30000').length === 1)
   })
 
+  test('says which lists stopped at the record cap, so the screens can say totals may be missing some', async () => {
+    assert.deepEqual((await get('/api/collections')).body.capped, [])
+    const quickbooks = fake.state.accounts.find((a) => a.id === QUICKBOOKS_ACCOUNT_ID)
+    for (let i = 0; i < 1200; i++) quickbooks.data.invoices.push({ Id: String(50000 + i), DocNumber: `P${i}`, Balance: 0, TotalAmt: 10, DueDate: '2025-01-01', CustomerRef: { value: '1' } })
+    const { body } = await get('/api/collections')
+    assert.deepEqual(body.capped, ['QuickBooks invoices'])
+    assert.equal(body.maxRecords, 1000)
+  })
+
   test('follows next_cursor with the same query until it is null', async () => {
     await start({ pageSize: 5 })
     const { body } = await get('/api/collections')

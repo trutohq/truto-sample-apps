@@ -1,15 +1,15 @@
 import * as React from 'react'
 import { useSearchParams } from 'react-router'
 import { flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ChevronRight, Info, PartyPopper, RefreshCw, Search, SearchX } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, RefreshCw, Search, SearchX } from 'lucide-react'
 import { DaysBadge } from '@/components/age'
 import { PageHeader } from '@/components/shell'
-import { EmptyState, LoadError } from '@/components/states'
+import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { Input, Skeleton, Tooltip } from '@/components/ui/misc'
+import { Input, Skeleton } from '@/components/ui/misc'
 import type { Customer } from '@/lib/api'
-import { useCollections } from '@/lib/hooks'
+import { useCollections, useMediaQuery } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 import { formatDate, formatMoney } from '../../shared/format.mjs'
 import { CustomerSheet } from './CustomerSheet'
@@ -39,28 +39,23 @@ const COLUMNS: ColumnDef<Customer>[] = [
   },
 ]
 
+// Column widths in pixels. "Days overdue" fits "118 days overdue" and "Last
+// reminder" fits "30 Sept 2026". Company shows only on wide screens: the
+// customer's panel shows it too.
+const WIDTHS: Record<string, string> = { owed: '120px', open: '96px', oldestDue: '124px', days: '164px', lastReminder: '136px' }
+
+// The phone list's sort choices.
+const PHONE_SORTS = [
+  { value: 'owed', label: 'Most owed', sort: { id: 'owed', desc: true } },
+  { value: 'days', label: 'Most overdue', sort: { id: 'days', desc: true } },
+  { value: 'lastReminder', label: 'Reminded longest ago', sort: { id: 'lastReminder', desc: false } },
+  { value: 'customer', label: 'Name', sort: { id: 'customer', desc: false } },
+]
+
 function matches(c: Customer, query: string) {
   const q = query.trim().toLowerCase()
   if (!q) return true
   return [c.name, c.company, c.email, c.contact?.name, c.contact?.email].some((v) => v?.toLowerCase().includes(q))
-}
-
-function LeftOutNote({ leftOut }: { leftOut: { email: string; customers: string[] }[] }) {
-  const count = leftOut.reduce((n, g) => n + g.customers.length, 0)
-  if (!count) return null
-  return (
-    <p className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
-      <Info className="mt-0.5 size-4 shrink-0" />
-      <span>
-        {count} QuickBooks customers share an email, so Chasewell left them out ({leftOut.flatMap((g) => g.customers).join(', ')}).{' '}
-        <Tooltip content="Chasewell matches people by email. When two QuickBooks customers use the same email, it can't tell which is which.">
-          <button type="button" className="-my-3 inline-flex py-3 font-medium text-primary underline-offset-4 hover:underline">
-            Why?
-          </button>
-        </Tooltip>
-      </span>
-    </p>
-  )
 }
 
 function TableSkeleton() {
@@ -83,13 +78,14 @@ export function Collections() {
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = React.useState('')
   const [sorting, setSorting] = React.useState<SortingState>([{ id: 'owed', desc: true }])
+  const wide = useMediaQuery('(min-width: 1440px)')
   const data = collections.data
   const rows = React.useMemo(() => (data?.customers || []).filter((c) => matches(c, query)), [data, query])
 
   const table = useReactTable({
     data: rows,
     columns: COLUMNS,
-    state: { sorting },
+    state: { sorting, columnVisibility: { company: wide } },
     onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -100,6 +96,7 @@ export function Collections() {
   const selected = data?.customers.find((c) => c.id === selectedId) || null
   const open = (id: string) => setParams({ customer: id })
   const close = () => setParams({})
+  const phoneSort = PHONE_SORTS.find((s) => s.sort.id === sorting[0]?.id && s.sort.desc === sorting[0]?.desc)?.value || ''
 
   return (
     <>
@@ -122,15 +119,32 @@ export function Collections() {
         </Card>
       ) : data!.customers.length === 0 ? (
         <Card>
-          <EmptyState icon={<PartyPopper />} title="No one owes you money.">
-            Every invoice is paid.
-          </EmptyState>
+          <NothingOwed data={data!} />
         </Card>
       ) : (
         <>
-          <div className="relative mb-4 max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, company or email" aria-label="Search customers" className="pl-9" type="search" />
+          <div className="mb-4 flex items-center gap-2">
+            <div className="relative max-w-sm min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, company or email" aria-label="Search customers" className="pl-9" type="search" />
+            </div>
+            {/* Phones have no column headers to click: sort from here. */}
+            <label className="relative md:hidden">
+              <span className="sr-only">Sort by</span>
+              <ArrowUpDown className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <select
+                value={phoneSort}
+                onChange={(e) => setSorting([PHONE_SORTS.find((s) => s.value === e.target.value)!.sort])}
+                className="h-10 w-[9.5rem] appearance-none rounded-md border bg-card pr-3 pl-9 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                {!phoneSort && <option value="">Sorted</option>}
+                {PHONE_SORTS.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <Card className="overflow-hidden">
@@ -144,11 +158,12 @@ export function Collections() {
                     <li key={c.id}>
                       <button type="button" onClick={() => open(c.id)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-secondary">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium">{c.name}</span>
-                          <span className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="block text-sm font-medium break-words">{c.name}</span>
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <DaysBadge days={c.daysOverdue} />
                             <span className="text-xs text-muted-foreground">
                               {c.openInvoices} {c.openInvoices === 1 ? 'invoice' : 'invoices'}
+                              {c.lastReminder && ` · Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}`}
                             </span>
                           </span>
                         </span>
@@ -161,15 +176,11 @@ export function Collections() {
 
                 {/* Wider screens: the sortable table. */}
                 <div className="hidden overflow-x-auto md:block" data-lenis-prevent>
-                  <table className="w-full table-fixed text-sm">
+                  <table className="w-full min-w-[760px] table-fixed text-sm">
                     <colgroup>
-                      <col className="w-[25%]" />
-                      <col className="w-[19%]" />
-                      <col className="w-[11%]" />
-                      <col className="w-[9%]" />
-                      <col className="w-[11%]" />
-                      <col className="w-[13%]" />
-                      <col className="w-[12%]" />
+                      {table.getVisibleLeafColumns().map((column) => (
+                        <col key={column.id} style={{ width: WIDTHS[column.id] }} />
+                      ))}
                     </colgroup>
                     <thead className="bg-secondary/60">
                       {table.getHeaderGroups().map((group) => (
@@ -181,12 +192,12 @@ export function Collections() {
                               <th
                                 key={header.id}
                                 aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                                className={cn('px-4 py-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground', right ? 'text-right' : 'text-left')}
+                                className="px-4 py-2.5 align-middle text-xs font-medium whitespace-nowrap text-muted-foreground"
                               >
                                 <button
                                   type="button"
                                   onClick={header.column.getToggleSortingHandler()}
-                                  className={cn('inline-flex items-center gap-1 hover:text-foreground', right && 'flex-row-reverse')}
+                                  className={cn('flex w-full items-center gap-1 leading-4 hover:text-foreground', right && 'flex-row-reverse')}
                                 >
                                   {flexRender(header.column.columnDef.header, header.getContext())}
                                   {sorted === 'asc' ? <ArrowUp className="size-3.5" /> : sorted === 'desc' ? <ArrowDown className="size-3.5" /> : <span className="size-3.5" />}
@@ -204,7 +215,7 @@ export function Collections() {
                           tabIndex={0}
                           onClick={() => open(row.original.id)}
                           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(row.original.id))}
-                          className="cursor-pointer transition-colors hover:bg-brand-50/50 focus-visible:bg-brand-50/60 focus-visible:outline-none"
+                          className="cursor-pointer transition-colors outline-none hover:bg-brand-50/50 focus-visible:bg-brand-50/60 focus-visible:shadow-[inset_0_0_0_2px_var(--color-brand-600)]"
                         >
                           {row.getVisibleCells().map((cell) => (
                             <td key={cell.id} className={cn('px-4 py-3 align-middle', (cell.column.columnDef.meta as { right?: boolean })?.right && 'text-right')}>
@@ -219,7 +230,7 @@ export function Collections() {
               </>
             )}
           </Card>
-          <LeftOutNote leftOut={data!.leftOut} />
+          <DataNotes data={data!} className="mt-4" />
         </>
       )}
       <CustomerSheet customer={selected} business={data?.business || ''} onClose={close} />

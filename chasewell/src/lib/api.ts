@@ -63,7 +63,11 @@ export interface Collections {
   ageing: { key: BucketKey; label: string; amount: number; invoices: number }[]
   chaseFirst: string[]
   customers: Customer[]
+  // Customers who owe money but share an email with another QuickBooks customer.
   leftOut: { email: string; customers: string[] }[]
+  // The lists that stopped at maxRecords, such as "QuickBooks invoices".
+  capped: string[]
+  maxRecords: number
 }
 
 export interface McpResult {

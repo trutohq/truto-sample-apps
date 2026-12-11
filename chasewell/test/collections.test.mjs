@@ -24,7 +24,17 @@ describe('joining HubSpot contacts and QuickBooks customers by email', () => {
       customers: [customer('1', 'billing@harbor.example', 'Harbor Downtown'), customer('2', 'BILLING@harbor.example', 'Harbor Eastside'), customer('3', 'solo@example.com')],
     })
     assert.deepEqual(joined.customers.map((j) => j.customer.id), ['3'])
-    assert.deepEqual(joined.leftOut, [{ email: 'billing@harbor.example', customers: ['Harbor Downtown', 'Harbor Eastside'] }])
+    assert.deepEqual(joined.leftOut.map((g) => [g.email, g.customers.map((c) => c.name)]), [['billing@harbor.example', ['Harbor Downtown', 'Harbor Eastside']]])
+  })
+
+  test('the screens list only the left-out customers who owe money', () => {
+    const joined = joinByEmail({
+      contacts: [],
+      customers: [customer('1', 'billing@harbor.example', 'Harbor Downtown'), customer('2', 'billing@harbor.example', 'Harbor Eastside'), customer('3', 'x@paid.example', 'Paid A'), customer('4', 'x@paid.example', 'Paid B')],
+    })
+    const result = buildCollections({ joined, invoices: [invoice('1', '2', 50, '2026-12-01'), invoice('2', '3', 0, '2026-12-01')], today: TODAY })
+    assert.deepEqual(result.customers, [])
+    assert.deepEqual(result.leftOut, [{ email: 'billing@harbor.example', customers: ['Harbor Eastside'] }])
   })
 
   test('keeps a customer with no email or no matching contact, with no contact', () => {

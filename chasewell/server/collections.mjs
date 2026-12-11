@@ -19,7 +19,7 @@ export function joinByEmail({ contacts, customers }) {
 
   return {
     customers: customers.filter((c) => !shared.has(c.id)).map((customer) => ({ customer, contact: (customer.email && contactByEmail.get(customer.email)) || null })),
-    leftOut: sharedEmails.map(([email, list]) => ({ email, customers: list.map((c) => c.name) })),
+    leftOut: sharedEmails.map(([email, list]) => ({ email, customers: list })),
   }
 }
 
@@ -93,7 +93,10 @@ export function buildCollections({ joined, invoices, remindersByContact = new Ma
     }),
     chaseFirst: chaseFirst(rows).map((r) => r.id),
     customers: rows,
-    leftOut: joined.leftOut,
+    // Left-out customers who owe money: the ones the screens would otherwise miss.
+    leftOut: joined.leftOut
+      .map(({ email, customers }) => ({ email, customers: customers.filter((c) => openByCustomer.get(c.id)?.length).map((c) => c.name) }))
+      .filter((group) => group.customers.length),
   }
 }
 

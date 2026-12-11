@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { Check, Loader2, ShieldCheck } from 'lucide-react'
+import { Loader2, ShieldCheck } from 'lucide-react'
 import { AppTile } from '@/components/brand'
 import { PageHeader } from '@/components/shell'
 import { LoadError } from '@/components/states'
@@ -36,13 +36,9 @@ function AppCard({ app, index }: { app: AppConnection; index: number }) {
             <p className="mt-1 text-sm text-muted-foreground">{app.description}</p>
           </div>
         </div>
-        <div className="mt-auto flex items-center justify-between gap-3 border-t pt-4">
-          <span className="text-xs text-muted-foreground">{app.account ? `Account ${app.account.id.slice(0, 8)}` : 'Not linked yet'}</span>
-          {status === 'active' ? (
-            <Button variant="secondary" disabled className="disabled:opacity-100">
-              <Check className="text-brand-700" /> Connected
-            </Button>
-          ) : (
+        {/* One action, only when there is something to do: the badge says the rest. */}
+        {status !== 'active' && (
+          <div className="mt-auto flex justify-end border-t pt-4">
             <Button
               disabled={connect.isPending}
               onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined })}
@@ -50,8 +46,8 @@ function AppCard({ app, index }: { app: AppConnection; index: number }) {
               {pending && <Loader2 className="animate-spin" />}
               {status === 'reconnect' ? 'Reconnect' : 'Connect'}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </Card>
     </motion.div>
   )

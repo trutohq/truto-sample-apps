@@ -1,4 +1,4 @@
-import { BookUser, ReceiptText } from 'lucide-react'
+import { siHubspot, siQuickbooks } from 'simple-icons'
 import { cn } from '@/lib/utils'
 
 // Chasewell's mark: a rounded square with a rising tick over a coin.
@@ -22,17 +22,19 @@ export function Logo() {
   )
 }
 
-// A tile for each connected app, in the app's own colour.
+// A tile for each connected app, with the app's own mark (from Simple Icons, CC0).
 const APP_STYLE = {
-  hubspot: { icon: BookUser, className: 'bg-[#fff1eb] text-[#c2410c] ring-[#fed7c3]' },
-  quickbooks: { icon: ReceiptText, className: 'bg-[#ecf8ee] text-[#2c7a34] ring-[#c6e9cb]' },
+  hubspot: { icon: siHubspot, className: 'bg-[#fff1eb] ring-[#fed7c3]' },
+  quickbooks: { icon: siQuickbooks, className: 'bg-[#ecf8ee] ring-[#c6e9cb]' },
 } as const
 
 export function AppTile({ integration, className }: { integration: keyof typeof APP_STYLE; className?: string }) {
-  const { icon: Icon, className: style } = APP_STYLE[integration]
+  const { icon, className: style } = APP_STYLE[integration]
   return (
     <span className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', style, className)}>
-      <Icon className="size-5" />
+      <svg viewBox="0 0 24 24" className="size-6" fill={`#${icon.hex}`} role="img" aria-label={icon.title}>
+        <path d={icon.path} />
+      </svg>
     </span>
   )
 }

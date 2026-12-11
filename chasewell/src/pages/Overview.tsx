@@ -5,16 +5,32 @@ import { AlarmClock, ArrowRight, CircleDollarSign, PartyPopper, RefreshCw, Users
 import { BUCKET_COLOR, DaysBadge } from '@/components/age'
 import { PageHeader } from '@/components/shell'
 import { StatCard } from '@/components/stat-card'
-import { EmptyState, LoadError } from '@/components/states'
+import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
 import type { Collections } from '@/lib/api'
-import { useCollections } from '@/lib/hooks'
+import { useCollections, useMediaQuery } from '@/lib/hooks'
 import { formatMoney } from '../../shared/format.mjs'
 
+// Short bucket names for narrow charts, where the full ones run into each other.
+const SHORT_LABEL: Record<string, string> = { current: 'Not due', late_1_30: '1–30', late_31_60: '31–60', late_60_plus: '60+' }
+
+// Axis ticks such as $950, $12K and $12M.
+function compactMoney(value: number, currency: string) {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(value)
+  } catch {
+    return String(value)
+  }
+}
+
 function AgeingChart({ data }: { data: Collections }) {
-  const rows = data.ageing.map((b) => ({ ...b, fill: BUCKET_COLOR[b.key] }))
+  const narrow = !useMediaQuery('(min-width: 640px)')
+  const rows = data.ageing.map((b) => ({ ...b, fill: BUCKET_COLOR[b.key], tick: narrow ? SHORT_LABEL[b.key] : b.label }))
+  // Room for the longest tick label, at about 7px a character.
+  const top = Math.max(...rows.map((r) => r.amount))
+  const axisWidth = Math.max(40, compactMoney(top, data.currency).length * 7 + 8)
   return (
     <Card>
       <CardHeader>
@@ -28,13 +44,13 @@ function AgeingChart({ data }: { data: Collections }) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={rows} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#eef0f3" />
-              <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5b6474' }} interval={0} />
+              <XAxis dataKey="tick" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5b6474' }} interval={0} />
               <YAxis
                 tickLine={false}
                 axisLine={false}
-                width={52}
+                width={axisWidth}
                 tick={{ fontSize: 12, fill: '#5b6474' }}
-                tickFormatter={(v: number) => (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`)}
+                tickFormatter={(v: number) => compactMoney(v, data.currency)}
               />
               <Tooltip
                 cursor={{ fill: '#f1f3f6' }}
@@ -87,7 +103,7 @@ function ChaseFirst({ data }: { data: Collections }) {
               >
                 <span className="tabular inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{c.name}</span>
+                  <span className="line-clamp-2 text-sm font-medium break-words">{c.name}</span>
                   <span className="mt-0.5 block">
                     <DaysBadge days={c.daysOverdue} />
                   </span>
@@ -156,21 +172,36 @@ export function Overview() {
         </Card>
       ) : data!.customers.length === 0 ? (
         <Card>
-          <EmptyState icon={<PartyPopper />} title="No one owes you money.">
-            Every invoice is paid.
-          </EmptyState>
+          <NothingOwed data={data!} />
         </Card>
       ) : (
         <div className="space-y-4 sm:space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
+          {/* Phones: the three numbers in one compact card, so Chase first is near the top. */}
+          <Card className="divide-y sm:hidden">
+            {[
+              ['Total outstanding', formatMoney(data!.summary.outstanding, data!.currency)],
+              ['Overdue', formatMoney(data!.summary.overdue, data!.currency)],
+              ['Customers who owe you', String(data!.summary.customers)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-3">
+                <span className="text-sm text-muted-foreground">{label}</span>
+                <span className="tabular text-lg font-semibold">{value}</span>
+              </div>
+            ))}
+          </Card>
+          <div className="hidden gap-4 sm:grid sm:grid-cols-3">
             <StatCard label="Total outstanding" value={data!.summary.outstanding} currency={data!.currency} hint="Across all open invoices" accent="bg-brand-500" icon={<CircleDollarSign />} />
             <StatCard label="Overdue" value={data!.summary.overdue} currency={data!.currency} hint="Past the due date" accent="bg-rose-500" icon={<AlarmClock />} />
             <StatCard label="Customers who owe you" value={data!.summary.customers} hint="With an open balance" accent="bg-amber-500" icon={<Users />} />
           </div>
           <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
             <AgeingChart data={data!} />
-            <ChaseFirst data={data!} />
+            {/* Below xl the cards stack: the main answer comes first. */}
+            <div className="order-first xl:order-none">
+              <ChaseFirst data={data!} />
+            </div>
           </div>
+          <DataNotes data={data!} />
         </div>
       )}
     </>

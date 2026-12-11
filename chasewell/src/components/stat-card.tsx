@@ -4,6 +4,7 @@ import * as React from 'react'
 import NumberFlow from '@number-flow/react'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { formatMoney } from '../../shared/format.mjs'
 
 export function StatCard({
   label,
@@ -36,12 +37,15 @@ export function StatCard({
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <span className="text-muted-foreground [&_svg]:size-[18px]">{icon}</span>
       </div>
-      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-tight sm:text-3xl" aria-label={String(value)}>
+      {/* Money keeps its cents, as everywhere else in the app. */}
+      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-tight sm:text-3xl">
+        <span className="sr-only">{currency ? formatMoney(value, currency) : String(value)}</span>
         <NumberFlow
           value={shown}
           className="tabular"
-          format={currency ? { style: 'currency', currency, maximumFractionDigits: 0 } : undefined}
+          format={currency ? { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined}
           locales="en-US"
+          aria-hidden
         />
       </p>
       <p className="mt-1 text-sm text-muted-foreground">{hint}</p>

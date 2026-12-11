@@ -61,14 +61,16 @@ function Workspace() {
 function ReconnectBanner() {
   const { data } = useAccounts()
   const connect = useConnect()
+  const { pathname } = useLocation()
   const broken = data?.apps.filter((a) => a.account?.status === 'reconnect') || []
-  if (!broken.length) return null
+  // Connections shows its own Reconnect button on the app's card.
+  if (!broken.length || pathname === '/connections') return null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-amber-200 bg-amber-50 px-4 py-3 sm:px-8" role="status">
       <AlertTriangle className="size-5 shrink-0 text-amber-700" />
       <p className="min-w-0 flex-1 text-sm text-amber-900">
         <span className="font-medium">{broken.map((a) => a.label).join(' and ')} {broken.length > 1 ? 'need' : 'needs'} reconnecting.</span>{' '}
-        Its sign-in stopped working, so its data may be out of date.
+        Reconnect to load your collections again.
       </p>
       {broken.map((a) => (
         <Button

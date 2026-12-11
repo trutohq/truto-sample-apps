@@ -8,7 +8,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { utcToday } from '../shared/ageing.mjs'
 import { reminderNoteText } from '../shared/reminder.mjs'
 import { buildCollections, joinByEmail } from './collections.mjs'
-import { readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
+import { MAX_RECORDS, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
 import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
@@ -81,13 +81,22 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       readCustomers(truto, accounting.id).then((list) => list.map(readQuickBooksCustomer)),
       readInvoices(truto, accounting.id).then((list) => list.map(readQuickBooksInvoice)),
     ])
+    // Each list stops at MAX_RECORDS. The screens say which lists reached it,
+    // since totals and matches can then miss records.
+    const capped = [
+      ['HubSpot contacts', contacts],
+      ['QuickBooks customers', customers],
+      ['QuickBooks invoices', invoices],
+    ]
+      .filter(([, list]) => list.length >= MAX_RECORDS)
+      .map(([label]) => label)
     const today = utcToday(now())
     const joined = joinByEmail({ contacts, customers })
     // Read reminder notes only for the contacts of customers who owe money.
     const owing = new Set(invoices.filter((i) => i.balance > 0).map((i) => i.customerId))
     const owingContacts = joined.customers.filter((j) => j.contact && owing.has(j.customer.id)).map((j) => j.contact)
     const remindersByContact = await readReminderNotes(truto, crm.id, owingContacts)
-    const collections = buildCollections({ joined, invoices, remindersByContact, today })
+    const collections = { ...buildCollections({ joined, invoices, remindersByContact, today }), capped, maxRecords: MAX_RECORDS }
     snapshot = { at: now(), crm, collections }
     return collections
   }

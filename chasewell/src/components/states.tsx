@@ -1,9 +1,53 @@
 import type * as React from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, PlugZap, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ApiError } from '@/lib/api'
+import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
+
+const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
+
+// What the numbers leave out: lists that stopped at the record cap, and
+// customers who owe money but share an email. Shown on Overview and Collections.
+export function DataNotes({ data, className }: { data: Collections; className?: string }) {
+  const leftOut = data.leftOut.flatMap((g) => g.customers)
+  if (!data.capped.length && !leftOut.length) return null
+  return (
+    <div className={cn('space-y-2 text-sm text-muted-foreground', className)}>
+      {data.capped.length > 0 && (
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Showing the first {data.maxRecords.toLocaleString('en-US')} {list(data.capped)}, so the totals may miss some.
+          </span>
+        </p>
+      )}
+      {leftOut.length > 0 && (
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Left out: {list(leftOut)}. {leftOut.length === 1 ? 'This customer shares' : 'These customers share'} an email with another QuickBooks
+            customer, so Chasewell can't tell which HubSpot contact is theirs. Give each customer its own email in QuickBooks to include them.
+          </span>
+        </p>
+      )}
+    </div>
+  )
+}
+
+// The empty state of Overview and Collections. When everyone who owes money
+// was left out, it says so instead of "No one owes you money".
+export function NothingOwed({ data }: { data: Collections }) {
+  const leftOut = data.leftOut.length > 0
+  return (
+    <>
+      <EmptyState icon={leftOut ? <Info /> : <PartyPopper />} title={leftOut ? 'No customers to show.' : 'No one owes you money.'}>
+        {leftOut ? 'Everyone who owes money shares an email with another customer.' : 'Every invoice is paid.'}
+      </EmptyState>
+      <DataNotes data={data} className="border-t px-6 py-4" />
+    </>
+  )
+}
 
 export function EmptyState({
   icon,
