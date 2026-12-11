@@ -6,7 +6,8 @@ import { DaysBadge, ToneBadge } from '@/components/age'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { api, type Collections, type Customer, type Tone } from '@/lib/api'
+import { api, ApiError, type Collections, type Customer, type Tone } from '@/lib/api'
+import { useAccounts, useConnect } from '@/lib/hooks'
 import { formatDate, formatMoney } from '../../shared/format.mjs'
 import { reminderEmail } from '../../shared/reminder.mjs'
 
@@ -60,6 +61,8 @@ function ContactDetails({ customer }: { customer: Customer }) {
 
 function Reminder({ customer, business }: { customer: Customer; business: string }) {
   const client = useQueryClient()
+  const accounts = useAccounts()
+  const connect = useConnect()
   const email = React.useMemo(
     () => reminderEmail({ customer: { name: customer.name, firstName: customer.contact?.firstName }, invoices: customer.invoices, sender: business }),
     [customer, business]
@@ -78,7 +81,15 @@ function Reminder({ customer, business }: { customer: Customer; business: string
       )
       toast.success('Reminder noted in HubSpot', { description: note.text })
     },
-    onError: (error) => toast.error('Couldn\'t write the note to HubSpot', { description: error.message, duration: 10_000 }),
+    onError: (error) => {
+      // HubSpot connected without permission to write notes: reconnecting asks for it again.
+      const hubspot = accounts.data?.apps.find((a) => a.integration === 'hubspot')?.account
+      const reconnect =
+        error instanceof ApiError && error.code === 'missing_scope' && hubspot
+          ? { label: 'Reconnect HubSpot', onClick: () => connect.mutate({ integration: 'hubspot', accountId: hubspot.id }) }
+          : undefined
+      toast.error('Couldn\'t write the note to HubSpot', { description: error.message, duration: 10_000, action: reconnect })
+    },
   })
   const remindedToday = customer.lastReminder?.slice(0, 10) === new Date().toISOString().slice(0, 10)
 
