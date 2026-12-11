@@ -1,0 +1,7 @@
+.env
+.data/
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/

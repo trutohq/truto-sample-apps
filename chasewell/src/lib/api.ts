@@ -1,0 +1,115 @@
+// The browser talks only to Chasewell's own server, never to Truto.
+
+export type AccountStatus = 'active' | 'reconnect' | string
+
+export interface AppConnection {
+  integration: 'hubspot' | 'quickbooks'
+  label: string
+  description: string
+  account: { id: string; status: AccountStatus } | null
+}
+
+export interface AccountsResponse {
+  workspace: { name: string; tenantId: string }
+  apps: AppConnection[]
+}
+
+export type BucketKey = 'current' | 'late_1_30' | 'late_31_60' | 'late_60_plus'
+export type Tone = 'friendly' | 'firm' | 'final'
+
+export interface Invoice {
+  id: string
+  number: string
+  balance: number
+  total: number
+  issuedDate: string | null
+  dueDate: string | null
+  currency: string
+  daysOverdue: number
+  bucket: BucketKey
+}
+
+export interface ReminderNote {
+  id: string
+  text: string
+  at: string | null
+}
+
+export interface Customer {
+  id: string
+  name: string
+  company: string | null
+  email: string | null
+  phone: string | null
+  contact: { id: string; name: string; firstName: string | null; email: string | null; phone: string | null; jobTitle: string | null } | null
+  invoices: Invoice[]
+  currency: string
+  owed: number
+  overdue: number
+  openInvoices: number
+  oldestDue: string | null
+  daysOverdue: number
+  tone: Tone
+  score: number
+  reminders: ReminderNote[]
+  lastReminder: string | null
+}
+
+export interface Collections {
+  today: string
+  business: string
+  currency: string
+  summary: { outstanding: number; overdue: number; customers: number }
+  ageing: { key: BucketKey; label: string; amount: number; invoices: number }[]
+  chaseFirst: string[]
+  customers: Customer[]
+  // Customers who owe money but share an email with another QuickBooks customer.
+  leftOut: { email: string; customers: string[] }[]
+  // The lists that stopped at maxRecords, such as "QuickBooks invoices".
+  capped: string[]
+  maxRecords: number
+}
+
+export interface McpResult {
+  servers: { key: string; integration: string; url: string }[]
+  expiresAt: string
+  expiresInDays: number
+  snippets: { claudeCode: string; cursor: string }
+}
+
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'Chasewell\'s server is not reachable. Check that it is running.')
+  }
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new ApiError(response.status, data.error || `The server answered ${response.status}.`, data.code)
+  return data as T
+}
+
+export const api = {
+  accounts: () => call<AccountsResponse>('GET', '/api/accounts'),
+  collections: () => call<Collections>('GET', '/api/collections'),
+  linkToken: (integratedAccountId?: string) =>
+    call<{ link_token: string }>('POST', '/api/link-token', integratedAccountId ? { integrated_account_id: integratedAccountId } : {}),
+  markReminded: (customerId: string) =>
+    call<{ note: ReminderNote; lastReminder: string }>('POST', `/api/customers/${encodeURIComponent(customerId)}/reminders`),
+  createMcp: () => call<McpResult>('POST', '/api/mcp'),
+  deleteMcp: () => call<{ deleted: number }>('DELETE', '/api/mcp'),
+}

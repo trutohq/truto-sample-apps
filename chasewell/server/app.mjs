@@ -1,0 +1,228 @@
+// Chasewell's server: the /api routes the browser calls, the Truto webhook
+// endpoint, and the built pages. Only this server holds the Truto API token.
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { relative } from 'node:path'
+import { Hono } from 'hono'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { utcToday } from '../shared/ageing.mjs'
+import { reminderNoteText } from '../shared/reminder.mjs'
+import { buildCollections, joinByEmail } from './collections.mjs'
+import { MAX_RECORDS, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
+import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
+import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
+import { createStore, storedAccount } from './store.mjs'
+import { createTrutoClient, TrutoApiError } from './truto.mjs'
+import { handleEvent, verifySignature } from './webhooks.mjs'
+
+// The two apps Chasewell connects. For another client, change them here.
+export const APPS = [
+  { integration: 'hubspot', label: 'HubSpot', description: 'Contacts and reminder notes' },
+  { integration: 'quickbooks', label: 'QuickBooks Online', description: 'Customers and invoices' },
+]
+
+// A user-facing error with an HTTP status and, for the browser, a code.
+class AppError extends Error {
+  constructor(status, message, code) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+// What the browser sees of an account's status.
+const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
+
+export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
+  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep })
+  const store = createStore(config.dataFile)
+  const app = new Hono()
+
+  // The last collections read from Truto. "Mark as reminded" builds its note
+  // from it, never from text the browser sends.
+  let snapshot = null
+  // Reminder keys whose note write failed, and how many times, so the next try uses a new key.
+  const failedReminders = new Map()
+
+  app.onError((error, c) => {
+    if (error instanceof AppError) return c.json({ error: error.message, code: error.code }, error.status)
+    if (error instanceof TrutoApiError) {
+      log(`Truto error: ${error.message}`)
+      return c.json({ error: error.message, code: 'truto_error', truto_status: error.status }, 502)
+    }
+    log(`Unexpected error: ${error.stack || error.message}`)
+    return c.json({ error: `Something went wrong: ${error.message}` }, 500)
+  })
+
+  // Truto is the source of truth for the tenant's accounts; webhooks keep the store current in between.
+  async function tenantAccounts() {
+    const accounts = await truto.listAll('/integrated-account', { tenant_id: config.tenantId })
+    for (const account of accounts) await store.upsert(storedAccount(account, statusOf(account)))
+    return accounts
+  }
+
+  function requireConnected(accounts) {
+    const byApp = Object.fromEntries(APPS.map((a) => [a.integration, accounts.find((x) => x.integration?.name === a.integration)]))
+    const missing = APPS.filter((a) => !byApp[a.integration])
+    if (missing.length) {
+      throw new AppError(409, `Connect ${missing.map((a) => a.label).join(' and ')} to see who owes you money.`, 'not_connected')
+    }
+    const reconnect = APPS.filter((a) => statusOf(byApp[a.integration]) === 'reconnect')
+    if (reconnect.length) {
+      throw new AppError(409, `Reconnect ${reconnect.map((a) => a.label).join(' and ')} to load your collections.`, 'needs_reconnect')
+    }
+    return { crm: byApp.hubspot, accounting: byApp.quickbooks }
+  }
+
+  async function loadCollections() {
+    const { crm, accounting } = requireConnected(await tenantAccounts())
+    const [contacts, customers, invoices] = await Promise.all([
+      readContacts(truto, crm.id).then((list) => list.map(readHubSpotContact)),
+      readCustomers(truto, accounting.id).then((list) => list.map(readQuickBooksCustomer)),
+      readInvoices(truto, accounting.id).then((list) => list.map(readQuickBooksInvoice)),
+    ])
+    // Each list stops at MAX_RECORDS. The screens say which lists reached it,
+    // since totals and matches can then miss records.
+    const capped = [
+      ['HubSpot contacts', contacts],
+      ['QuickBooks customers', customers],
+      ['QuickBooks invoices', invoices],
+    ]
+      .filter(([, list]) => list.length >= MAX_RECORDS)
+      .map(([label]) => label)
+    const today = utcToday(now())
+    const joined = joinByEmail({ contacts, customers })
+    // Read reminder notes only for the contacts of customers who owe money.
+    const owing = new Set(invoices.filter((i) => i.balance > 0).map((i) => i.customerId))
+    const owingContacts = joined.customers.filter((j) => j.contact && owing.has(j.customer.id)).map((j) => j.contact)
+    const remindersByContact = await readReminderNotes(truto, crm.id, owingContacts)
+    const collections = { ...buildCollections({ joined, invoices, remindersByContact, today }), capped, maxRecords: MAX_RECORDS }
+    snapshot = { at: now(), crm, collections }
+    return collections
+  }
+
+  app.get('/api/accounts', async (c) => {
+    const accounts = await tenantAccounts()
+    return c.json({
+      workspace: { name: config.businessName, tenantId: config.tenantId },
+      apps: APPS.map((a) => {
+        const account = accounts.find((x) => x.integration?.name === a.integration)
+        return { ...a, account: account ? { id: account.id, status: statusOf(account) } : null }
+      }),
+    })
+  })
+
+  // Link tokens are made here, with the API token; the browser only gets the link token.
+  // With an account id, the token reconnects that account, once it is checked to be the tenant's own.
+  app.post('/api/link-token', async (c) => {
+    const body = await c.req.json().catch(() => ({}))
+    const accountId = typeof body?.integrated_account_id === 'string' ? body.integrated_account_id : null
+    if (accountId) {
+      const accounts = await tenantAccounts()
+      if (!accounts.some((a) => a.id === accountId)) throw new AppError(404, 'That account is not one of this workspace\'s connections.', 'not_found')
+      const { link_token } = await truto.post('/link-token', { integrated_account_id: accountId })
+      return c.json({ link_token })
+    }
+    const { link_token } = await truto.post('/link-token', { tenant_id: config.tenantId })
+    return c.json({ link_token })
+  })
+
+  app.get('/api/collections', async (c) => {
+    const collections = await loadCollections()
+    c.header('Cache-Control', 'no-store')
+    return c.json({ ...collections, today: utcToday(now()), business: config.businessName })
+  })
+
+  // "Mark as reminded": one note on the customer's HubSpot contact.
+  app.post('/api/customers/:id/reminders', async (c) => {
+    const id = c.req.param('id')
+    // Use the data the screen showed when it is fresh (10 minutes), else read it again.
+    if (!snapshot || now() - snapshot.at > 10 * 60_000) await loadCollections()
+    let customer = snapshot.collections.customers.find((x) => x.id === id)
+    if (!customer) {
+      await loadCollections()
+      customer = snapshot.collections.customers.find((x) => x.id === id)
+    }
+    if (!customer) throw new AppError(404, 'This customer no longer owes money, or is not in QuickBooks.', 'not_found')
+    if (!customer.contact) throw new AppError(409, 'This customer has no HubSpot contact with the same email, so there is nowhere to write the note.', 'no_contact')
+
+    const today = utcToday(now())
+    const text = reminderNoteText({ date: today, invoices: customer.invoices })
+    // The same reminder (contact, invoices, day) sends the same key, so a
+    // double click writes one note, not two. Truto keeps an error answer under
+    // its key for 24 hours too, so once a try has failed the next click gets
+    // a new key (`-r1`, `-r2`): after a reconnect, the next click can succeed.
+    const baseKey = `chasewell-reminder-${createHash('sha256')
+      .update([customer.contact.id, today, ...customer.invoices.map((i) => `${i.id}:${i.balance}`)].join('|'))
+      .digest('hex')
+      .slice(0, 40)}`
+    const failures = failedReminders.get(baseKey) || 0
+    const idempotencyKey = failures ? `${baseKey}-r${failures}` : baseKey
+    let note
+    try {
+      note = await writeReminderNote(truto, snapshot.crm.id, {
+        contactId: customer.contact.id,
+        text,
+        timestamp: new Date(now()).toISOString(),
+        idempotencyKey,
+      })
+    } catch (error) {
+      // Count a failure once, even when a double click failed twice on the same key.
+      if ((failedReminders.get(baseKey) || 0) === failures) failedReminders.set(baseKey, failures + 1)
+      if (error instanceof TrutoApiError) {
+        const missingScope = error.status === 403 || /MISSING_SCOPES/.test(JSON.stringify(error.body || ''))
+        const hint = missingScope
+          ? ' HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for.'
+          : ''
+        throw new AppError(502, `Couldn't write the note to HubSpot. ${error.message}.${hint}`, missingScope ? 'missing_scope' : 'truto_error')
+      }
+      throw error
+    }
+    note = { ...note, text: note.text || text, at: note.at || new Date(now()).toISOString() }
+    if (!customer.reminders.some((r) => r.id === note.id)) customer.reminders.unshift(note)
+    customer.lastReminder = customer.reminders[0].at
+    return c.json({ note, lastReminder: customer.lastReminder })
+  })
+
+  app.post('/api/mcp', async (c) => {
+    const accounts = (await tenantAccounts()).filter((a) => a.status === 'active')
+    if (accounts.length === 0) throw new AppError(409, 'Connect an app first, on the Connections page.', 'not_connected')
+    const result = await createServers(truto, accounts, { now: now(), log })
+    c.header('Cache-Control', 'no-store')
+    return c.json({ ...result, expiresInDays: MCP_EXPIRES_IN_DAYS })
+  })
+
+  app.delete('/api/mcp', async (c) => {
+    let deleted = 0
+    for (const account of await tenantAccounts()) deleted += await deleteOwnServers(truto, account.id)
+    return c.json({ deleted })
+  })
+
+  app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
+
+  // Truto webhooks: verify the signature on the raw bytes before reading anything.
+  app.post('/webhooks/truto', async (c) => {
+    const raw = Buffer.from(await c.req.arrayBuffer())
+    if (!verifySignature(c.req.header('x-truto-signature'), config.webhookSecret, raw)) {
+      return c.json({ error: 'Invalid signature' }, 401)
+    }
+    let event
+    try {
+      event = JSON.parse(raw.toString('utf8'))
+    } catch {
+      return c.json({ error: 'The body is not JSON' }, 400)
+    }
+    const result = await handleEvent(event, { store, tenantId: config.tenantId })
+    return c.json({ result })
+  })
+
+  // The built pages (`npm run build`), with index.html for every page path.
+  if (distDir && existsSync(distDir)) {
+    const root = relative(process.cwd(), distDir) || '.'
+    const index = readFileSync(`${distDir}/index.html`, 'utf8')
+    app.use('/*', serveStatic({ root }))
+    app.get('*', (c) => c.html(index))
+  }
+
+  return app
+}
