@@ -7,7 +7,8 @@ import { TONE_LABEL } from '../../shared/reminder.mjs'
 // yellow, orange and red as debt gets older. Teal stays for the brand and "fine".
 export const BUCKET_COLOR: Record<BucketKey, string> = {
   current: '#94a3b8',
-  late_1_30: '#f2c037',
+  // A darker yellow, so the bar keeps 3:1 contrast on the white card.
+  late_1_30: '#b08900',
   late_31_60: '#f07c1b',
   late_60_plus: '#e11d48',
 }

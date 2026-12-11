@@ -4,7 +4,7 @@ import { motion } from 'motion/react'
 import { AlarmClock, ArrowRight, CircleDollarSign, PartyPopper, RefreshCw, Users } from 'lucide-react'
 import { BUCKET_COLOR, DaysBadge } from '@/components/age'
 import { PageHeader } from '@/components/shell'
-import { StatCard } from '@/components/stat-card'
+import { CountUp, StatCard } from '@/components/stat-card'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -178,14 +178,18 @@ export function Overview() {
         <div className="space-y-4 sm:space-y-6">
           {/* Phones: the three numbers in one compact card, so Chase first is near the top. */}
           <Card className="divide-y sm:hidden">
-            {[
-              ['Total outstanding', formatMoney(data!.summary.outstanding, data!.currency)],
-              ['Overdue', formatMoney(data!.summary.overdue, data!.currency)],
-              ['Customers who owe you', String(data!.summary.customers)],
-            ].map(([label, value]) => (
+            {(
+              [
+                ['Total outstanding', data!.summary.outstanding, data!.currency],
+                ['Overdue', data!.summary.overdue, data!.currency],
+                ['Customers who owe you', data!.summary.customers, undefined],
+              ] as const
+            ).map(([label, value, currency]) => (
               <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-3">
                 <span className="text-sm text-muted-foreground">{label}</span>
-                <span className="tabular text-lg font-semibold">{value}</span>
+                <span className="text-lg font-semibold">
+                  <CountUp value={value} currency={currency} />
+                </span>
               </div>
             ))}
           </Card>

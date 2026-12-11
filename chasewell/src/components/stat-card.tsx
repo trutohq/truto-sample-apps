@@ -6,6 +6,28 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { formatMoney } from '../../shared/format.mjs'
 
+// A number that counts up from 0 when it first shows. Money keeps its cents,
+// as everywhere else in the app; a screen reader gets the formatted value.
+export function CountUp({ value, currency }: { value: number; currency?: string }) {
+  const [shown, setShown] = React.useState(0)
+  React.useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(value))
+    return () => cancelAnimationFrame(id)
+  }, [value])
+  return (
+    <>
+      <span className="sr-only">{currency ? formatMoney(value, currency) : String(value)}</span>
+      <NumberFlow
+        value={shown}
+        className="tabular"
+        format={currency ? { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined}
+        locales="en-US"
+        aria-hidden
+      />
+    </>
+  )
+}
+
 export function StatCard({
   label,
   value,
@@ -21,12 +43,6 @@ export function StatCard({
   accent: string
   icon: React.ReactNode
 }) {
-  // Start at 0 and move to the value after the first paint, so it counts up.
-  const [shown, setShown] = React.useState(0)
-  React.useEffect(() => {
-    const id = requestAnimationFrame(() => setShown(value))
-    return () => cancelAnimationFrame(id)
-  }, [value])
   return (
     <Card className="group relative overflow-hidden p-4 transition-shadow hover:shadow-md sm:p-6">
       <span
@@ -37,16 +53,8 @@ export function StatCard({
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
         <span className="text-muted-foreground [&_svg]:size-[18px]">{icon}</span>
       </div>
-      {/* Money keeps its cents, as everywhere else in the app. */}
       <p className="mt-3 text-[28px] leading-9 font-semibold tracking-tight sm:text-3xl">
-        <span className="sr-only">{currency ? formatMoney(value, currency) : String(value)}</span>
-        <NumberFlow
-          value={shown}
-          className="tabular"
-          format={currency ? { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined}
-          locales="en-US"
-          aria-hidden
-        />
+        <CountUp value={value} currency={currency} />
       </p>
       <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
     </Card>
