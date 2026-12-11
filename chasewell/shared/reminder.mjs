@@ -47,7 +47,7 @@ export function reminderEmail({ customer, invoices, sender }) {
     },
     final: {
       subject: `Final notice: ${amount} overdue to ${sender}`,
-      opening: `Despite our earlier reminders, ${these} from ${sender} ${one ? 'is' : 'are'} still unpaid:`,
+      opening: `${one ? 'This invoice' : 'These invoices'} from ${sender} ${one ? 'is' : 'are'} now more than 60 days overdue and still unpaid:`,
       ask: `Please pay the full amount within 7 days of this email. If we do not hear from you by then, we will have to pause further orders on your account. If you have already paid, please send me the payment details so I can match it.`,
       close: 'Regards,',
     },

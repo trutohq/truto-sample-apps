@@ -40,12 +40,12 @@ function ContactDetails({ customer }: { customer: Customer }) {
   return (
     <div>
       <p className="text-sm font-medium">{contact.name}</p>
-      <ul className="mt-2 space-y-1.5">
+      <ul className="mt-1">
         {rows.map(({ icon: Icon, value, href }) => (
           <li key={value} className="flex items-center gap-2 text-sm text-muted-foreground">
             <Icon className="size-4 shrink-0" />
             {href ? (
-              <a href={href} className="break-all text-foreground underline-offset-4 hover:underline">
+              <a href={href} className="inline-flex min-h-9 items-center break-all text-foreground underline-offset-4 hover:underline">
                 {value}
               </a>
             ) : (

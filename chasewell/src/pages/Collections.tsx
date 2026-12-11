@@ -49,14 +49,16 @@ function LeftOutNote({ leftOut }: { leftOut: { email: string; customers: string[
   const count = leftOut.reduce((n, g) => n + g.customers.length, 0)
   if (!count) return null
   return (
-    <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      <Info className="size-4 shrink-0" />
-      {count} QuickBooks customers share an email, so Chasewell left them out ({leftOut.flatMap((g) => g.customers).join(', ')}).
-      <Tooltip content="Chasewell matches people by email. When two QuickBooks customers use the same email, it can't tell which is which.">
-        <button type="button" className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline sm:min-h-0">
-          Why?
-        </button>
-      </Tooltip>
+    <p className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
+      <Info className="mt-0.5 size-4 shrink-0" />
+      <span>
+        {count} QuickBooks customers share an email, so Chasewell left them out ({leftOut.flatMap((g) => g.customers).join(', ')}).{' '}
+        <Tooltip content="Chasewell matches people by email. When two QuickBooks customers use the same email, it can't tell which is which.">
+          <button type="button" className="-my-3 inline-flex py-3 font-medium text-primary underline-offset-4 hover:underline">
+            Why?
+          </button>
+        </Tooltip>
+      </span>
     </p>
   )
 }
