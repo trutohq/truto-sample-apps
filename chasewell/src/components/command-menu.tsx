@@ -66,7 +66,8 @@ export function CommandMenu() {
             <Command.Item
               className={itemClass}
               disabled={Boolean(cannotRemind(active))}
-              value={`mark as reminded ${active.name}`}
+              // The name is left out, so typing a name finds the customer, not this action.
+              value="mark as reminded"
               onSelect={run(() => void remind(active))}
             >
               <BellRing />
@@ -75,7 +76,7 @@ export function CommandMenu() {
             </Command.Item>
             <Command.Item
               className={itemClass}
-              value={`copy reminder email ${active.name}`}
+              value="copy reminder email"
               onSelect={run(() =>
                 copyText(emailText(active, data!.business, toneFor[active.id])).then(
                   () => toast.success('Reminder email copied', { description: active.name }),

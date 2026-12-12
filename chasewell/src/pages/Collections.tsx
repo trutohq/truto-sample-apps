@@ -462,7 +462,7 @@ export function Collections() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Escape' && (setQuery(''), e.currentTarget.blur())}
-                placeholder="Search name, company or email"
+                placeholder={phone ? 'Search' : 'Search name, company or email'}
                 aria-label="Search customers"
                 className="pr-8 pl-8"
                 type="search"
