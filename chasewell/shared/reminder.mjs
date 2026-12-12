@@ -17,13 +17,20 @@ function invoiceLine(invoice) {
     invoice.daysOverdue > 0
       ? `due ${due}, ${invoice.daysOverdue} ${invoice.daysOverdue === 1 ? 'day' : 'days'} overdue`
       : `due ${due}`
-  return `- Invoice #${invoice.number}: ${formatMoney(invoice.balance, invoice.currency)} (${when})`
+  const what = invoice.summary ? ` for ${invoice.summary}` : ''
+  return `- Invoice #${invoice.number}${what}: ${formatMoney(invoice.balance, invoice.currency)} (${when})`
 }
 
-// { subject, body } of a reminder to `customer` from `sender` (the business that sends it).
-export function reminderEmail({ customer, invoices, sender }) {
+export const TONES = ['friendly', 'firm', 'final']
+
+// { tone, suggested, subject, body } of a reminder to `customer` from `sender`
+// (the business that sends it). The tone follows the oldest invoice unless
+// `tone` picks another. Only the email changes with it: the HubSpot note
+// (reminderNoteText) and its idempotency key never read the tone.
+export function reminderEmail({ customer, invoices, sender, tone: chosen }) {
   const maxDays = Math.max(0, ...invoices.map((i) => i.daysOverdue))
-  const tone = toneOf(maxDays)
+  const suggested = toneOf(maxDays)
+  const tone = TONES.includes(chosen) ? chosen : suggested
   const total = invoices.reduce((sum, i) => sum + i.balance, 0)
   const currency = invoices[0]?.currency || 'USD'
   const amount = formatMoney(total, currency)
@@ -56,7 +63,7 @@ export function reminderEmail({ customer, invoices, sender }) {
   const body = [greeting, '', text.opening, '', lines, '', `Total due: ${amount}`, '', text.ask, '', text.close, sender, 'Accounts team'].join(
     '\n'
   )
-  return { tone, subject: text.subject, body }
+  return { tone, suggested, subject: text.subject, body }
 }
 
 export const REMINDER_PREFIX = 'Payment reminder sent on'

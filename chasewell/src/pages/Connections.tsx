@@ -1,94 +1,187 @@
+import * as React from 'react'
 import { motion } from 'motion/react'
-import { Loader2, ShieldCheck } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { siHubspot, siQuickbooks } from 'simple-icons'
 import { AppTile } from '@/components/brand'
+import { gsap, useGSAP, whenMotionAllowed } from '@/lib/gsap'
 import { PageHeader } from '@/components/shell'
 import { LoadError } from '@/components/states'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
 import type { AppConnection } from '@/lib/api'
 import { useAccounts, useConnect } from '@/lib/hooks'
+import { cn } from '@/lib/utils'
+
+const APP_ICONS = { hubspot: siHubspot, quickbooks: siQuickbooks } as const
 
 function Status({ app }: { app: AppConnection }) {
   const status = app.account?.status
-  if (!status) return <Badge>Not connected</Badge>
-  if (status === 'active') return <Badge tone="success">Active</Badge>
-  if (status === 'reconnect') return <Badge tone="warning">Needs reconnect</Badge>
-  return <Badge tone="info">{status[0].toUpperCase() + status.slice(1).replace(/_/g, ' ')}</Badge>
+  const [label, dot] = !status
+    ? ['Not connected', 'bg-subtle']
+    : status === 'active'
+      ? ['Active', 'bg-primary']
+      : status === 'reconnect'
+        ? ['Needs reconnect', 'bg-age-2']
+        : [status[0].toUpperCase() + status.slice(1).replace(/_/g, ' '), 'bg-subtle']
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span aria-hidden className={cn('size-1.5 rounded-full', dot)} />
+      {label}
+    </span>
+  )
 }
 
-// Adapted from Watermelon UI's integration card (MIT): app tile, name, what it brings, status and one action.
-function AppCard({ app, index }: { app: AppConnection; index: number }) {
+// One row per app: tile, name, what it brings, status and, when there is something to do, one action.
+function AppRow({ app, index }: { app: AppConnection; index: number }) {
   const connect = useConnect()
   const pending = connect.isPending && connect.variables?.integration === app.integration
   const status = app.account?.status
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06, duration: 0.25 }}>
-      <Card className="flex h-full flex-col gap-5 p-4 transition-shadow hover:shadow-md sm:p-6">
-        <div className="flex items-start gap-4">
-          <AppTile integration={app.integration} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="text-base font-semibold">{app.label}</h2>
-              <Status app={app} />
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">{app.description}</p>
-          </div>
-        </div>
-        {/* One action, only when there is something to do: the badge says the rest. */}
-        {status !== 'active' && (
-          <div className="mt-auto flex justify-end border-t pt-4">
-            <Button
-              disabled={connect.isPending}
-              onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined })}
-            >
-              {pending && <Loader2 className="animate-spin" />}
-              {status === 'reconnect' ? 'Reconnect' : 'Connect'}
-            </Button>
-          </div>
-        )}
-      </Card>
-    </motion.div>
+    <motion.li
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.05, duration: 0.2, ease: 'easeOut' }}
+      className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5"
+    >
+      <AppTile integration={app.integration} />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[13px] font-medium">{app.label}</h2>
+        <p className="text-[13px] text-muted-foreground">{app.description}</p>
+      </div>
+      <Status app={app} />
+      {status !== 'active' && (
+        <Button
+          variant={status === 'reconnect' ? 'default' : 'outline'}
+          disabled={connect.isPending}
+          onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined })}
+        >
+          {pending && <Loader2 className="animate-spin" />}
+          {status === 'reconnect' ? 'Reconnect' : 'Connect'}
+        </Button>
+      )}
+    </motion.li>
+  )
+}
+
+// Chasewell → Truto → each app, drawn as lines that draw themselves, with
+// dots flowing along the line of each app that is Active.
+const NODE_Y = [44, 136]
+const routeTo = (y: number) => `M180 90 L360 90 C410 90 410 ${y} 460 ${y}`
+
+function ConnectionMap({ apps }: { apps: AppConnection[] }) {
+  const scope = React.useRef<SVGSVGElement>(null)
+  const activeKey = apps.map((a) => `${a.integration}:${a.account?.status || 'none'}`).join('|')
+  useGSAP(
+    () =>
+      whenMotionAllowed(() => {
+        // A dashed line (not connected) fades in; DrawSVG would replace its dashes.
+        gsap.from('[data-line="on"]', { drawSVG: '0%', duration: 0.7, ease: 'power2.inOut', stagger: 0.12 })
+        gsap.from('[data-line="off"]', { opacity: 0, duration: 0.4 })
+        gsap.from('[data-node]', { opacity: 0, scale: 0.96, transformOrigin: '50% 50%', duration: 0.3, stagger: 0.08, ease: 'power2.out' })
+        for (const dot of gsap.utils.toArray<SVGCircleElement>('[data-dot]')) {
+          gsap.to(dot, {
+            onStart: () => void gsap.set(dot, { opacity: 1 }),
+            motionPath: { path: `#${dot.dataset.dot}`, align: `#${dot.dataset.dot}`, alignOrigin: [0.5, 0.5] },
+            duration: 2.4,
+            ease: 'none',
+            repeat: -1,
+            delay: 0.7 + Number(dot.dataset.offset) * 0.8,
+          })
+        }
+      }),
+    { scope, dependencies: [activeKey], revertOnUpdate: true }
+  )
+  return (
+    <svg ref={scope} viewBox="0 0 640 180" className="h-auto w-full" role="img" aria-label={`Chasewell connects to ${apps.map((a) => a.label).join(' and ')} through Truto`}>
+      {apps.slice(0, 2).map((app, i) => {
+        const active = app.account?.status === 'active'
+        return (
+          <g key={app.integration}>
+            <path
+              id={`route-${app.integration}`}
+              data-line={active ? 'on' : 'off'}
+              d={routeTo(NODE_Y[i])}
+              fill="none"
+              strokeWidth="1.5"
+              strokeDasharray={active ? undefined : '4 4'}
+              className={active ? 'stroke-primary/60' : 'stroke-border-strong'}
+            />
+            {active &&
+              [0, 1, 2].map((k) => (
+                <circle key={k} data-dot={`route-${app.integration}`} data-offset={k} r="2.5" className="fill-primary" opacity="0" />
+              ))}
+            <g data-node>
+              <rect x="460" y={NODE_Y[i] - 22} width="170" height="44" rx="10" className="fill-card stroke-border-strong" />
+              <svg x="472" y={NODE_Y[i] - 10} width="20" height="20" viewBox="0 0 24 24">
+                <path d={APP_ICONS[app.integration].path} fill={`#${APP_ICONS[app.integration].hex}`} />
+              </svg>
+              {/* The status is in the list below; the line shows it here (solid with dots, or dashed). */}
+              <text x="500" y={NODE_Y[i] + 4} className="fill-foreground text-[12px] font-medium">
+                {app.label}
+              </text>
+            </g>
+          </g>
+        )
+      })}
+      <g data-node>
+        <rect x="10" y="68" width="170" height="44" rx="10" className="fill-card stroke-border-strong" />
+        {/* Chasewell's mark (components/brand.tsx), at 24 of its 32 units. */}
+        <g transform="translate(22 78) scale(0.75)">
+          <rect width="32" height="32" rx="8" className="fill-[#0b0c0e] dark:fill-[#1e2025]" />
+          <path d="M21.5 11.2A7.5 7.5 0 1 0 21.5 20.8" fill="none" stroke="#52d0b3" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="22.2" cy="16" r="2.2" fill="#ededef" />
+        </g>
+        <text x="56" y="95" className="fill-foreground text-[12px] font-medium">
+          Chasewell
+        </text>
+      </g>
+      <g data-node>
+        <rect x="250" y="76" width="110" height="28" rx="14" className="fill-secondary stroke-border-strong" />
+        <text x="305" y="94" textAnchor="middle" className="fill-muted-foreground text-[11px] font-medium">
+          Truto
+        </text>
+      </g>
+    </svg>
   )
 }
 
 export function Connections() {
   const accounts = useAccounts()
-  const name = accounts.data?.workspace.name || 'Northwind Dental'
   return (
     <>
-      <PageHeader title="Connections" description={`Connect the apps ${name} already uses.`} />
-      {accounts.isPending ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[0, 1].map((i) => (
-            <Card key={i} className="p-6">
-              <div className="flex gap-4">
-                <Skeleton className="size-11 rounded-lg" />
+      <PageHeader title="Connections" />
+      <div className="max-w-3xl">
+        {accounts.isPending ? (
+          <Card className="divide-y">
+            {[0, 1].map((i) => (
+              <div key={i} className="flex items-center gap-4 px-5 py-4">
+                <Skeleton className="size-9 rounded-lg" />
                 <div className="flex-1 space-y-2">
-                  <Skeleton className="h-5 w-40" />
-                  <Skeleton className="h-4 w-56" />
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-3.5 w-56" />
                 </div>
               </div>
-              <Skeleton className="mt-8 h-9 w-full" />
-            </Card>
-          ))}
-        </div>
-      ) : accounts.isError ? (
-        <Card>
-          <LoadError error={accounts.error} retry={() => accounts.refetch()} what="your connections" />
-        </Card>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {accounts.data.apps.map((app, i) => (
-            <AppCard key={app.integration} app={app} index={i} />
-          ))}
-        </div>
-      )}
-      <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-        <ShieldCheck className="size-4 shrink-0 text-brand-700" />
-        Connections run through Truto. Chasewell never sees your passwords.
-      </p>
+            ))}
+          </Card>
+        ) : accounts.isError ? (
+          <Card>
+            <LoadError error={accounts.error} retry={() => accounts.refetch()} what="your connections" />
+          </Card>
+        ) : (
+          <Card>
+            {/* Phones get the list alone: the map's labels would be too small to read. */}
+            <div className="hidden border-b px-6 py-5 sm:block">
+              <ConnectionMap apps={accounts.data.apps} />
+            </div>
+            <ul className="divide-y">
+              {accounts.data.apps.map((app, i) => (
+                <AppRow key={app.integration} app={app} index={i} />
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
     </>
   )
 }

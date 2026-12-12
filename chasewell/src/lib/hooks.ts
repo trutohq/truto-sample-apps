@@ -18,6 +18,11 @@ export function useMediaQuery(query: string) {
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: api.accounts })
 export const useCollections = () => useQuery({ queryKey: ['collections'], queryFn: api.collections })
 
+// The server's record of the Truto calls behind each /api request, read
+// again while the drawer is open so a new call shows within a second.
+export const useUnderTheHood = (open: boolean) =>
+  useQuery({ queryKey: ['under-the-hood'], queryFn: api.underTheHood, enabled: open, refetchInterval: open ? 1000 : false, staleTime: 0 })
+
 // Opens Truto's Connect UI for an app. With an account id it reconnects that account.
 export function useConnect() {
   const client = useQueryClient()
