@@ -111,7 +111,7 @@ function ReminderActions({ customer, business }: { customer: Customer; business:
   const done = reason === 'Already reminded today'
   return (
     <footer className="shrink-0 border-t bg-card px-4 py-3 sm:px-6">
-      {!customer.contact && <p className="mb-2 text-xs text-muted-foreground">Not in HubSpot: copy the email to send it.</p>}
+      {!customer.contact && <p className="mb-2 text-xs text-muted-foreground">Not in HubSpot</p>}
       <div className="flex gap-2">
         <Tooltip content={withShortcut('Copy the email to send it yourself', 'copy')}>
           <span className="flex-1">

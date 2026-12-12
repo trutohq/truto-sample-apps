@@ -37,6 +37,13 @@ const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' :
 // The host names the browser uses for Chasewell on this computer.
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
+// The host name in a Host header, without its port, in lower case; '' when the header is missing.
+export function hostName(header) {
+  const value = String(header || '').trim().toLowerCase()
+  if (value.startsWith('[')) return value.slice(0, value.indexOf(']') + 1)
+  return value.split(':')[0]
+}
+
 export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
   // The app each account belongs to, from the last account list, for Under the hood.
   const appOfAccount = new Map()
@@ -54,7 +61,9 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // /webhooks/truto (which checks its signature) answers, never the routes
   // that read customers or make MCP URLs.
   app.use('/api/*', async (c, next) => {
-    if (!LOCAL_HOSTS.has(new URL(c.req.url).hostname)) {
+    // The Host header, not the request URL: a request line can name another
+    // host (`GET http://localhost/api/...`) than the Host header it carries.
+    if (!LOCAL_HOSTS.has(hostName(c.req.header('host')))) {
       return c.json({ error: 'Chasewell answers /api only on this computer (127.0.0.1 or localhost).', code: 'not_local' }, 403)
     }
     await next()

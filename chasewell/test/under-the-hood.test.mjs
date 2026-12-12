@@ -41,7 +41,7 @@ after(async () => {
 })
 
 const call = (method, path, body) =>
-  app.request(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }))
+  app.request(path, { method, headers: { Host: '127.0.0.1:3000', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }))
 const drawer = async () => (await call('GET', '/api/under-the-hood')).body.requests
 const jsonAnswer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 

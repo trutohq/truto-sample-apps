@@ -40,9 +40,11 @@ after(async () => {
 
 const callsTo = (method, path) => fake.state.calls.filter((c) => c.method === method && c.path === path)
 const json = async (res) => ({ status: res.status, body: await res.json() })
-const get = (path) => app.request(path).then(json)
+// The browser's Host header on this computer: /api answers only to it.
+const LOCAL = { Host: '127.0.0.1:3000' }
+const get = (path) => app.request(path, { headers: LOCAL }).then(json)
 const post = (path, body) =>
-  app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(json)
+  app.request(path, { method: 'POST', headers: { ...LOCAL, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(json)
 const hubspot = () => fake.state.accounts.find((a) => a.id === HUBSPOT_ACCOUNT_ID)
 const byName = (collections, name) => collections.customers.find((c) => c.name === name)
 
@@ -331,7 +333,7 @@ describe('AI agent', () => {
   test('leaves servers it did not make alone, and deletes its own', async () => {
     fake.state.servers.push({ id: 'mine', name: 'my-own', integrated_account_id: HUBSPOT_ACCOUNT_ID, token: 't' })
     await post('/api/mcp')
-    const res = await app.request('/api/mcp', { method: 'DELETE' }).then(json)
+    const res = await app.request('/api/mcp', { method: 'DELETE', headers: LOCAL }).then(json)
     assert.equal(res.body.deleted, 2)
     assert.deepEqual(fake.state.servers.map((s) => s.id), ['mine'])
   })

@@ -33,12 +33,17 @@ export function emailText(customer: Customer, business: string, tone?: Tone) {
 // A reminder note as the screen shows it. The note keeps HubSpot's stored
 // form ("Payment reminder sent on 12 Dec 2026 for invoice #1018 (4050.00)");
 // the history shows its invoices with money as everywhere else:
-// "For invoice #1018 ($4,050.00)". Other text is shown as it is.
+// "For invoice #1018 ($4,050.00)". An invoice number is free text in
+// QuickBooks ("INV 7"), so each piece is read up to its last "(amount)".
+// Text it cannot read whole is shown as it is.
 export function noteForScreen(text: string, currency = 'USD') {
   if (!isReminderNote(text)) return text
-  const invoices = [...text.matchAll(/#([^\s(),]+) \((\d+(?:\.\d+)?)\)/g)].map(([, number, amount]) => `#${number} (${formatMoney(Number(amount), currency)})`)
-  if (!invoices.length) return text
-  return `For ${invoices.length === 1 ? 'invoice' : 'invoices'} ${invoices.join(', ')}`
+  const list = text.match(/ for invoices? (#.*)$/)?.[1]
+  if (!list) return text
+  const invoices = list.split(/, (?=#)/).map((piece) => piece.match(/^#(.+) \((\d+(?:\.\d+)?)\)$/))
+  if (invoices.some((m) => !m)) return text
+  const shown = invoices.map((m) => `#${m![1]} (${formatMoney(Number(m![2]), currency)})`)
+  return `For ${shown.length === 1 ? 'invoice' : 'invoices'} ${shown.join(', ')}`
 }
 
 // Customers reminded in the last 2 seconds, so their tick can draw itself once.

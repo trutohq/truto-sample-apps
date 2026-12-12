@@ -90,6 +90,15 @@ describe('webhooks through a tunnel with npm run dev', () => {
     }
   })
 
+  test('a request line that names localhost does not get past the check: the Host header decides', async () => {
+    // `GET http://localhost/api/collections HTTP/1.1` with the tunnel's Host header.
+    for (const path of [`http://localhost:${apiPort}/api/collections`, 'http://127.0.0.1/api/mcp']) {
+      const { status, text } = await send(apiPort, path, { method: path.endsWith('mcp') ? 'POST' : 'GET', body: path.endsWith('mcp') ? '{}' : undefined })
+      assert.equal(status, 403, path)
+      assert.equal(JSON.parse(text).code, 'not_local')
+    }
+  })
+
   test('on this computer, the pages still reach /api, directly and through the page server', async () => {
     for (const [port, host] of [
       [apiPort, `127.0.0.1:${apiPort}`],
