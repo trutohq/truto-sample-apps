@@ -5,7 +5,7 @@ import { formatDate, formatMoney } from '../shared/format.mjs'
 import { isReminderNote, reminderEmail, reminderNoteText, toneOf } from '../shared/reminder.mjs'
 import { buildCollections, chaseFirst, joinByEmail } from '../server/collections.mjs'
 import { newestNoteIds, readHubSpotContact } from '../server/hubspot.mjs'
-import { readQuickBooksCustomer, readQuickBooksInvoice } from '../server/quickbooks.mjs'
+import { invoiceSummary, readQuickBooksCustomer, readQuickBooksInvoice } from '../server/quickbooks.mjs'
 
 const TODAY = '2026-12-11'
 const customer = (id, email, name = `Customer ${id}`) => readQuickBooksCustomer({ Id: id, DisplayName: name, ...(email ? { PrimaryEmailAddr: { Address: email } } : {}) })
@@ -150,8 +150,46 @@ describe('reminders', () => {
     assert.ok(!isReminderNote('Called about a payment reminder'))
   })
 
+  test('a chosen tone changes the email, never the HubSpot note', () => {
+    const invoices = [{ number: '1009', balance: 5120, dueDate: '2026-09-06', daysOverdue: 96, currency: 'USD', summary: 'Zirconia crowns (6 units)' }]
+    const emails = ['friendly', 'firm', 'final', 'unknown'].map((tone) => reminderEmail({ customer: { name: 'Summit', firstName: 'Priya' }, invoices, sender: 'Northwind Dental', tone }))
+    assert.deepEqual(emails.map((e) => [e.tone, e.suggested]), [['friendly', 'final'], ['firm', 'final'], ['final', 'final'], ['final', 'final']])
+    assert.match(emails[0].subject, /^A friendly reminder: \$5,120\.00 to Northwind Dental$/)
+    assert.match(emails[1].subject, /^Overdue: /)
+    assert.match(emails[0].body, /Invoice #1009 for Zirconia crowns \(6 units\): \$5,120\.00 \(due 6 Sept? 2026, 96 days overdue\)/)
+    // The note has no tone and no line summary, so its text (and the key built beside it) is the same for every tone.
+    assert.equal(reminderNoteText({ date: TODAY, invoices }), 'Payment reminder sent on 11 Dec 2026 for invoice #1009 (5120.00)')
+  })
+
   test('newest note ids first, as whole numbers', () => {
     assert.deepEqual(newestNoteIds(['9', '100', '12', '99999999999'], 3), ['99999999999', '100', '12'])
+  })
+})
+
+describe('what an invoice was for', () => {
+  const sale = (Description, name) => ({ DetailType: 'SalesItemLineDetail', Amount: 1, ...(Description ? { Description } : {}), SalesItemLineDetail: { ItemRef: { value: '1', name } } })
+  const subtotal = { DetailType: 'SubTotalLineDetail', Amount: 3, SubTotalLineDetail: {} }
+  const discount = { DetailType: 'DiscountLineDetail', Amount: 1, Description: '10% off', DiscountLineDetail: { PercentBased: true } }
+
+  test('item lines give their description, or the item\'s name', () => {
+    assert.equal(invoiceSummary([sale('Zirconia crowns (4 units)', 'Crown'), subtotal]), 'Zirconia crowns (4 units)')
+    assert.equal(invoiceSummary([sale(null, 'Clear aligner case')]), 'Clear aligner case')
+  })
+
+  test('a bundle gives its own name, or its inner lines', () => {
+    assert.equal(invoiceSummary([{ DetailType: 'GroupLineDetail', GroupLineDetail: { GroupItemRef: { name: 'Implant bridge kit' }, Line: [sale('Bar')] } }]), 'Implant bridge kit')
+    assert.equal(invoiceSummary([{ DetailType: 'GroupLineDetail', GroupLineDetail: { Line: [sale('Implant bar'), sale('Screws')] } }]), 'Implant bar and Screws')
+  })
+
+  test('text lines count; subtotal and discount lines do not', () => {
+    assert.equal(invoiceSummary([{ DetailType: 'DescriptionOnly', Description: 'Remake at no charge' }, discount, subtotal]), 'Remake at no charge')
+    assert.equal(invoiceSummary([discount, subtotal]), null)
+    assert.equal(invoiceSummary(undefined), null)
+  })
+
+  test('three or more items are shortened, and repeats are dropped', () => {
+    assert.equal(invoiceSummary([sale('A'), sale('B'), sale('A'), sale('C'), sale('D')]), 'A, B and 2 more')
+    assert.equal(readQuickBooksInvoice({ Id: '1', Line: [sale('x'.repeat(80))] }).summary.length, 60)
   })
 })
 

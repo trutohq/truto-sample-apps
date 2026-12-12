@@ -30,7 +30,21 @@ export function createTrutoClient({
   apiUrl,
   fetchImpl = fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  // Called once for each attempt, also a failed one or a 429 that is retried,
+  // with { method, path, query, attempt, idempotent, status, answer, ms }.
+  // Under the hood uses it (server/underTheHood.mjs).
+  onCall,
+  log = console.log,
 }) {
+  // JSON when it is JSON; else the text, so an error shows what came back.
+  function parseBody(text) {
+    try {
+      return text ? JSON.parse(text) : null
+    } catch {
+      return text
+    }
+  }
+
   // `idempotencyKey` goes out as Truto's Idempotency-Key header: a second
   // call with the same key, path and account within 24 hours returns the
   // first answer instead of calling the app again. Truto keeps that answer
@@ -45,32 +59,48 @@ export function createTrutoClient({
     }
     for (let attempt = 1; ; attempt++) {
       const key = idempotencyKey && (attempt === 1 ? idempotencyKey : `${idempotencyKey}-retry${attempt - 1}`)
-      const response = await fetchImpl(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json',
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(key ? { 'Idempotency-Key': key } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      })
-      // Truto passes an app's rate limit on as 429 and does not retry Proxy
-      // calls itself: wait as long as Retry-After says, then try again.
-      if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-        await response.text()
-        await sleep(retryAfterMs(response.headers.get('retry-after')))
-        continue
-      }
-      const text = await response.text()
-      let parsed = text
+      const started = performance.now()
+      // What this attempt got back, for onCall: the status (null on a network error) and the answer.
+      const seen = { status: null, answer: undefined }
       try {
-        parsed = text ? JSON.parse(text) : null
-      } catch {
-        // Not JSON: keep the text, so the error shows what came back.
+        const response = await fetchImpl(url, {
+          method,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(key ? { 'Idempotency-Key': key } : {}),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+        seen.status = response.status
+        // Truto passes an app's rate limit on as 429 and does not retry Proxy
+        // calls itself: wait as long as Retry-After says, then try again.
+        if (response.status === 429 && attempt < MAX_ATTEMPTS) {
+          seen.answer = parseBody(await response.text())
+          report({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
+          seen.reported = true
+          await sleep(retryAfterMs(response.headers.get('retry-after')))
+          continue
+        }
+        const parsed = parseBody(await response.text())
+        seen.answer = parsed
+        if (!response.ok) throw new TrutoApiError(response.status, method, path, parsed)
+        return parsed
+      } finally {
+        if (!seen.reported) report({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
       }
-      if (!response.ok) throw new TrutoApiError(response.status, method, path, parsed)
-      return parsed
+    }
+  }
+
+  // Tells onCall about one attempt, after it ends: never the headers, and
+  // never in a way that can change the call or its answer.
+  function report({ started, reported: _reported, ...call }) {
+    if (!onCall) return
+    try {
+      onCall({ ...call, ms: Math.round(performance.now() - started) })
+    } catch (error) {
+      log(`Could not record a Truto call for Under the hood: ${error.message}`)
     }
   }
 

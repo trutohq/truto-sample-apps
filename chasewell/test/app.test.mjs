@@ -94,6 +94,9 @@ describe('collections', () => {
     assert.equal(brightside.contact.name, 'Maya Patel')
     assert.equal(brightside.owed, 2194.75)
     assert.deepEqual(brightside.invoices.map((i) => [i.number, i.daysOverdue]), [['1015', 72], ['1031', 18]])
+    // What each invoice was for, from its QuickBooks lines.
+    assert.deepEqual(brightside.invoices.map((i) => i.summary), ['Zirconia crown (1 unit) and Impression trays', 'Clear aligner case and Retainers (2)'])
+    assert.equal(byName(body, 'Pinecrest Implant Center').invoices[0].summary, 'Full-arch implant bridge')
     // QuickBooks has this customer's email in capitals.
     assert.equal(byName(body, 'Cedar Grove Orthodontics').contact.name, 'Lucas Moreau')
     assert.equal(byName(body, 'Riverside Dental Care').contact, null)
@@ -220,6 +223,16 @@ describe('mark as reminded', () => {
     const notes = hubspot().data.notes.filter((n) => n.associations?.contacts?.results?.some((r) => r.id === maya.id) && n.properties.hs_note_body.startsWith('Payment'))
     assert.equal(notes.length, 1)
     assert.equal((await brightside()).reminders.length, 1)
+  })
+
+  test('the note and its key are the same whatever tone the browser showed', async () => {
+    const customer = await brightside()
+    await post(`/api/customers/${customer.id}/reminders`, { tone: 'friendly' })
+    await post(`/api/customers/${customer.id}/reminders`, { tone: 'final' })
+    const [a, b] = callsTo('POST', '/proxy/notes')
+    assert.equal(a.headers['idempotency-key'], b.headers['idempotency-key'])
+    assert.equal(a.body.properties.hs_note_body, b.body.properties.hs_note_body)
+    assert.doesNotMatch(a.body.properties.hs_note_body, /friendly|final|crown/i)
   })
 
   test('shows HubSpot\'s message and says to reconnect when the scope is missing', async () => {

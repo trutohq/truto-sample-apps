@@ -21,11 +21,46 @@ export function readQuickBooksCustomer(customer) {
   }
 }
 
-// { Id, DocNumber, TotalAmt, Balance, TxnDate, DueDate, CurrencyRef: { value }, CustomerRef: { value } }
+const text = (value) => (typeof value === 'string' && value.trim() ? value.trim().replace(/\s+/g, ' ') : null)
+
+// What one invoice line was for. QuickBooks' Line types (Intuit's Invoice
+// reference): SalesItemLineDetail (an item sold), GroupLineDetail (a bundle,
+// with its own inner lines), DescriptionOnly (a text line), and
+// SubTotalLineDetail and DiscountLineDetail, which say nothing about what was
+// sold and are skipped.
+function lineItems(line) {
+  switch (line?.DetailType) {
+    case 'SalesItemLineDetail':
+      return [text(line.Description) || text(line.SalesItemLineDetail?.ItemRef?.name)]
+    case 'GroupLineDetail': {
+      const group = line.GroupLineDetail
+      const name = text(group?.GroupItemRef?.name) || text(line.Description)
+      return name ? [name] : (group?.Line || []).flatMap(lineItems)
+    }
+    case 'DescriptionOnly':
+      return [text(line.Description)]
+    default:
+      return []
+  }
+}
+
+// A short summary of what an invoice was for, such as "Zirconia crowns (4
+// units)" or "Clear aligners, Impression trays and 1 more"; null when its
+// lines say nothing.
+export function invoiceSummary(lines) {
+  const items = [...new Set((Array.isArray(lines) ? lines : []).flatMap(lineItems).filter(Boolean))]
+  const short = (s) => (s.length > 60 ? `${s.slice(0, 59)}…` : s)
+  if (items.length === 0) return null
+  if (items.length <= 2) return items.map(short).join(' and ')
+  return `${short(items[0])}, ${short(items[1])} and ${items.length - 2} more`
+}
+
+// { Id, DocNumber, TotalAmt, Balance, TxnDate, DueDate, CurrencyRef: { value }, CustomerRef: { value }, Line: [...] }
 export function readQuickBooksInvoice(invoice) {
   return {
     id: String(invoice?.Id ?? ''),
     number: invoice?.DocNumber || String(invoice?.Id ?? ''),
+    summary: invoiceSummary(invoice?.Line),
     balance: Number(invoice?.Balance) || 0,
     total: Number(invoice?.TotalAmt) || 0,
     issuedDate: invoice?.TxnDate || null,

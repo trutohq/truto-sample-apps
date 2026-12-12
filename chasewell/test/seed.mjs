@@ -1,6 +1,8 @@
-// Sample data for Northwind Dental, a dental supply company whose customers
-// are dental practices. Dates are relative to `today`, so the demo always
-// has invoices in every ageing bucket. All emails use the reserved .example domain.
+// Sample data for Northwind Dental, a dental lab and supply company. It makes
+// crowns, bridges and clear aligners and sells clinical supplies to dental
+// clinics, and bills each clinic in QuickBooks. The customers who owe it money
+// are those clinics. Dates are relative to `today`, so the demo always has
+// invoices in every ageing bucket. All emails use the reserved .example domain.
 
 export const TENANT_ID = 'northwind-dental'
 export const HUBSPOT_ACCOUNT_ID = '1ba1f401-7183-47c5-9e39-e8e257e3c795'
@@ -45,6 +47,61 @@ const PROSPECTS = [
 
 const LEGAL_SUFFIX = ['PLLC', 'LLC', 'PC', 'Inc.', 'DDS PC']
 
+// What each invoice was for, as QuickBooks invoice lines: [DetailType, text].
+// Most are items sold; a few are bundles (GroupLineDetail) or text lines
+// (DescriptionOnly), as Intuit's Invoice reference allows.
+const SALE = 'SalesItemLineDetail'
+const INVOICE_LINES = {
+  1004: [[SALE, 'Bite registration material'], [SALE, 'Shade guide']],
+  1009: [[SALE, 'Zirconia crowns (6 units)'], [SALE, 'Implant abutments (2)'], [SALE, 'Rush fee']],
+  1012: [[SALE, 'Night guards (4)']],
+  1015: [[SALE, 'Zirconia crown (1 unit)'], [SALE, 'Impression trays']],
+  1018: [['GroupLineDetail', 'Full-arch implant bridge']],
+  1022: [[SALE, 'Clear aligner cases (3)']],
+  1024: [[SALE, 'Porcelain veneers (8 units)']],
+  1026: [[SALE, 'Nitrile gloves and masks']],
+  1027: [[SALE, 'Pediatric crowns (10)']],
+  1029: [[SALE, 'Emax crowns (2 units)'], ['DescriptionOnly', 'Remake at no charge for one unit']],
+  1030: [[SALE, 'Sterilisation pouches']],
+  1031: [[SALE, 'Clear aligner case'], [SALE, 'Retainers (2)']],
+  1033: [[SALE, 'Surgical guides (2)']],
+  1035: [[SALE, 'Endo files and gutta-percha']],
+  1037: [[SALE, 'Porcelain veneers (2 units)']],
+  1038: [[SALE, 'Clear aligner cases (2)'], [SALE, 'Whitening trays']],
+  1040: [[SALE, 'Space maintainers (6)']],
+}
+
+// QuickBooks Line objects for an invoice: the lines above, each item's
+// amount a share of the total, then the subtotal line QuickBooks adds.
+function invoiceLines(number, total) {
+  const spec = INVOICE_LINES[number] || [[SALE, 'Clinical supplies']]
+  const sold = spec.filter(([type]) => type !== 'DescriptionOnly').length
+  const share = Math.round((total / sold) * 100) / 100
+  let left = total
+  let n = 0
+  const lines = spec.map(([type, text], index) => {
+    const line = { Id: String(index + 1), LineNum: index + 1, DetailType: type }
+    if (type === 'DescriptionOnly') return { ...line, Description: text, DescriptionLineDetail: {} }
+    const amount = ++n === sold ? Math.round(left * 100) / 100 : share
+    left -= amount
+    if (type === 'GroupLineDetail') {
+      return {
+        ...line,
+        Amount: amount,
+        GroupLineDetail: {
+          GroupItemRef: { value: '40', name: text },
+          Quantity: 1,
+          Line: [
+            { Id: `${index + 1}.1`, DetailType: SALE, Amount: amount, Description: 'Titanium implant bar', SalesItemLineDetail: { ItemRef: { value: '41', name: 'Implant bar' } } },
+          ],
+        },
+      }
+    }
+    return { ...line, Amount: amount, Description: text, SalesItemLineDetail: { ItemRef: { value: String(10 + index), name: text.replace(/ \(.*\)$/, '') }, Qty: 1 } }
+  })
+  return [...lines, { Amount: total, DetailType: 'SubTotalLineDetail', SubTotalLineDetail: {} }]
+}
+
 export function northwindSeed({ today }) {
   const customers = []
   const invoices = []
@@ -73,6 +130,7 @@ export function northwindSeed({ today }) {
         Balance: amount,
         CurrencyRef: { value: 'USD', name: 'United States Dollar' },
         CustomerRef: { value: id, name: customer.name },
+        Line: invoiceLines(number, amount || 640),
       })
     }
     if (contact) {
