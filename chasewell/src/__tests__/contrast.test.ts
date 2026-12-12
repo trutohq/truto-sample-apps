@@ -23,7 +23,15 @@ export const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05)
 }
 
-const SURFACES = ['background', 'card', 'popover', 'secondary', 'hover']
+// `top` laid over `bottom` at `alpha`, as color-mix(in srgb, top alpha, bottom) paints it.
+const mix = (top: string, bottom: string, alpha: number) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) => Math.round(parseInt(top.slice(i, i + 2), 16) * alpha + parseInt(bottom.slice(i, i + 2), 16) * (1 - alpha)))
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')
+
+const SURFACES =['background', 'card', 'popover', 'secondary', 'hover']
 const TEXT = ['foreground', 'muted-foreground']
 
 for (const [theme, selector] of [
@@ -39,6 +47,25 @@ for (const [theme, selector] of [
       for (const surface of ['background', 'card', 'popover']) {
         expect(contrast(t.primary, surface === 'background' ? t.background : t[surface]), `accent text on ${surface}`).toBeGreaterThanOrEqual(4.5)
         expect(contrast(t.destructive, t[surface]), `final notice on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+    })
+
+    test('the brand accent reads as text on every surface, and its ring and button stand out', () => {
+      for (const surface of [...SURFACES, 'accent']) expect(contrast(t.primary, t[surface]), `accent text on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t['primary-foreground'], t.primary), 'primary button text').toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t['accent-foreground'], t.accent), 'active nav text').toBeGreaterThanOrEqual(4.5)
+      // A focus ring is a control boundary: 3:1 against what it sits on.
+      for (const surface of SURFACES) expect(contrast(t.ring, t[surface]), `focus ring on ${surface}`).toBeGreaterThanOrEqual(3)
+    })
+
+    test('avatar initials read at 4.5:1 on their tint, on every surface they sit on', () => {
+      const keys = Object.keys(t).filter((k) => /^avatar-\d$/.test(k))
+      expect(keys).toHaveLength(8)
+      for (const key of keys) {
+        for (const surface of ['card', 'hover', 'background']) {
+          const tile = mix(t[key], t[surface], 0.16)
+          expect(contrast(t[key], tile), `${key} on its tile over ${surface}`).toBeGreaterThanOrEqual(4.5)
+        }
       }
     })
 

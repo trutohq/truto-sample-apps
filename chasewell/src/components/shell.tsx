@@ -229,7 +229,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* The content sits on a raised surface, inset from the canvas on wide screens. */}
       <div className={cn('min-h-dvh lg:py-2 lg:pr-2', hoodOpen && 'pb-[46dvh] lg:pb-[calc(40dvh+8px)]')}>
-        <div className="min-h-[calc(100dvh-16px)] lg:rounded-xl lg:border lg:bg-card">
+        <div className="min-h-[calc(100dvh-16px)] lg:card-edge lg:rounded-xl lg:border lg:bg-card">
           <ReconnectBanner />
           <main className="mx-auto w-full max-w-[1120px] px-4 py-5 sm:px-8 sm:py-8">{children}</main>
         </div>

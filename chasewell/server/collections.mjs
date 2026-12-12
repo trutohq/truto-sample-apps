@@ -2,6 +2,7 @@
 // customers and invoices joined to HubSpot contacts by email.
 import { BUCKETS, bucketOf, chaseScore, daysOverdue } from '../shared/ageing.mjs'
 import { toneOf } from '../shared/reminder.mjs'
+import { buildTrend } from '../shared/trend.mjs'
 
 // Joins by email, ignoring case. A QuickBooks customer whose email is shared
 // by another QuickBooks customer is left out: the app cannot tell which of
@@ -80,6 +81,9 @@ export function buildCollections({ joined, invoices, remindersByContact = new Ma
   rows.sort((a, b) => b.owed - a.owed)
 
   const allOpen = rows.flatMap((r) => r.invoices)
+  // Every invoice of a joined customer, paid ones too: they were outstanding before.
+  const joinedIds = new Set(joined.customers.map(({ customer }) => customer.id))
+  const trendInvoices = invoices.filter((i) => joinedIds.has(i.customerId))
   return {
     currency: rows[0]?.currency || 'USD',
     summary: {
@@ -91,6 +95,7 @@ export function buildCollections({ joined, invoices, remindersByContact = new Ma
       const inBucket = allOpen.filter((i) => i.bucket === b.key)
       return { key: b.key, label: b.label, amount: sum(inBucket, (i) => i.balance), invoices: inBucket.length }
     }),
+    trend: buildTrend(trendInvoices, today),
     chaseFirst: chaseFirst(rows).map((r) => r.id),
     customers: rows,
     // Left-out customers who owe money: the ones the screens would otherwise miss.

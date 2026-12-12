@@ -26,6 +26,8 @@ export interface Invoice {
   total: number
   issuedDate: string | null
   dueDate: string | null
+  // QuickBooks' last update of the invoice (MetaData.LastUpdatedTime).
+  updatedAt?: string | null
   currency: string
   daysOverdue: number
   bucket: BucketKey
@@ -63,6 +65,9 @@ export interface Collections {
   currency: string
   summary: { outstanding: number; overdue: number; customers: number }
   ageing: { key: BucketKey; label: string; amount: number; invoices: number }[]
+  // The outstanding balance a week apart over 8 weeks, today last, estimated
+  // from invoice dates; `change` is today against 30 days ago (-0.12 is down 12%).
+  trend?: { points: { date: string; amount: number }[]; change: number | null }
   chaseFirst: string[]
   customers: Customer[]
   // Customers who owe money but share an email with another QuickBooks customer.

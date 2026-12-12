@@ -16,6 +16,9 @@ import { useCollections } from '@/lib/hooks'
 import { cannotRemind, useRemind } from '@/lib/remind'
 import { withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
+import { cn } from '@/lib/utils'
+import { changeLabel, Sparkline } from '@/components/sparkline'
+import { matchesFilters } from './Collections'
 import { formatMoney } from '../../shared/format.mjs'
 import { insightOf } from '../../shared/insight.mjs'
 
@@ -87,14 +90,23 @@ function Insight({ data }: { data: Collections }) {
 // The hero: what Northwind Dental is owed, then the overdue share and the customer count.
 function Hero({ data }: { data: Collections }) {
   const { outstanding, overdue, customers } = data.summary
+  const points = data.trend?.points || []
+  const change = data.trend?.change ?? null
+  const label = changeLabel(change)
+  const falling = change != null ? change < 0 : (points.at(-1)?.amount ?? 0) <= (points[0]?.amount ?? 0)
   return (
     <section className="mb-10 grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute -top-10 -left-10 h-40 w-72 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-xl" />
+        {/* A soft glow behind the number, in dark mode only. */}
+        <span aria-hidden className="pointer-events-none absolute -top-12 -left-12 hidden h-48 w-96 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-2xl dark:block" />
         <p className="relative text-[13px] text-muted-foreground">Outstanding</p>
-        <p className="relative mt-1 text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
-          <Counter value={outstanding} currency={data.currency} />
-        </p>
+        <div className="relative mt-1 flex items-end gap-4 sm:gap-6">
+          <p className="text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
+            <Counter value={outstanding} currency={data.currency} />
+          </p>
+          <Sparkline points={points} currency={data.currency} falling={falling} className="mb-1.5 h-8 w-20 shrink-0 sm:mb-2 sm:h-10 sm:w-32" />
+        </div>
+        {label && <p className={cn('relative mt-1.5 text-xs font-medium', falling ? 'text-primary' : 'text-muted-foreground')}>{label}</p>}
       </div>
       <dl className="flex gap-8 sm:gap-10">
         <div>
@@ -116,33 +128,57 @@ function Hero({ data }: { data: Collections }) {
   )
 }
 
-// Ageing as one strip, sized by amount, then a row per bucket.
+// Ageing by customer: each customer counts in the bucket of their oldest open
+// invoice, with everything they owe. That is the rule the Collections age
+// filter uses, so a segment's amount and count match the list its click opens.
+export function ageingSegments(data: Collections) {
+  return data.ageing.map((b) => {
+    const customers = data.customers.filter((c) => matchesFilters(c, { buckets: [b.key], reminded: null, hubspot: null }, ''))
+    return { key: b.key, label: b.label, amount: customers.reduce((s, c) => s + c.owed, 0), customers: customers.length }
+  })
+}
+
+const customerCount = (n: number) => `${n} ${n === 1 ? 'customer' : 'customers'}`
+
+// Ageing as one tall bar, sized by amount. Each segment opens Collections
+// filtered to its age; its tooltip gives the amount and the customer count.
 function Ageing({ data }: { data: Collections }) {
-  const total = data.ageing.reduce((s, b) => s + b.amount, 0) || 1
+  const segments = ageingSegments(data)
+  const total = segments.reduce((s, b) => s + b.amount, 0) || 1
   return (
-    <section aria-labelledby="ageing">
+    <section aria-labelledby="ageing" className="mb-10">
       <SectionTitle title={<span id="ageing">Ageing</span>} />
-      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={data.ageing.map((b) => `${b.label}: ${formatMoney(b.amount, data.currency)}`).join(', ')}>
-        {data.ageing
+      <nav aria-label="Ageing" className="flex h-8 gap-0.5">
+        {segments
           .filter((b) => b.amount > 0)
           .map((b) => (
-            <span
+            <Tooltip
               key={b.key}
-              data-intro="segment"
-              className="h-full origin-left first:rounded-l-full last:rounded-r-full"
-              style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
-            />
+              content={
+                <span className="tabular">
+                  {b.label} · {formatMoney(b.amount, data.currency)} · {customerCount(b.customers)}
+                </span>
+              }
+            >
+              <Link
+                to={`/collections?age=${b.key}`}
+                data-intro="segment"
+                aria-label={`${b.label}: ${formatMoney(b.amount, data.currency)}, ${customerCount(b.customers)}`}
+                className="block h-full min-w-2 origin-left transition-[filter] duration-150 first:rounded-l-lg last:rounded-r-lg hover:brightness-110 focus-visible:outline-offset-2"
+                style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
+              />
+            </Tooltip>
           ))}
-      </div>
-      <ul className="mt-4">
-        {data.ageing.map((b) => (
-          <li key={b.key} className="flex h-10 items-center gap-3 border-b text-[13px] last:border-0">
-            <span aria-hidden className="size-2 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
-            <span className="flex-1">{b.label}</span>
-            <span className="text-xs text-muted-foreground">
-              {b.invoices} {b.invoices === 1 ? 'invoice' : 'invoices'}
+      </nav>
+      <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+        {segments.map((b) => (
+          <li key={b.key} className="min-w-0">
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
+              {b.label}
             </span>
-            <span className="tabular w-28 text-right font-medium">{formatMoney(b.amount, data.currency)}</span>
+            <span className="tabular mt-1 block text-[15px] font-semibold tracking-[-0.01em]">{formatMoney(b.amount, data.currency)}</span>
+            <span className="block text-xs text-muted-foreground">{customerCount(b.customers)}</span>
           </li>
         ))}
       </ul>
@@ -239,18 +275,16 @@ function OverviewSkeleton() {
       <Skeleton className="mb-8 h-5 w-[min(520px,100%)]" />
       <Skeleton className="h-4 w-24" />
       <Skeleton className="mt-2 h-14 w-[min(360px,100%)]" />
-      <div className="mt-12 grid gap-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <div className="space-y-3">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-11 w-full" />
-          ))}
-        </div>
-        <div className="space-y-3">
-          <Skeleton className="h-2.5 w-full rounded-full" />
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-8 w-full" />
-          ))}
-        </div>
+      <Skeleton className="mt-12 h-8 w-full rounded-lg" />
+      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-12 w-full" />
+        ))}
+      </div>
+      <div className="mt-10 space-y-3">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-11 w-full" />
+        ))}
       </div>
     </div>
   )
@@ -284,10 +318,8 @@ export function Overview() {
         <div ref={scope}>
           <Insight data={data!} />
           <Hero data={data!} />
-          <div className="grid gap-10 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] xl:gap-12">
-            <ChaseFirst data={data!} />
-            <Ageing data={data!} />
-          </div>
+          <Ageing data={data!} />
+          <ChaseFirst data={data!} />
           <DataNotes data={data!} className="mt-10" />
         </div>
       )}

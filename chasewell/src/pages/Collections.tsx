@@ -40,6 +40,12 @@ const BUCKET_CHIPS: { key: BucketKey; label: string }[] = [
   { key: 'late_60_plus', label: '60+ days' },
 ]
 
+// The filters for an age from the address; anything but a known bucket shows everyone.
+export function filtersFromAge(age: string | null): Filters {
+  const bucket = BUCKET_CHIPS.find((b) => b.key === age)
+  return bucket ? { ...NO_FILTERS, buckets: [bucket.key] } : NO_FILTERS
+}
+
 export function matchesFilters(c: Customer, f: Filters, query: string) {
   if (f.buckets.length && !f.buckets.includes(bucketOfDays(c.daysOverdue))) return false
   if (f.reminded === 'yes' && !c.lastReminder) return false
@@ -345,7 +351,8 @@ export function Collections() {
   const collections = useCollections()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = React.useState('')
-  const [filters, setFilters] = React.useState<Filters>(NO_FILTERS)
+  // Overview's ageing bar links here with ?age=<bucket>: that chip starts on.
+  const [filters, setFilters] = React.useState<Filters>(() => filtersFromAge(params.get('age')))
   const [sorting, setSorting] = React.useState<SortingState>([{ id: 'owed', desc: true }])
   const [focused, setFocused] = React.useState<string | null>(null)
   const [selection, setSelection] = React.useState<Set<string>>(new Set())
@@ -636,8 +643,9 @@ export function Collections() {
                             onFocus={() => setFocused(c.id)}
                             onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), open(c.id))}
                             className={cn(
-                              'group cursor-default border-b outline-none transition-colors duration-100 hover:bg-hover',
-                              isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary)]',
+                              // Hover: a half-strength accent edge. Keyboard focus (J/K): the full edge and a soft lift.
+                              'group cursor-default border-b outline-none transition-[background-color,box-shadow] duration-100 hover:bg-hover hover:shadow-[inset_2px_0_0_color-mix(in_srgb,var(--primary)_50%,transparent)]',
+                              isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary),0_4px_12px_-6px_rgba(0,0,0,0.35)] hover:shadow-[inset_2px_0_0_var(--primary),0_4px_12px_-6px_rgba(0,0,0,0.35)]',
                               selection.has(c.id) && 'bg-accent/60',
                             )}
                           >
