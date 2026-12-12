@@ -48,6 +48,8 @@ for (const [theme, selector] of [
       // Sequential: each step is further from the card than the one before.
       const distance = ramp.map((c) => contrast(c, t.card))
       expect([...distance].sort((a, b) => a - b)).toEqual(distance)
+      // Neighbouring steps differ enough to tell apart as small dots (1.4:1 between them).
+      for (let i = 1; i < ramp.length; i++) expect(contrast(ramp[i], ramp[i - 1]), `age-${i - 1} and age-${i}`).toBeGreaterThanOrEqual(1.4)
     })
   })
 }

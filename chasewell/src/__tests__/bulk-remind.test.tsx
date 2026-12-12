@@ -52,6 +52,12 @@ describe('Remind selected', () => {
     await user.click(within(bar).getByRole('button', { name: 'Remind selected' }))
     await screen.findByText('Reminding 1 of 2…')
     expect(calls).toEqual(['1'])
+    // While it runs, the selection stays as it is: Esc and X change nothing, and the boxes are off.
+    await user.keyboard('{Escape}x')
+    expect(screen.getByRole('region', { name: 'Selected customers' }).textContent).toContain('Reminding 1 of 2…')
+    const box = screen.getByRole('checkbox', { name: 'Select Pinecrest Implants' }) as HTMLInputElement
+    expect(box.disabled).toBe(true)
+    expect(box.checked).toBe(true)
     release()
 
     const summary = await screen.findByRole('dialog', { name: 'Reminders noted' })

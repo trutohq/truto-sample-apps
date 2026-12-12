@@ -42,7 +42,6 @@ export function Agent() {
     },
     onError: (e) => toast.error('Couldn\'t delete the MCP servers', { description: e.message }),
   })
-  const name = accounts.data?.workspace.name || 'Northwind Dental'
   const connected = accounts.data?.apps.filter((a) => a.account?.status === 'active') || []
   const result = create.data
 
@@ -57,7 +56,7 @@ export function Agent() {
 
   return (
     <>
-      <PageHeader title="AI agent" description={`Ask Claude or Cursor about ${name}'s customers and invoices. The agent can read, not change, your data.`} />
+      <PageHeader title="AI agent" />
       {accounts.isPending ? (
         <div className="space-y-3">
           <Skeleton className="h-5 w-48" />
@@ -81,8 +80,11 @@ export function Agent() {
         <div className="grid gap-10 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] xl:gap-12">
           <section className="min-w-0">
             <SectionTitle title="Connect your agent" />
-            <p className="max-w-xl text-[13px] text-muted-foreground">
-              One read-only MCP server for each connected app: {connected.map((a) => a.label).join(' and ')}. They expire after 7 days.
+            <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 text-foreground">
+                <ShieldCheck className="size-3.5 text-primary" /> Read only
+              </span>
+              <span>· {connected.map((a) => a.label).join(', ')} · Expires in 7 days</span>
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row">
               <Button onClick={() => create.mutate()} disabled={create.isPending || remove.isPending}>
@@ -107,7 +109,7 @@ export function Agent() {
                   <p className="flex items-start gap-2 text-[13px]">
                     <KeyRound className="mt-0.5 size-4 shrink-0 text-age-2" />
                     <span>
-                      Each link is shown once. Copy it now: Chasewell doesn't keep it. <span className="text-muted-foreground">Expires on {formatDate(result.expiresAt)}.</span>
+                      Each link is shown once. <span className="text-muted-foreground">Expires on {formatDate(result.expiresAt)}.</span>
                     </span>
                   </p>
                   <Tabs defaultValue="claude" className="mt-4">
@@ -116,11 +118,10 @@ export function Agent() {
                       <TabsTrigger value="cursor">Cursor</TabsTrigger>
                     </TabsList>
                     <TabsContent value="claude">
-                      <p className="mt-3 text-[13px] text-muted-foreground">Run these in your terminal.</p>
                       <Snippet text={result.snippets.claudeCode} />
                     </TabsContent>
                     <TabsContent value="cursor">
-                      <p className="mt-3 text-[13px] text-muted-foreground">Paste this into Cursor's MCP settings (mcp.json).</p>
+                      <p className="mt-3 font-mono text-xs text-muted-foreground">mcp.json</p>
                       <Snippet text={result.snippets.cursor} />
                     </TabsContent>
                   </Tabs>
@@ -139,10 +140,6 @@ export function Agent() {
                 </li>
               ))}
             </ul>
-            <p className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
-              <ShieldCheck className="mt-px size-3.5 shrink-0" />
-              Only Chasewell's Mark as reminded button writes to HubSpot. The agent can only read.
-            </p>
           </section>
         </div>
       )}

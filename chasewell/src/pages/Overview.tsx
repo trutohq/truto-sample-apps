@@ -1,11 +1,11 @@
 import * as React from 'react'
 import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
-import { ArrowRight, BellRing, Loader2, PartyPopper, RefreshCw, Sparkle } from 'lucide-react'
+import { ArrowRight, BellRing, Loader2, PartyPopper, Sparkle } from 'lucide-react'
 import { BUCKET_COLOR, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
-import { PageHeader } from '@/components/shell'
+import { PageHeader, RefreshButton } from '@/components/shell'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, SectionTitle } from '@/components/ui/card'
@@ -156,6 +156,8 @@ function RemindButton({ customer }: { customer: Customer }) {
   const reason = cannotRemind(customer)
   const busy = pending.has(customer.id)
   const done = reason === 'Already reminded today'
+  // With no HubSpot contact there is nothing to remind on: say so in place of the button.
+  if (!customer.contact) return <span className="w-[92px] shrink-0 text-center text-xs text-muted-foreground">Not in HubSpot</span>
   return (
     <Tooltip content={reason || withShortcut('Note a reminder on the HubSpot contact', 'remind')}>
       {/* A span keeps the tooltip on a disabled button. */}
@@ -204,23 +206,22 @@ function ChaseFirst({ data }: { data: Collections }) {
                   className="min-w-0 flex-1 text-left"
                 >
                   <span className="block truncate text-[13px] font-medium">{c.name}</span>
-                  <span className="mt-0.5 flex items-center gap-2">
+                  <span className="mt-0.5 flex items-center gap-2 whitespace-nowrap">
                     <span className="tabular text-xs font-medium sm:hidden">{formatMoney(c.overdue, c.currency)}</span>
                     <DaysLabel days={c.daysOverdue} />
+                    <span className="tabular hidden text-xs text-muted-foreground md:inline">· {Math.round(share * 100)}% of overdue</span>
                   </span>
-                </button>
-                <div className="hidden w-36 shrink-0 md:block" aria-label={`${Math.round(share * 100)}% of what's overdue`}>
-                  <div className="h-1 overflow-hidden rounded-full bg-hover">
-                    <motion.div
-                      className="h-full origin-left rounded-full bg-primary/70"
+                  {/* The customer's share of what is overdue, as a thin bar under the name. */}
+                  <span aria-hidden className="mt-1.5 hidden h-0.5 w-full max-w-56 overflow-hidden rounded-full bg-hover md:block">
+                    <motion.span
+                      className="block h-full origin-left rounded-full bg-primary/70"
                       style={{ width: `${share * 100}%` }}
                       initial={{ scaleX: 0 }}
                       animate={{ scaleX: 1 }}
                       transition={{ duration: 0.5, delay: 0.1 + 0.04 * i, ease }}
                     />
-                  </div>
-                  <p className="tabular mt-1 text-xs text-muted-foreground">{Math.round(share * 100)}% of overdue</p>
-                </div>
+                  </span>
+                </button>
                 <span className="tabular hidden w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatMoney(c.overdue, c.currency)}</span>
                 <RemindButton customer={c} />
               </li>
@@ -268,19 +269,7 @@ export function Overview() {
   }, [data, setActiveCustomerId])
   return (
     <>
-      <PageHeader
-        title="Overview"
-        description={data ? `Who owes ${data.business} money, and who to chase first.` : 'Who owes you money, and who to chase first.'}
-        actions={
-          data && (
-            <Tooltip content="Read HubSpot and QuickBooks again">
-              <Button variant="ghost" onClick={() => collections.refetch()} disabled={collections.isFetching}>
-                <RefreshCw className={collections.isFetching ? 'animate-spin' : ''} /> Refresh
-              </Button>
-            </Tooltip>
-          )
-        }
-      />
+      <PageHeader title="Overview" actions={data && <RefreshButton refetch={() => collections.refetch()} fetching={collections.isFetching} />} />
       {collections.isPending ? (
         <OverviewSkeleton />
       ) : collections.isError ? (

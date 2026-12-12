@@ -76,6 +76,32 @@ describe('webhooks through a tunnel with npm run dev', () => {
     assert.deepEqual(JSON.parse(text), { result: 'active' })
   })
 
+  test('through the tunnel, the app server refuses every /api route: no MCP URLs, no customers', async () => {
+    for (const [method, path] of [
+      ['POST', '/api/mcp'],
+      ['GET', '/api/collections'],
+      ['GET', '/api/accounts'],
+      ['POST', '/api/link-token'],
+      ['GET', '/api/under-the-hood'],
+    ]) {
+      const { status, text } = await send(apiPort, path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined })
+      assert.equal(status, 403, `${method} ${path}`)
+      assert.equal(JSON.parse(text).code, 'not_local')
+    }
+  })
+
+  test('on this computer, the pages still reach /api, directly and through the page server', async () => {
+    for (const [port, host] of [
+      [apiPort, `127.0.0.1:${apiPort}`],
+      [apiPort, `localhost:${apiPort}`],
+      [pagePort, `127.0.0.1:${pagePort}`],
+    ]) {
+      const { status, text } = await send(port, '/api/under-the-hood', { headers: { Host: host } })
+      assert.equal(status, 200, host)
+      assert.ok(Array.isArray(JSON.parse(text).requests))
+    }
+  })
+
   test('the README tells you to tunnel the app server\'s port, which npm run dev uses by default', async () => {
     const serve = await readFile(new URL('../scripts/serve.mjs', import.meta.url), 'utf8')
     const defaultApiPort = serve.match(/apiPort = (\d+)/)[1]

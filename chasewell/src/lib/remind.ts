@@ -5,7 +5,8 @@ import { api, ApiError, type Collections, type Customer, type Tone } from './api
 import { useAccounts, useConnect } from './hooks'
 import { useUi } from './ui'
 import { utcToday } from '../../shared/ageing.mjs'
-import { reminderEmail, reminderNoteText } from '../../shared/reminder.mjs'
+import { formatMoney } from '../../shared/format.mjs'
+import { isReminderNote, reminderEmail, reminderNoteText } from '../../shared/reminder.mjs'
 
 // True when the customer's newest reminder is from today (UTC, as the server counts days).
 export function remindedToday(customer: Pick<Customer, 'lastReminder'>, today = utcToday()) {
@@ -27,6 +28,17 @@ export function emailFor(customer: Customer, business: string, tone?: Tone) {
 export function emailText(customer: Customer, business: string, tone?: Tone) {
   const email = emailFor(customer, business, tone)
   return `Subject: ${email.subject}\n\n${email.body}`
+}
+
+// A reminder note as the screen shows it. The note keeps HubSpot's stored
+// form ("Payment reminder sent on 12 Dec 2026 for invoice #1018 (4050.00)");
+// the history shows its invoices with money as everywhere else:
+// "For invoice #1018 ($4,050.00)". Other text is shown as it is.
+export function noteForScreen(text: string, currency = 'USD') {
+  if (!isReminderNote(text)) return text
+  const invoices = [...text.matchAll(/#([^\s(),]+) \((\d+(?:\.\d+)?)\)/g)].map(([, number, amount]) => `#${number} (${formatMoney(Number(amount), currency)})`)
+  if (!invoices.length) return text
+  return `For ${invoices.length === 1 ? 'invoice' : 'invoices'} ${invoices.join(', ')}`
 }
 
 // Customers reminded in the last 2 seconds, so their tick can draw itself once.
@@ -62,7 +74,11 @@ export function useRemind() {
           lastReminder,
           reminders: [note, ...c.reminders.filter((r) => r.id !== pendingNote.id && r.id !== note.id)],
         }))
-        if (!quiet) toast.success(`Reminder noted for ${customer.name}`, { description: note.text })
+        if (!quiet) {
+          toast.success(`Reminder noted for ${customer.name}`, {
+            description: `On ${customer.contact?.name || 'the contact'} in HubSpot · ${formatMoney(customer.owed, customer.currency)}`,
+          })
+        }
         return { ok: true }
       } catch (error) {
         justReminded.delete(customer.id)

@@ -34,6 +34,9 @@ class AppError extends Error {
 // What the browser sees of an account's status.
 const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
 
+// The host names the browser uses for Chasewell on this computer.
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
 export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
   // The app each account belongs to, from the last account list, for Under the hood.
   const appOfAccount = new Map()
@@ -45,6 +48,17 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log })
   const store = createStore(config.dataFile)
   const app = new Hono()
+
+  // /api answers only on this computer. A tunnel for Truto's webhooks reaches
+  // the same server under its own host name: through it, only
+  // /webhooks/truto (which checks its signature) answers, never the routes
+  // that read customers or make MCP URLs.
+  app.use('/api/*', async (c, next) => {
+    if (!LOCAL_HOSTS.has(new URL(c.req.url).hostname)) {
+      return c.json({ error: 'Chasewell answers /api only on this computer (127.0.0.1 or localhost).', code: 'not_local' }, 403)
+    }
+    await next()
+  })
 
   // Under the hood: the Truto calls behind each /api answer, redacted.
   app.get('/api/under-the-hood', (c) => {

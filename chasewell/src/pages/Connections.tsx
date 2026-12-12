@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { motion } from 'motion/react'
-import { Loader2, ShieldCheck } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { siHubspot, siQuickbooks } from 'simple-icons'
 import { AppTile } from '@/components/brand'
 import { gsap, useGSAP, whenMotionAllowed } from '@/lib/gsap'
@@ -116,11 +116,9 @@ function ConnectionMap({ apps }: { apps: AppConnection[] }) {
               <svg x="472" y={NODE_Y[i] - 10} width="20" height="20" viewBox="0 0 24 24">
                 <path d={APP_ICONS[app.integration].path} fill={`#${APP_ICONS[app.integration].hex}`} />
               </svg>
-              <text x="500" y={NODE_Y[i] - 1} className="fill-foreground text-[12px] font-medium">
+              {/* The status is in the list below; the line shows it here (solid with dots, or dashed). */}
+              <text x="500" y={NODE_Y[i] + 4} className="fill-foreground text-[12px] font-medium">
                 {app.label}
-              </text>
-              <text x="500" y={NODE_Y[i] + 13} className={cn('text-[11px]', active ? 'fill-primary' : 'fill-muted-foreground')}>
-                {active ? 'Active' : app.account?.status === 'reconnect' ? 'Needs reconnect' : 'Not connected'}
               </text>
             </g>
           </g>
@@ -150,10 +148,9 @@ function ConnectionMap({ apps }: { apps: AppConnection[] }) {
 
 export function Connections() {
   const accounts = useAccounts()
-  const name = accounts.data?.workspace.name || 'Northwind Dental'
   return (
     <>
-      <PageHeader title="Connections" description={`Connect the apps ${name} already uses.`} />
+      <PageHeader title="Connections" />
       <div className="max-w-3xl">
         {accounts.isPending ? (
           <Card className="divide-y">
@@ -184,10 +181,6 @@ export function Connections() {
             </ul>
           </Card>
         )}
-        <p className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="size-3.5 shrink-0" />
-          Connections run through Truto. Chasewell never sees your passwords.
-        </p>
       </div>
     </>
   )

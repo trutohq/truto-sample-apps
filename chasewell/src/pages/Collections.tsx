@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router'
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, ArrowUpDown, BellRing, Check as CheckIcon, Copy, Loader2, RefreshCw, Search, SearchX, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, BellRing, Check as CheckIcon, Copy, Loader2, Search, SearchX, X } from 'lucide-react'
 import { AgeDot, bucketOfDays, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { copyText } from '@/components/copy-button'
-import { PageHeader } from '@/components/shell'
+import { PageHeader, RefreshButton } from '@/components/shell'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button, Kbd } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -58,7 +58,7 @@ function FilterChips({ filters, setFilters }: { filters: Filters; setFilters: (f
   return (
     // Chips scroll inside their own row on phones, never the page.
     <div
-      className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+      className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_82%,transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
       role="group"
       aria-label="Filters"
     >
@@ -224,18 +224,34 @@ function RowActions({ customer, onCopy }: { customer: Customer; onCopy: () => vo
 
 // ── Bulk remind ────────────────────────────────────────────────────────────
 
-function BulkBar({ selected, clear, onDone }: { selected: Customer[]; clear: () => void; onDone: (summary: BulkSummary) => void }) {
+function BulkBar({
+  selected,
+  clear,
+  onDone,
+  onRunning,
+}: {
+  selected: Customer[]
+  clear: () => void
+  onDone: (summary: BulkSummary) => void
+  // The page keeps the selection fixed while a run is in progress.
+  onRunning: (running: boolean) => void
+}) {
   const remind = useRemind()
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null)
   async function run() {
-    const summary = await remindMany(
-      selected,
-      (c) => remind(c, { quiet: true }),
-      (done, total) => setProgress({ done, total }),
-    )
-    setProgress(null)
-    clear()
-    onDone(summary)
+    onRunning(true)
+    try {
+      const summary = await remindMany(
+        selected,
+        (c) => remind(c, { quiet: true }),
+        (done, total) => setProgress({ done, total }),
+      )
+      clear()
+      onDone(summary)
+    } finally {
+      setProgress(null)
+      onRunning(false)
+    }
   }
   return (
     <AnimatePresence>
@@ -333,6 +349,8 @@ export function Collections() {
   const [focused, setFocused] = React.useState<string | null>(null)
   const [selection, setSelection] = React.useState<Set<string>>(new Set())
   const [summary, setSummary] = React.useState<BulkSummary | null>(null)
+  // While Remind selected runs, the selection stays as it was when it started.
+  const [bulkRunning, setBulkRunning] = React.useState(false)
   const searchRef = React.useRef<HTMLInputElement>(null)
   const phone = !useMediaQuery('(min-width: 768px)')
   const remind = useRemind()
@@ -392,6 +410,7 @@ export function Collections() {
   }, [focused])
 
   const toggle = (id: string) =>
+    !bulkRunning &&
     setSelection((old) => {
       const next = new Set(old)
       if (next.has(id)) next.delete(id)
@@ -419,29 +438,17 @@ export function Collections() {
   useShortcut('k', () => move(-1), { enabled: ready })
   useShortcut('ArrowUp', () => move(-1), { enabled: ready && !selected })
   useShortcut('Enter', () => focused && open(focused), { enabled: ready && !selected && Boolean(focused) })
-  useShortcut('x', () => active && toggle(active.id), { enabled: ready })
+  useShortcut('x', () => active && toggle(active.id), { enabled: ready && !bulkRunning })
   useShortcut('r', () => active && !cannotRemind(active) && remind(active), { enabled: ready })
   useShortcut('c', () => active && copy(active), { enabled: ready })
   useShortcut('/', () => searchRef.current?.focus(), { enabled: ready })
-  useShortcut('Escape', () => setSelection(new Set()), { enabled: ready && !selected && selection.size > 0 })
+  useShortcut('Escape', () => setSelection(new Set()), { enabled: ready && !selected && selection.size > 0 && !bulkRunning })
 
   const allSelected = ordered.length > 0 && ordered.every((c) => selection.has(c.id))
 
   return (
     <>
-      <PageHeader
-        title="Collections"
-        description="Everyone with an open balance in QuickBooks, matched to their HubSpot contact by email."
-        actions={
-          data && (
-            <Tooltip content="Read HubSpot and QuickBooks again">
-              <Button variant="ghost" onClick={() => collections.refetch()} disabled={collections.isFetching}>
-                <RefreshCw className={collections.isFetching ? 'animate-spin' : ''} /> Refresh
-              </Button>
-            </Tooltip>
-          )
-        }
-      />
+      <PageHeader title="Collections" actions={data && <RefreshButton refetch={() => collections.refetch()} fetching={collections.isFetching} />} />
       {collections.isPending ? (
         <TableSkeleton />
       ) : collections.isError ? (
@@ -524,7 +531,7 @@ export function Collections() {
                       className={cn('flex items-center border-b last:border-0', selection.has(c.id) && 'bg-accent/60')}
                     >
                       <label className="flex h-14 w-12 shrink-0 items-center justify-center">
-                        <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
+                        <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} disabled={bulkRunning} />
                       </label>
                       <button
                         type="button"
@@ -534,11 +541,10 @@ export function Collections() {
                         <Avatar name={c.name} className="size-8 text-[11px]" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-medium">{c.name}</span>
-                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2">
-                            <DaysLabel days={c.daysOverdue} />
-                            <span className="text-xs text-muted-foreground">
-                              {c.lastReminder ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}` : 'Never reminded'}
-                            </span>
+                          {/* Age, then the reminder state, each on its own line on every row. */}
+                          <DaysLabel days={c.daysOverdue} className="mt-0.5 flex" />
+                          <span className="block text-xs text-muted-foreground">
+                            {!c.contact ? 'Not in HubSpot' : c.lastReminder ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}` : 'Never reminded'}
                           </span>
                         </span>
                         <span className="tabular text-[13px] font-medium">{formatMoney(c.owed, c.currency)}</span>
@@ -563,6 +569,7 @@ export function Collections() {
                             <Check
                               label="Select every customer shown"
                               checked={allSelected}
+                              disabled={bulkRunning}
                               onChange={(on) => setSelection(on ? new Set(ordered.map((c) => c.id)) : new Set())}
                             />
                           </th>
@@ -623,7 +630,7 @@ export function Collections() {
                             )}
                           >
                             <td className="px-2 py-2 align-middle">
-                              <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
+                              <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} disabled={bulkRunning} />
                             </td>
                             {row.getVisibleCells().map((cell) => (
                               <td
@@ -648,7 +655,7 @@ export function Collections() {
           <DataNotes data={data!} className="mt-6" />
         </>
       )}
-      <BulkBar selected={selectedCustomers} clear={() => setSelection(new Set())} onDone={setSummary} />
+      <BulkBar selected={selectedCustomers} clear={() => setSelection(new Set())} onDone={setSummary} onRunning={setBulkRunning} />
       <BulkSummaryDialog summary={summary} onClose={() => setSummary(null)} />
       <CustomerSheet customer={selected} business={data?.business || ''} onClose={close} />
     </>

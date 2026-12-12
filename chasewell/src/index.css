@@ -88,10 +88,10 @@
   --border: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.13);
   --ring: #52d0b3;
-  --age-0: #8e6d50;
-  --age-1: #be844f;
-  --age-2: #ea9e51;
-  --age-3: #ffbe56;
+  --age-0: #7b6452;
+  --age-1: #b47f51;
+  --age-2: #f58b4b;
+  --age-3: #ffe161;
   --glow: rgba(82, 208, 179, 0.16);
   --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
   color-scheme: dark;

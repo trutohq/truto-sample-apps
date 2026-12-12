@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useLocation } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronRight, CodeXml, RotateCw, X } from 'lucide-react'
+import { ChevronRight, CodeXml, KeyRound, RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/misc'
 import type { ApiRequestRecord, TrutoCall } from '@/lib/api'
@@ -54,7 +54,7 @@ function CallRow({ call, maxMs }: { call: TrutoCall; maxMs: number }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="grid w-full grid-cols-[14px_52px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left font-mono text-xs hover:bg-hover sm:grid-cols-[14px_52px_minmax(0,1fr)_150px_56px_96px_60px]"
+        className="grid w-full grid-cols-[14px_44px_minmax(0,1fr)] items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-left font-mono text-xs hover:bg-hover sm:grid-cols-[14px_52px_minmax(0,1fr)_150px_56px_96px_60px]"
       >
         <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform duration-150', open && 'rotate-90')} />
         <span className={cn('font-semibold', safe.method === 'GET' ? 'text-muted-foreground' : 'text-primary')}>{safe.method}</span>
@@ -75,16 +75,14 @@ function CallRow({ call, maxMs }: { call: TrutoCall; maxMs: number }) {
             style={{ width: `${Math.max(4, (safe.ms / Math.max(maxMs, 1)) * 100)}%` }}
           />
         </span>
-        <span className="tabular text-right text-muted-foreground">
-          <span className={cn('mr-1.5 inline-block size-1.5 rounded-full align-middle sm:hidden', safe.ok ? 'bg-primary' : 'bg-destructive')} />
-          {safe.ms} ms
+        <span className="tabular hidden text-right text-muted-foreground sm:block">{safe.ms} ms</span>
+        {/* Phones: a second line with the app, the status and the time. */}
+        <span className="col-start-3 truncate font-sans text-muted-foreground sm:hidden">
+          {safe.account?.app || (safe.account ? 'Account' : 'Truto')} · <span className={safe.ok ? '' : 'text-destructive'}>{safe.status}</span> · {safe.ms} ms
         </span>
       </button>
       {open && (
         <div className="space-y-1.5 px-3 pb-3 pl-[30px] text-xs">
-          <p className="font-sans text-muted-foreground sm:hidden">
-            {safe.account ? `${safe.account.app || 'Account'} · ${shortId(safe.account.id)}` : 'Truto'} · {safe.status}
-          </p>
           {safe.records !== undefined && (
             <p className="font-sans text-muted-foreground">
               {safe.records} {safe.records === 1 ? 'record' : 'records'} on this page{safe.more ? ', more on the next' : ''}
@@ -144,9 +142,14 @@ export function UnderTheHood() {
             <div className="min-w-0 flex-1">
               <h2 className="text-[13px] font-semibold">Under the hood</h2>
               <p className="truncate text-xs text-muted-foreground">
-                {calls.length
-                  ? `${calls.length} Truto ${calls.length === 1 ? 'call' : 'calls'} · ${ms} ms · ${accounts.size} connected ${accounts.size === 1 ? 'account' : 'accounts'}`
-                  : 'The Truto calls behind this screen'}
+                {calls.length ? (
+                  <>
+                    {calls.length} Truto {calls.length === 1 ? 'call' : 'calls'} · {ms} ms · {accounts.size}
+                    <span className="max-sm:hidden"> connected</span> {accounts.size === 1 ? 'account' : 'accounts'}
+                  </>
+                ) : (
+                  'The Truto calls behind this screen'
+                )}
               </p>
             </div>
             <Tooltip content="Read the calls again">
@@ -166,10 +169,10 @@ export function UnderTheHood() {
             ) : (
               requests.map((r) => (
                 <section key={r.id}>
-                  <h3 className="sticky top-0 z-10 flex items-center gap-2 border-b bg-popover px-3 py-1.5 text-xs">
-                    <span className="font-mono font-medium">{r.route}</span>
-                    <span className="text-muted-foreground">
-                      · your server · {r.calls.length} Truto {r.calls.length === 1 ? 'call' : 'calls'} · {since(r.at)}
+                  <h3 className="sticky top-0 z-10 flex items-center gap-2 overflow-hidden border-b bg-popover px-3 py-1.5 text-xs whitespace-nowrap">
+                    <span className="truncate font-mono font-medium">{r.route}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      <span className="max-sm:hidden">· your server </span>· {r.calls.length} {r.calls.length === 1 ? 'call' : 'calls'} · {since(r.at)}
                     </span>
                   </h3>
                   <ul>
@@ -181,8 +184,8 @@ export function UnderTheHood() {
               ))
             )}
           </div>
-          <footer className="border-t px-3 py-2 text-xs text-muted-foreground">
-            Your server sends each call with one API token, which never reaches this page. Truto handles sign-in, tokens, paging and rate limits.
+          <footer className="flex items-center gap-1.5 border-t px-3 py-2 text-xs text-muted-foreground">
+            <KeyRound className="size-3.5" /> Token stays on your server
           </footer>
         </motion.section>
       )}

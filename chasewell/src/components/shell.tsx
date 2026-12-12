@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
-import { AlertTriangle, CodeXml, Menu, Monitor, Moon, Search, Sun } from 'lucide-react'
+import { AlertTriangle, CodeXml, Menu, Monitor, Moon, RefreshCw, Search, Sun } from 'lucide-react'
 import { Logo } from '@/components/brand'
 import { CommandMenu } from '@/components/command-menu'
 import { ShortcutSheet } from '@/components/shortcut-sheet'
@@ -242,14 +242,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: React.ReactNode; actions?: React.ReactNode }) {
+// A page's title, with its actions on the same row at every width.
+export function PageHeader({ title, actions }: { title: string; actions?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-8">
-      <div className="min-w-0">
-        <h1 className="text-xl leading-7 font-semibold tracking-[-0.015em]">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">{description}</p>}
-      </div>
+    <div className="mb-6 flex items-center justify-between gap-4 sm:mb-8">
+      <h1 className="min-w-0 truncate text-xl leading-7 font-semibold tracking-[-0.015em]">{title}</h1>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
+  )
+}
+
+// Reads HubSpot and QuickBooks again. An icon on phones, with its label from 640 px.
+export function RefreshButton({ refetch, fetching }: { refetch: () => void; fetching: boolean }) {
+  return (
+    <Tooltip content="Read HubSpot and QuickBooks again">
+      <Button variant="ghost" onClick={refetch} disabled={fetching} aria-label="Refresh" className="max-sm:w-10 max-sm:px-0">
+        <RefreshCw className={fetching ? 'animate-spin' : ''} />
+        <span className="max-sm:hidden">Refresh</span>
+      </Button>
+    </Tooltip>
   )
 }

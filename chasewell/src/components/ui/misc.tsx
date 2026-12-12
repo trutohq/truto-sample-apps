@@ -81,15 +81,28 @@ export function Chip({ active, className, ...props }: React.ComponentProps<'butt
 }
 
 // A checkbox drawn to match: used for selecting rows.
-export function Check({ checked, onChange, label, className }: { checked: boolean; onChange: (checked: boolean) => void; label: string; className?: string }) {
+export function Check({
+  checked,
+  onChange,
+  label,
+  disabled,
+  className,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  disabled?: boolean
+  className?: string
+}) {
   return (
     <input
       type="checkbox"
       aria-label={label}
       checked={checked}
+      disabled={disabled}
       onChange={(e) => onChange(e.target.checked)}
       onClick={(e) => e.stopPropagation()}
-      className={cn('size-4 shrink-0 cursor-pointer rounded-[4px] accent-[var(--primary)]', className)}
+      className={cn('size-4 shrink-0 cursor-pointer rounded-[4px] accent-[var(--primary)] disabled:cursor-default disabled:opacity-50', className)}
     />
   )
 }

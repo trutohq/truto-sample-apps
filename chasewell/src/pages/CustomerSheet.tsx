@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Chip, Tooltip } from '@/components/ui/misc'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import type { Customer, Tone } from '@/lib/api'
-import { cannotRemind, emailFor, useRemind } from '@/lib/remind'
+import { cannotRemind, emailFor, noteForScreen, useRemind } from '@/lib/remind'
 import { withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
@@ -70,13 +70,8 @@ function ContactDetails({ customer }: { customer: Customer }) {
 // tone picked above it. Only the email changes with the tone; the note
 // written to HubSpot is the same for every tone.
 function Reminder({ customer, business }: { customer: Customer; business: string }) {
-  const remind = useRemind()
-  const { toneFor, setTone, pending } = useUi()
+  const { toneFor, setTone } = useUi()
   const email = React.useMemo(() => emailFor(customer, business, toneFor[customer.id]), [customer, business, toneFor])
-  const full = `Subject: ${email.subject}\n\n${email.body}`
-  const reason = cannotRemind(customer)
-  const busy = pending.has(customer.id)
-  const done = reason === 'Already reminded today'
   const to = customer.contact ? `${customer.contact.name} <${customer.contact.email || customer.email}>` : customer.email || 'No email on file'
 
   return (
@@ -98,25 +93,41 @@ function Reminder({ customer, business }: { customer: Customer; business: string
           <dt className="text-muted-foreground">Subject</dt>
           <dd className="font-medium">{email.subject}</dd>
         </dl>
-        <pre className="max-h-72 overflow-auto px-4 py-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">{email.body}</pre>
+        {/* The body grows with its text: only the panel's middle scrolls. */}
+        <pre className="px-4 py-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">{email.body}</pre>
       </div>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+    </Section>
+  )
+}
+
+// The panel's footer, always in view: Copy email and Mark as reminded, in the tone picked above.
+function ReminderActions({ customer, business }: { customer: Customer; business: string }) {
+  const remind = useRemind()
+  const { toneFor, pending } = useUi()
+  const email = emailFor(customer, business, toneFor[customer.id])
+  const full = `Subject: ${email.subject}\n\n${email.body}`
+  const reason = cannotRemind(customer)
+  const busy = pending.has(customer.id)
+  const done = reason === 'Already reminded today'
+  return (
+    <footer className="shrink-0 border-t bg-card px-4 py-3 sm:px-6">
+      {!customer.contact && <p className="mb-2 text-xs text-muted-foreground">Not in HubSpot: copy the email to send it.</p>}
+      <div className="flex gap-2">
         <Tooltip content={withShortcut('Copy the email to send it yourself', 'copy')}>
-          <span className="sm:flex-1">
+          <span className="flex-1">
             <CopyButton text={full} label="Copy email" size="lg" className="w-full" />
           </span>
         </Tooltip>
         <Tooltip content={reason || withShortcut('Note the reminder on the HubSpot contact', 'remind')}>
-          <span className="sm:flex-1">
+          <span className="flex-1">
             <Button size="lg" className="w-full" disabled={Boolean(reason) || busy} onClick={() => remind(customer)}>
               {busy ? <Loader2 className="animate-spin" /> : done ? <DrawnCheck customerId={customer.id} className="text-current" /> : <BellRing />}
-              {busy ? 'Saving to HubSpot…' : done ? 'Reminded today' : 'Mark as reminded'}
+              {busy ? 'Saving…' : done ? 'Reminded today' : 'Mark as reminded'}
             </Button>
           </span>
         </Tooltip>
       </div>
-      {!customer.contact && <p className="mt-2 text-xs text-muted-foreground">Mark as reminded needs a matching HubSpot contact.</p>}
-    </Section>
+    </footer>
   )
 }
 
@@ -136,8 +147,9 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
         tabIndex={-1}
       >
         {c && (
-          <div className="flex-1 divide-y overflow-y-auto overscroll-contain">
-            <header className="flex items-start gap-3 px-4 pt-4 pr-14 pb-4 sm:px-6">
+          <>
+            {/* Header and footer stay; the middle scrolls. The close button sits in the header's right space. */}
+            <header className="flex shrink-0 items-start gap-3 border-b px-4 pt-4 pr-14 pb-4 sm:px-6">
               <Avatar name={c.name} className="mt-0.5 size-9 text-xs" />
               <div className="min-w-0">
                 <SheetTitle className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{c.name}</SheetTitle>
@@ -147,6 +159,7 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
                 </SheetDescription>
               </div>
             </header>
+            <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
             <Section title="Contact">
               <ContactDetails customer={c} />
             </Section>
@@ -180,14 +193,16 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
                       <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', r.id.startsWith('pending-') ? 'animate-pulse bg-muted-foreground' : 'bg-primary')} />
                       <span className="min-w-0">
                         <span className="block text-[13px] font-medium">{formatDate(r.at)}</span>
-                        <span className="block text-[13px] break-words text-muted-foreground">{r.text}</span>
+                        <span className="block text-[13px] break-words text-muted-foreground">{noteForScreen(r.text, c.currency)}</span>
                       </span>
                     </li>
                   ))}
                 </ol>
               )}
             </Section>
-          </div>
+            </div>
+            <ReminderActions key={`actions-${c.id}`} customer={c} business={business} />
+          </>
         )}
       </SheetContent>
     </Sheet>
