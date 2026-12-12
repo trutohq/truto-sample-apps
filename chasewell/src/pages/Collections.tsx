@@ -16,6 +16,7 @@ import { Check, Chip, Input, Skeleton, Tooltip } from '@/components/ui/misc'
 import { Dialog } from '@/components/ui/sheet'
 import type { BucketKey, Customer } from '@/lib/api'
 import { Flip, gsap, MOTION_OK } from '@/lib/gsap'
+import { columnsFor } from '@/lib/columns'
 import { useCollections, useMediaQuery } from '@/lib/hooks'
 import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type BulkSummary } from '@/lib/remind'
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
@@ -358,10 +359,21 @@ export function Collections() {
   const data = collections.data
   const rows = React.useMemo(() => (data?.customers || []).filter((c) => matchesFilters(c, filters, query)), [data, filters, query])
 
+  // The table's own width decides which optional columns show (see columnsFor).
+  const [tableWidth, setTableWidth] = React.useState<number | null>(null)
+  const measure = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    setTableWidth(el.clientWidth || null)
+    const observer = new ResizeObserver(([entry]) => setTableWidth(Math.round(entry.contentRect.width) || null))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const columnVisibility = columnsFor(tableWidth, window.innerWidth)
+
   const table = useReactTable({
     data: rows,
     columns: COLUMNS,
-    state: { sorting },
+    state: { sorting, columnVisibility },
     onSortingChange: setSorting,
     getRowId: (c) => c.id,
     getCoreRowModel: getCoreRowModel(),
@@ -553,8 +565,8 @@ export function Collections() {
                   ))}
                 </ul>
               ) : (
-                <div className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
-                  <table className="w-full min-w-[760px] table-fixed text-[13px]">
+                <div ref={measure} className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
+                  <table className="w-full table-fixed text-[13px]">
                     <colgroup>
                       <col style={{ width: WIDTHS.select }} />
                       {table.getVisibleLeafColumns().map((column) => (
