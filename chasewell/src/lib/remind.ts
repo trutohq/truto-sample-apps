@@ -29,6 +29,12 @@ export function emailText(customer: Customer, business: string, tone?: Tone) {
   return `Subject: ${email.subject}\n\n${email.body}`
 }
 
+// Customers reminded in the last 2 seconds, so their tick can draw itself once.
+const justReminded = new Map<string, number>()
+export function wasJustReminded(customerId: string) {
+  return Date.now() - (justReminded.get(customerId) || 0) < 2000
+}
+
 export type RemindResult = { ok: true } | { ok: false; message: string; code?: string }
 
 // "Mark as reminded", optimistic: the row shows today's reminder at once, and
@@ -47,6 +53,7 @@ export function useRemind() {
       const now = new Date().toISOString()
       const pendingNote = { id: `pending-${customer.id}`, text: reminderNoteText({ date: now.slice(0, 10), invoices: customer.invoices }), at: now }
       setPending(customer.id, true)
+      justReminded.set(customer.id, Date.now())
       update((c) => ({ ...c, lastReminder: now, reminders: [pendingNote, ...c.reminders] }))
       try {
         const { note, lastReminder } = await api.markReminded(customer.id)
@@ -58,6 +65,7 @@ export function useRemind() {
         if (!quiet) toast.success(`Reminder noted for ${customer.name}`, { description: note.text })
         return { ok: true }
       } catch (error) {
+        justReminded.delete(customer.id)
         update(() => before)
         const message = error instanceof Error ? error.message : String(error)
         const code = error instanceof ApiError ? error.code : undefined

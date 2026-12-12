@@ -5,6 +5,7 @@ import { ChevronRight, CodeXml, RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/misc'
 import type { ApiRequestRecord, TrutoCall } from '@/lib/api'
+import { gsap, useGSAP, whenMotionAllowed } from '@/lib/gsap'
 import { useUnderTheHood } from '@/lib/hooks'
 import { pageOf } from '@/lib/nav'
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
@@ -44,16 +45,16 @@ function since(at: string) {
   return s < 5 ? 'just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`
 }
 
-function CallRow({ call }: { call: TrutoCall }) {
+function CallRow({ call, maxMs }: { call: TrutoCall; maxMs: number }) {
   const [open, setOpen] = React.useState(false)
   const safe = hideSecrets(call) as TrutoCall
   return (
-    <li className="border-b border-border/60 last:border-0">
+    <li data-call className="border-b border-border/60 last:border-0">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="grid w-full grid-cols-[14px_52px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left font-mono text-xs hover:bg-hover sm:grid-cols-[14px_52px_minmax(0,1fr)_150px_56px_60px]"
+        className="grid w-full grid-cols-[14px_52px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left font-mono text-xs hover:bg-hover sm:grid-cols-[14px_52px_minmax(0,1fr)_150px_56px_96px_60px]"
       >
         <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform duration-150', open && 'rotate-90')} />
         <span className={cn('font-semibold', safe.method === 'GET' ? 'text-muted-foreground' : 'text-primary')}>{safe.method}</span>
@@ -66,6 +67,14 @@ function CallRow({ call }: { call: TrutoCall }) {
           {safe.account ? `${safe.account.app || 'Account'} · ${shortId(safe.account.id)}` : 'Truto'}
         </span>
         <span className={cn('hidden text-right sm:block', safe.ok ? 'text-muted-foreground' : 'text-destructive')}>{safe.status}</span>
+        {/* The call's time against the slowest call of its request. */}
+        <span aria-hidden className="relative hidden h-1 rounded-full bg-hover sm:block">
+          <span
+            data-bar
+            className={cn('absolute inset-y-0 left-0 rounded-full', safe.ok ? 'bg-primary/70' : 'bg-destructive/80')}
+            style={{ width: `${Math.max(4, (safe.ms / Math.max(maxMs, 1)) * 100)}%` }}
+          />
+        </span>
         <span className="tabular text-right text-muted-foreground">
           <span className={cn('mr-1.5 inline-block size-1.5 rounded-full align-middle sm:hidden', safe.ok ? 'bg-primary' : 'bg-destructive')} />
           {safe.ms} ms
@@ -103,6 +112,21 @@ export function UnderTheHood() {
   const calls = requests.flatMap((r) => r.calls)
   const accounts = new Set(calls.flatMap((c) => (c.account ? [c.account.id] : [])))
   const ms = requests.reduce((sum, r) => sum + (r.ms || 0), 0)
+  // A live trace: when a new request shows, its calls come in one after
+  // another, each timing bar drawing to its length.
+  const scope = React.useRef<HTMLDivElement>(null)
+  const traceKey = requests.map((r) => r.id).join(',')
+  useGSAP(
+    () => {
+      if (!traceKey) return
+      return whenMotionAllowed(() => {
+        const tl = gsap.timeline()
+        tl.from('[data-call]', { opacity: 0, x: -6, duration: 0.22, stagger: 0.04, ease: 'power2.out', clearProps: 'opacity,transform' }, 0)
+        tl.from('[data-bar]', { scaleX: 0, transformOrigin: 'left center', duration: 0.35, stagger: 0.04, ease: 'power2.out' }, 0.06)
+      })
+    },
+    { scope, dependencies: [traceKey, hoodOpen], revertOnUpdate: true }
+  )
 
   return (
     <AnimatePresence>
@@ -136,7 +160,7 @@ export function UnderTheHood() {
               </Button>
             </Tooltip>
           </header>
-          <div className="flex-1 overflow-y-auto overscroll-contain">
+          <div ref={scope} className="flex-1 overflow-y-auto overscroll-contain">
             {requests.length === 0 ? (
               <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">{query.isPending ? 'Reading the calls…' : 'No Truto calls yet on this screen.'}</p>
             ) : (
@@ -150,7 +174,7 @@ export function UnderTheHood() {
                   </h3>
                   <ul>
                     {r.calls.map((call, i) => (
-                      <CallRow key={i} call={call} />
+                      <CallRow key={i} call={call} maxMs={Math.max(...r.calls.map((c) => c.ms))} />
                     ))}
                   </ul>
                 </section>

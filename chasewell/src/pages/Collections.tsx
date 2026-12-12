@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, ArrowUpDown, BellRing, Check as CheckIcon, Copy, Loader2, RefreshCw, Search, SearchX, X } from 'lucide-react'
 import { AgeDot, bucketOfDays, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
+import { DrawnCheck } from '@/components/drawn-check'
 import { copyText } from '@/components/copy-button'
 import { PageHeader } from '@/components/shell'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
@@ -14,6 +15,7 @@ import { Card } from '@/components/ui/card'
 import { Check, Chip, Input, Skeleton, Tooltip } from '@/components/ui/misc'
 import { Dialog } from '@/components/ui/sheet'
 import type { BucketKey, Customer } from '@/lib/api'
+import { Flip, gsap, MOTION_OK } from '@/lib/gsap'
 import { useCollections, useMediaQuery } from '@/lib/hooks'
 import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type BulkSummary } from '@/lib/remind'
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
@@ -55,7 +57,11 @@ function FilterChips({ filters, setFilters }: { filters: Filters; setFilters: (f
   const pick = (field: 'reminded' | 'hubspot', value: 'yes' | 'no') => setFilters({ ...filters, [field]: filters[field] === value ? null : value })
   return (
     // Chips scroll inside their own row on phones, never the page.
-    <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Filters">
+    <div
+      className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+      role="group"
+      aria-label="Filters"
+    >
       {BUCKET_CHIPS.map((b) => (
         <Chip key={b.key} active={filters.buckets.includes(b.key)} onClick={() => toggleBucket(b.key)}>
           <AgeDot bucket={b.key} />
@@ -77,7 +83,11 @@ function FilterChips({ filters, setFilters }: { filters: Filters; setFilters: (f
         Not in HubSpot
       </Chip>
       {any && (
-        <button type="button" onClick={() => setFilters(NO_FILTERS)} className="ml-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={() => setFilters(NO_FILTERS)}
+          className="ml-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground"
+        >
           <X className="size-3" /> Clear
         </button>
       )}
@@ -102,9 +112,26 @@ const COLUMNS: ColumnDef<Customer>[] = [
       </span>
     ),
   },
-  { id: 'owed', header: 'Owed', accessorFn: (c) => c.owed, cell: ({ row: { original: c } }) => <span className="tabular font-medium">{formatMoney(c.owed, c.currency)}</span>, meta: { right: true } },
-  { id: 'open', header: 'Invoices', accessorFn: (c) => c.openInvoices, cell: ({ getValue }) => <span className="tabular text-muted-foreground">{getValue() as number}</span>, meta: { right: true } },
-  { id: 'oldestDue', header: 'Oldest due', accessorFn: (c) => c.oldestDue || '', cell: ({ getValue }) => <span className="tabular whitespace-nowrap text-muted-foreground">{formatDate(getValue() as string)}</span> },
+  {
+    id: 'owed',
+    header: 'Owed',
+    accessorFn: (c) => c.owed,
+    cell: ({ row: { original: c } }) => <span className="tabular font-medium">{formatMoney(c.owed, c.currency)}</span>,
+    meta: { right: true },
+  },
+  {
+    id: 'open',
+    header: 'Invoices',
+    accessorFn: (c) => c.openInvoices,
+    cell: ({ getValue }) => <span className="tabular text-muted-foreground">{getValue() as number}</span>,
+    meta: { right: true },
+  },
+  {
+    id: 'oldestDue',
+    header: 'Oldest due',
+    accessorFn: (c) => c.oldestDue || '',
+    cell: ({ getValue }) => <span className="tabular whitespace-nowrap text-muted-foreground">{formatDate(getValue() as string)}</span>,
+  },
   { id: 'days', header: 'Days overdue', accessorFn: (c) => c.daysOverdue, cell: ({ getValue }) => <DaysLabel days={getValue() as number} /> },
   {
     id: 'lastReminder',
@@ -116,7 +143,15 @@ const COLUMNS: ColumnDef<Customer>[] = [
 
 // Column widths in pixels; the customer column takes the rest. The legal
 // company name is in the customer's panel, not the table.
-const WIDTHS: Record<string, string> = { select: '40px', owed: '112px', open: '84px', oldestDue: '116px', days: '148px', lastReminder: '124px', actions: '76px' }
+const WIDTHS: Record<string, string> = {
+  select: '40px',
+  owed: '112px',
+  open: '84px',
+  oldestDue: '116px',
+  days: '148px',
+  lastReminder: '124px',
+  actions: '76px',
+}
 
 const PHONE_SORTS = [
   { value: 'owed', label: 'Most owed', sort: { id: 'owed', desc: true } },
@@ -160,7 +195,13 @@ function RowActions({ customer, onCopy }: { customer: Customer; onCopy: () => vo
               remind(customer)
             }}
           >
-            {pending.has(customer.id) ? <Loader2 className="size-3.5 animate-spin" /> : remindedToday(customer) ? <CheckIcon className="size-3.5 text-primary" /> : <BellRing className="size-3.5" />}
+            {pending.has(customer.id) ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : remindedToday(customer) ? (
+              <DrawnCheck customerId={customer.id} className="size-3.5" />
+            ) : (
+              <BellRing className="size-3.5" />
+            )}
           </Button>
         </span>
       </Tooltip>
@@ -183,22 +224,14 @@ function RowActions({ customer, onCopy }: { customer: Customer; onCopy: () => vo
 
 // ── Bulk remind ────────────────────────────────────────────────────────────
 
-function BulkBar({
-  selected,
-  clear,
-  onDone,
-}: {
-  selected: Customer[]
-  clear: () => void
-  onDone: (summary: BulkSummary) => void
-}) {
+function BulkBar({ selected, clear, onDone }: { selected: Customer[]; clear: () => void; onDone: (summary: BulkSummary) => void }) {
   const remind = useRemind()
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null)
   async function run() {
     const summary = await remindMany(
       selected,
       (c) => remind(c, { quiet: true }),
-      (done, total) => setProgress({ done, total })
+      (done, total) => setProgress({ done, total }),
     )
     setProgress(null)
     clear()
@@ -222,7 +255,11 @@ function BulkBar({
                 Reminding {Math.min(progress.done + 1, progress.total)} of {progress.total}…
               </p>
               <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-hover">
-                <motion.div className="h-full rounded-full bg-primary" animate={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} transition={{ duration: 0.2 }} />
+                <motion.div
+                  className="h-full rounded-full bg-primary"
+                  animate={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }}
+                  transition={{ duration: 0.2 }}
+                />
               </div>
             </div>
           ) : (
@@ -314,6 +351,29 @@ export function Collections() {
   })
   const ordered = table.getRowModel().rows.map((r) => r.original)
 
+  // Rows glide to their new place (GSAP Flip) when the order changes: a sort,
+  // a filter, or a reminder that moves a row. The positions are read while
+  // the page still shows the old order, then played from after the change.
+  const listRef = React.useRef<HTMLDivElement>(null)
+  const orderKey = ordered.map((c) => c.id).join(',')
+  const lastOrder = React.useRef(orderKey)
+  const flipState = React.useRef<Flip.FlipState | null>(null)
+  if (orderKey !== lastOrder.current && listRef.current && window.matchMedia(MOTION_OK).matches) {
+    flipState.current = Flip.getState(listRef.current.querySelectorAll('[data-row]'))
+  }
+  React.useLayoutEffect(() => {
+    lastOrder.current = orderKey
+    const state = flipState.current
+    flipState.current = null
+    if (!state || !listRef.current) return
+    Flip.from(state, {
+      targets: listRef.current.querySelectorAll('[data-row]'),
+      duration: 0.35,
+      ease: 'power2.out',
+      onEnter: (els) => gsap.fromTo(els, { opacity: 0 }, { opacity: 1, duration: 0.2 }),
+    })
+  }, [orderKey])
+
   const selectedId = params.get('customer')
   const selected = data?.customers.find((c) => c.id === selectedId) || null
   const open = React.useCallback((id: string) => setParams({ customer: id }), [setParams])
@@ -341,7 +401,7 @@ export function Collections() {
   const copy = (c: Customer) =>
     copyText(emailText(c, data!.business, toneFor[c.id])).then(
       () => toast.success('Reminder email copied', { description: c.name }),
-      () => toast.error('Couldn\'t copy the email', { description: 'The browser did not allow it.' })
+      () => toast.error("Couldn't copy the email", { description: 'The browser did not allow it.' }),
     )
 
   // J and K move through the rows (and the open panel follows), Enter opens,
@@ -451,125 +511,138 @@ export function Collections() {
                 Try fewer filters, or search by name, company or email.
               </EmptyState>
             </Card>
-          ) : phone ? (
-            // Phones: one row per customer.
-            <ul className="-mx-4 border-y">
-              {ordered.map((c) => (
-                <motion.li
-                  key={c.id}
-                  layout
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
-                  className={cn('flex items-center border-b last:border-0', selection.has(c.id) && 'bg-accent/60')}
-                >
-                  <label className="flex h-14 w-12 shrink-0 items-center justify-center">
-                    <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
-                  </label>
-                  <button
-                    type="button"
-                    data-row={c.id}
-                    onClick={() => open(c.id)}
-                    className={cn('flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left active:bg-hover', focused === c.id && 'bg-hover')}
-                  >
-                    <Avatar name={c.name} className="size-8 text-[11px]" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">{c.name}</span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-x-2">
-                        <DaysLabel days={c.daysOverdue} />
-                        <span className="text-xs text-muted-foreground">{c.lastReminder ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}` : 'Never reminded'}</span>
-                      </span>
-                    </span>
-                    <span className="tabular text-[13px] font-medium">{formatMoney(c.owed, c.currency)}</span>
-                  </button>
-                </motion.li>
-              ))}
-            </ul>
           ) : (
-            <div className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
-              <table className="w-full min-w-[760px] table-fixed text-[13px]">
-                <colgroup>
-                  <col style={{ width: WIDTHS.select }} />
-                  {table.getVisibleLeafColumns().map((column) => (
-                    <col key={column.id} style={{ width: WIDTHS[column.id] }} />
+            <div ref={listRef}>
+              {phone ? (
+                // Phones: one row per customer.
+                <ul className="-mx-4 border-y">
+                  {ordered.map((c) => (
+                    <li
+                      key={c.id}
+                      data-row={c.id}
+                      data-flip-id={c.id}
+                      className={cn('flex items-center border-b last:border-0', selection.has(c.id) && 'bg-accent/60')}
+                    >
+                      <label className="flex h-14 w-12 shrink-0 items-center justify-center">
+                        <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => open(c.id)}
+                        className={cn('flex min-w-0 flex-1 items-center gap-3 py-3 pr-4 text-left active:bg-hover', focused === c.id && 'bg-hover')}
+                      >
+                        <Avatar name={c.name} className="size-8 text-[11px]" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13px] font-medium">{c.name}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2">
+                            <DaysLabel days={c.daysOverdue} />
+                            <span className="text-xs text-muted-foreground">
+                              {c.lastReminder ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}` : 'Never reminded'}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="tabular text-[13px] font-medium">{formatMoney(c.owed, c.currency)}</span>
+                      </button>
+                    </li>
                   ))}
-                  <col style={{ width: WIDTHS.actions }} />
-                </colgroup>
-                <thead>
-                  {table.getHeaderGroups().map((group) => (
-                    <tr key={group.id} className="border-b">
-                      <th className="px-2 py-2 align-middle">
-                        <Check
-                          label="Select every customer shown"
-                          checked={allSelected}
-                          onChange={(on) => setSelection(on ? new Set(ordered.map((c) => c.id)) : new Set())}
-                        />
-                      </th>
-                      {group.headers.map((header) => {
-                        const right = (header.column.columnDef.meta as { right?: boolean })?.right
-                        const sorted = header.column.getIsSorted()
-                        return (
-                          <th
-                            key={header.id}
-                            aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                            className="px-2 py-2 align-middle text-xs font-medium whitespace-nowrap text-muted-foreground"
-                          >
-                            <button
-                              type="button"
-                              onClick={header.column.getToggleSortingHandler()}
-                              className={cn('flex w-full items-center gap-1 leading-4 hover:text-foreground', right && 'flex-row-reverse')}
-                            >
-                              {flexRender(header.column.columnDef.header, header.getContext())}
-                              {sorted === 'asc' ? <ArrowUp className="size-3" /> : sorted === 'desc' ? <ArrowDown className="size-3" /> : <span className="size-3" />}
-                            </button>
+                </ul>
+              ) : (
+                <div className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
+                  <table className="w-full min-w-[760px] table-fixed text-[13px]">
+                    <colgroup>
+                      <col style={{ width: WIDTHS.select }} />
+                      {table.getVisibleLeafColumns().map((column) => (
+                        <col key={column.id} style={{ width: WIDTHS[column.id] }} />
+                      ))}
+                      <col style={{ width: WIDTHS.actions }} />
+                    </colgroup>
+                    <thead>
+                      {table.getHeaderGroups().map((group) => (
+                        <tr key={group.id} className="border-b">
+                          <th className="px-2 py-2 align-middle">
+                            <Check
+                              label="Select every customer shown"
+                              checked={allSelected}
+                              onChange={(on) => setSelection(on ? new Set(ordered.map((c) => c.id)) : new Set())}
+                            />
                           </th>
+                          {group.headers.map((header) => {
+                            const right = (header.column.columnDef.meta as { right?: boolean })?.right
+                            const sorted = header.column.getIsSorted()
+                            return (
+                              <th
+                                key={header.id}
+                                aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
+                                className="px-2 py-2 align-middle text-xs font-medium whitespace-nowrap text-muted-foreground"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={header.column.getToggleSortingHandler()}
+                                  className={cn('flex w-full items-center gap-1 leading-4 hover:text-foreground', right && 'flex-row-reverse')}
+                                >
+                                  {flexRender(header.column.columnDef.header, header.getContext())}
+                                  {sorted === 'asc' ? (
+                                    <ArrowUp className="size-3" />
+                                  ) : sorted === 'desc' ? (
+                                    <ArrowDown className="size-3" />
+                                  ) : (
+                                    <span className="size-3" />
+                                  )}
+                                </button>
+                              </th>
+                            )
+                          })}
+                          <th>
+                            <span className="sr-only">Actions</span>
+                          </th>
+                        </tr>
+                      ))}
+                    </thead>
+                    <tbody>
+                      {table.getRowModel().rows.map((row) => {
+                        const c = row.original
+                        const isFocused = focused === c.id
+                        return (
+                          <tr
+                            key={row.id}
+                            data-row={c.id}
+                            data-flip-id={c.id}
+                            data-focused={isFocused}
+                            aria-selected={selection.has(c.id)}
+                            tabIndex={0}
+                            onClick={() => {
+                              setFocused(c.id)
+                              open(c.id)
+                            }}
+                            onFocus={() => setFocused(c.id)}
+                            onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), open(c.id))}
+                            className={cn(
+                              'group cursor-default border-b outline-none transition-colors duration-100 hover:bg-hover',
+                              isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary)]',
+                              selection.has(c.id) && 'bg-accent/60',
+                            )}
+                          >
+                            <td className="px-2 py-2 align-middle">
+                              <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
+                            </td>
+                            {row.getVisibleCells().map((cell) => (
+                              <td
+                                key={cell.id}
+                                className={cn('px-2 py-2 align-middle', (cell.column.columnDef.meta as { right?: boolean })?.right && 'text-right')}
+                              >
+                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                              </td>
+                            ))}
+                            <td className="px-2 py-2 align-middle">
+                              <RowActions customer={c} onCopy={() => copy(c)} />
+                            </td>
+                          </tr>
                         )
                       })}
-                      <th>
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  ))}
-                </thead>
-                <tbody>
-                  {table.getRowModel().rows.map((row) => {
-                    const c = row.original
-                    const isFocused = focused === c.id
-                    return (
-                      <motion.tr
-                        key={row.id}
-                        layout="position"
-                        transition={{ duration: 0.22, ease: 'easeOut' }}
-                        data-row={c.id}
-                        data-focused={isFocused}
-                        aria-selected={selection.has(c.id)}
-                        tabIndex={0}
-                        onClick={() => {
-                          setFocused(c.id)
-                          open(c.id)
-                        }}
-                        onFocus={() => setFocused(c.id)}
-                        onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), open(c.id))}
-                        className={cn(
-                          'group cursor-default border-b outline-none transition-colors duration-100 hover:bg-hover',
-                          isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary)]',
-                          selection.has(c.id) && 'bg-accent/60'
-                        )}
-                      >
-                        <td className="px-2 py-2 align-middle">
-                          <Check label={`Select ${c.name}`} checked={selection.has(c.id)} onChange={() => toggle(c.id)} />
-                        </td>
-                        {row.getVisibleCells().map((cell) => (
-                          <td key={cell.id} className={cn('px-2 py-2 align-middle', (cell.column.columnDef.meta as { right?: boolean })?.right && 'text-right')}>
-                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
-                        ))}
-                        <td className="px-2 py-2 align-middle">
-                          <RowActions customer={c} onCopy={() => copy(c)} />
-                        </td>
-                      </motion.tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
           <DataNotes data={data!} className="mt-6" />

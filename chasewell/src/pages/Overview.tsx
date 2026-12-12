@@ -1,16 +1,17 @@
 import * as React from 'react'
 import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
-import { ArrowRight, BellRing, Check, Loader2, PartyPopper, RefreshCw, Sparkle } from 'lucide-react'
+import { ArrowRight, BellRing, Loader2, PartyPopper, RefreshCw, Sparkle } from 'lucide-react'
 import { BUCKET_COLOR, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
+import { DrawnCheck } from '@/components/drawn-check'
 import { PageHeader } from '@/components/shell'
-import { CountUp } from '@/components/stat-card'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, SectionTitle } from '@/components/ui/card'
 import { Skeleton, Tooltip } from '@/components/ui/misc'
 import type { Collections, Customer } from '@/lib/api'
+import { gsap, SplitText, useGSAP, whenMotionAllowed } from '@/lib/gsap'
 import { useCollections } from '@/lib/hooks'
 import { cannotRemind, useRemind } from '@/lib/remind'
 import { withShortcut } from '@/lib/shortcuts'
@@ -20,6 +21,47 @@ import { insightOf } from '../../shared/insight.mjs'
 
 const ease = [0.16, 1, 0.3, 1] as const
 
+const formatValue = (value: number, currency?: string) => (currency ? formatMoney(value, currency) : Math.round(value).toLocaleString('en-US'))
+
+// A number the intro counts up. Its text is set here, not by React's
+// children, so the intro can write to it and a new value always wins.
+function Counter({ value, currency }: { value: number; currency?: string }) {
+  const ref = React.useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    if (ref.current) ref.current.textContent = formatValue(value, currency)
+  }, [value, currency])
+  return <span ref={ref} data-count={value} data-currency={currency || ''} className="tabular" />
+}
+
+// The Overview intro, once per visit and under a second: the insight reveals
+// word by word, the totals count up, the ageing strip grows left to right and
+// the Chase first rows come in one after another.
+let introPlayed = false
+function useIntro(scope: React.RefObject<HTMLDivElement | null>, ready: boolean) {
+  useGSAP(
+    () => {
+      if (!ready || introPlayed) return
+      return whenMotionAllowed(() => {
+        const split = SplitText.create('[data-intro="insight"]', { type: 'words' })
+        // Marked as played once it has run to the end (React's development
+        // mode mounts twice, and the first mount is undone at once).
+        const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: () => void (introPlayed = true) })
+        tl.from(split.words, { opacity: 0, y: 4, filter: 'blur(3px)', duration: 0.3, stagger: 0.02 }, 0)
+        for (const el of gsap.utils.toArray<HTMLElement>('[data-count]')) {
+          const target = Number(el.dataset.count)
+          const currency = el.dataset.currency || undefined
+          const n = { v: 0 }
+          tl.to(n, { v: target, duration: 0.8, ease: 'expo.out', onUpdate: () => void (el.textContent = formatValue(n.v, currency)), onComplete: () => void (el.textContent = formatValue(target, currency)) }, 0.05)
+        }
+        tl.from('[data-intro="segment"]', { scaleX: 0, transformOrigin: 'left center', duration: 0.45, stagger: 0.07 }, 0.15)
+        tl.from('[data-intro="row"]', { opacity: 0, y: 6, duration: 0.3, stagger: 0.05, clearProps: 'all' }, 0.2)
+        return () => split.revert()
+      })
+    },
+    { scope, dependencies: [ready] }
+  )
+}
+
 function Insight({ data }: { data: Collections }) {
   const insight = insightOf(data)
   if (!insight) return null
@@ -27,7 +69,13 @@ function Insight({ data }: { data: Collections }) {
     <p className="mb-8 flex items-start gap-2 text-[13px] sm:items-center">
       <Sparkle className="mt-0.5 size-3.5 shrink-0 text-primary sm:mt-0" />
       <span className="min-w-0">
-        <span className="font-medium">{insight.lead}</span> <span className="text-muted-foreground">{insight.start}</span>{' '}
+        {/* Keyed by their text: the intro splits them into words, so new text gets a new element. */}
+        <span key={insight.lead} data-intro="insight" className="font-medium">
+          {insight.lead}
+        </span>{' '}
+        <span key={insight.start} data-intro="insight" className="text-muted-foreground">
+          {insight.start}
+        </span>{' '}
         <Link to={`/collections?customer=${encodeURIComponent(insight.customerId)}`} className="font-medium whitespace-nowrap text-primary hover:underline">
           Open
         </Link>
@@ -45,21 +93,21 @@ function Hero({ data }: { data: Collections }) {
         <span aria-hidden className="pointer-events-none absolute -top-10 -left-10 h-40 w-72 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-xl" />
         <p className="relative text-[13px] text-muted-foreground">Outstanding</p>
         <p className="relative mt-1 text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
-          <CountUp value={outstanding} currency={data.currency} />
+          <Counter value={outstanding} currency={data.currency} />
         </p>
       </div>
       <dl className="flex gap-8 sm:gap-10">
         <div>
           <dt className="text-[13px] text-muted-foreground">Overdue</dt>
           <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
-            <CountUp value={overdue} currency={data.currency} />
+            <Counter value={overdue} currency={data.currency} />
           </dd>
           <dd className="text-xs text-muted-foreground">{outstanding ? Math.round((overdue / outstanding) * 100) : 0}% of the total</dd>
         </div>
         <div>
           <dt className="text-[13px] text-muted-foreground">Customers who owe you</dt>
           <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
-            <CountUp value={customers} />
+            <Counter value={customers} />
           </dd>
           <dd className="text-xs text-muted-foreground">With an open balance</dd>
         </div>
@@ -77,14 +125,12 @@ function Ageing({ data }: { data: Collections }) {
       <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={data.ageing.map((b) => `${b.label}: ${formatMoney(b.amount, data.currency)}`).join(', ')}>
         {data.ageing
           .filter((b) => b.amount > 0)
-          .map((b, i) => (
-            <motion.span
+          .map((b) => (
+            <span
               key={b.key}
+              data-intro="segment"
               className="h-full origin-left first:rounded-l-full last:rounded-r-full"
               style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: 0.5, delay: 0.05 * i, ease }}
             />
           ))}
       </div>
@@ -115,7 +161,7 @@ function RemindButton({ customer }: { customer: Customer }) {
       {/* A span keeps the tooltip on a disabled button. */}
       <span className="shrink-0">
         <Button size="sm" variant="outline" disabled={Boolean(reason) || busy} onClick={() => remind(customer)} className="w-[92px]">
-          {busy ? <Loader2 className="animate-spin" /> : done ? <Check className="text-primary" /> : <BellRing />}
+          {busy ? <Loader2 className="animate-spin" /> : done ? <DrawnCheck customerId={customer.id} /> : <BellRing />}
           {done ? 'Reminded' : 'Remind'}
         </Button>
       </span>
@@ -149,14 +195,7 @@ function ChaseFirst({ data }: { data: Collections }) {
           {rows.map((c, i) => {
             const share = c.overdue / overdue
             return (
-              <motion.li
-                key={c.id}
-                layout
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.04 * i, duration: 0.2, ease: 'easeOut' }}
-                className="group flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-hover"
-              >
+              <li key={c.id} data-intro="row" className="group flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-hover">
                 <span className="tabular w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
                 <Avatar name={c.name} className="size-7 text-[11px]" />
                 <button
@@ -184,7 +223,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                 </div>
                 <span className="tabular hidden w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatMoney(c.overdue, c.currency)}</span>
                 <RemindButton customer={c} />
-              </motion.li>
+              </li>
             )
           })}
         </ol>
@@ -220,6 +259,8 @@ export function Overview() {
   const collections = useCollections()
   const data = collections.data
   const { setActiveCustomerId } = useUi()
+  const scope = React.useRef<HTMLDivElement>(null)
+  useIntro(scope, Boolean(data?.customers.length))
   // On Overview, ⌘K's customer actions act on the first customer to chase.
   React.useEffect(() => {
     setActiveCustomerId(data?.chaseFirst[0] || null)
@@ -251,7 +292,7 @@ export function Overview() {
           <NothingOwed data={data!} />
         </Card>
       ) : (
-        <>
+        <div ref={scope}>
           <Insight data={data!} />
           <Hero data={data!} />
           <div className="grid gap-10 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] xl:gap-12">
@@ -259,7 +300,7 @@ export function Overview() {
             <Ageing data={data!} />
           </div>
           <DataNotes data={data!} className="mt-10" />
-        </>
+        </div>
       )}
     </>
   )

@@ -4,29 +4,53 @@ Chasewell answers one question for a small business: **who owes us money, how la
 
 It reads contacts from HubSpot and invoices from QuickBooks Online, joins them by email, ranks the customers to chase, writes a polite reminder email, and records each reminder as a note on the HubSpot contact. An AI agent in Claude Code or Cursor can then answer questions about the same data through read-only MCP servers.
 
-The demo business is **Northwind Dental**, a dental practice. There is no sign-in: one demo user maps to one Truto tenant, `northwind-dental`.
+The demo business is **Northwind Dental**, a dental lab and supply company. It makes crowns, bridges and clear aligners, sells clinical supplies, and bills the dental clinics that order from it. Those clinics are its customers: they are who owes Northwind Dental money. There is no sign-in: one demo user maps to one Truto tenant, `northwind-dental`.
 
 Your code does not store a token, refresh a token or page through an app's API. Truto does that. Chasewell runs on Truto's **Free plan**: it uses only the Proxy API and per-account MCP servers.
 
-![Overview](docs/screenshots/desktop-overview.png)
+![Overview, dark theme](docs/screenshots/desktop-overview-dark.png)
 
 ## What you build
 
 | Screen | What it does | Truto part it uses |
 |---|---|---|
-| **Overview** | Total outstanding, the overdue total and the number of customers who owe money. An ageing chart (not yet due, 1–30, 31–60 and 60+ days overdue) and the 5 customers to chase first. | Proxy API (reads) |
-| **Collections** | Every customer who owes money, with search and sorting. Click a row to see the HubSpot contact, each open QuickBooks invoice and the reminder history. | Proxy API (reads) |
-| **Reminder** (in the side panel) | A reminder email made from the open invoices. Its tone gets firmer with age: friendly, then firm, then final. **Copy** puts it on the clipboard. **Mark as reminded** writes a note on the HubSpot contact. | Proxy API (one write) |
+| **Overview** | What Northwind Dental is owed, how much is overdue and how many clinics owe it. A one-line insight worked out from the numbers ("3 customers hold 58% of what's overdue. Start with Summit Smiles Dental Group…"), the ageing of open invoices (not yet due, 1–30, 31–60 and 60+ days overdue), and the 5 customers to chase first, each with a one-click **Remind**. | Proxy API (reads) |
+| **Collections** | Every customer who owes money, with search, sorting and filters (ageing, reminded or not, in HubSpot or not). Select several customers and click **Remind selected**. Click a row to see the HubSpot contact, each open QuickBooks invoice and what it was for, and the reminder history. | Proxy API (reads) |
+| **Reminder** (in the side panel) | The reminder as an email (From, To, Subject and body), made from the open invoices. Its suggested tone gets firmer with age, and you can switch it: Friendly, Firm or Final. **Copy email** puts it on the clipboard. **Mark as reminded** writes a note on the HubSpot contact. | Proxy API (one write) |
 | **AI agent** | Creates one read-only MCP server for each connected app and shows the setup for Claude Code and Cursor, with questions to ask. | Per-account MCP servers |
 | **Connections** | Connects HubSpot and QuickBooks, shows each one's status, and shows a banner when one needs reconnecting. | Truto Link (`@truto/truto-link-sdk`), webhooks |
+| **Under the hood** (a drawer on every screen) | The Truto calls behind the screen you are on: method, path, connected account, status, time taken and a short sample of the answer. Secrets never reach it. | All of the above |
 
-| Collections and the side panel | AI agent |
+| Collections and the side panel | Light theme |
 |---|---|
-| ![Collections](docs/screenshots/desktop-panel.png) | ![AI agent](docs/screenshots/desktop-agent-created.png) |
+| ![Collections with a customer open](docs/screenshots/desktop-panel-dark.png) | ![Overview, light theme](docs/screenshots/desktop-overview-light.png) |
 
-| On a phone | |
+| Under the hood | AI agent |
 |---|---|
-| ![Overview on a phone](docs/screenshots/phone-overview.png) | ![Side panel on a phone](docs/screenshots/phone-panel.png) |
+| ![Under the hood](docs/screenshots/desktop-under-the-hood-dark.png) | ![AI agent](docs/screenshots/desktop-agent-dark.png) |
+
+| On a phone | | |
+|---|---|---|
+| ![Overview on a phone](docs/screenshots/phone-overview-dark.png) | ![Side panel on a phone](docs/screenshots/phone-panel-dark.png) | ![Collections on a phone, light](docs/screenshots/phone-collections-light.png) |
+
+### Keyboard first
+
+Press **⌘K** (Ctrl K on Windows and Linux) to jump to any customer or page, mark the customer in front of you as reminded, copy its email, create MCP servers, switch the theme or open Under the hood. Press **?** for every shortcut.
+
+| Keys | What they do |
+|---|---|
+| `J` / `K` | Next and previous customer in Collections (the open panel follows) |
+| `Enter` | Open the customer |
+| `R` | Mark as reminded |
+| `C` | Copy the reminder email |
+| `X` | Select the customer, for **Remind selected** |
+| `/` | Search customers |
+| `G` then `O`, `C`, `A` or `N` | Go to Overview, Collections, AI agent or Connections |
+| `U` | Show or hide Under the hood |
+| `T` | Switch between dark and light |
+| `Esc` | Close |
+
+Shortcuts wait while you type in a field. Each button with a shortcut names it in its tooltip.
 
 ## Try it in 1 minute, with sample data
 
@@ -59,7 +83,7 @@ npm run demo           # http://127.0.0.1:3000
 
    HubSpot uses Truto's own HubSpot app, so it needs nothing more. See [HubSpot access for notes](#hubspot-access-for-notes) below.
 3. Create an API token in **Settings → API tokens**, in the same environment. ([Creating API tokens](https://truto.one/docs/guides/api-tokens/creating-api-tokens))
-4. In a terminal of its own, start your tunnel to port 3000, for example `cloudflared tunnel --url http://127.0.0.1:3000`, and keep it running while you use the app. Create a webhook to `https://<your-tunnel>/webhooks/truto` for the `integrated_account` events, turn on its **Active** switch (it is off by default, and no events arrive without it), and copy its signing secret. A quick tunnel gets a new address each time it starts: when it does, change the webhook's URL to the new one. ([Creating a webhook](https://truto.one/docs/guides/webhooks/creating-a-webhook-through-ui))
+4. In a terminal of its own, start your tunnel to port **3001**, Chasewell's app server, for example `cloudflared tunnel --url http://127.0.0.1:3001`, and keep it running while you use the app. (With `npm run dev`, port 3000 is the page server, which refuses requests for other host names, so webhooks sent there never arrive. With `npm start`, below, everything is on port 3000: tunnel that instead.) Create a webhook to `https://<your-tunnel>/webhooks/truto` for the `integrated_account` events, turn on its **Active** switch (it is off by default, and no events arrive without it), and copy its signing secret. A quick tunnel gets a new address each time it starts: when it does, change the webhook's URL to the new one. ([Creating a webhook](https://truto.one/docs/guides/webhooks/creating-a-webhook-through-ui))
 
 ## 2. Run the app
 
@@ -83,11 +107,12 @@ npm start              # http://127.0.0.1:3000
 
 1. Open `http://127.0.0.1:3000`, then open **Connections**.
 2. Click **Connect** on HubSpot and allow access. Then click **Connect** on QuickBooks, choose **Sandbox**, and pick your sandbox company.
-3. Open **Overview**. You see what Northwind Dental is owed, the ageing chart and the 5 customers to chase first.
+3. Open **Overview**. You see what Northwind Dental is owed, the ageing of its open invoices and the 5 customers to chase first.
 4. Open **Collections** and click a customer. If none show, add a HubSpot contact with the email of a sandbox customer that has an open invoice.
-5. In the side panel, read the reminder, click **Copy**, then click **Mark as reminded**. The panel's history and the table's **Last reminder** column show the new note, and the note is on the contact in HubSpot.
-6. Open **AI agent** and click **Create MCP servers**. Copy the commands into Claude Code, or the JSON into Cursor. Each URL is shown once.
-7. Ask the agent: "Who should I chase first this week?"
+5. In the side panel, read the reminder, switch its tone if you like, click **Copy email**, then click **Mark as reminded**. The panel's history and the table's **Last reminder** column show the new note at once, and the note is on the contact in HubSpot.
+6. Press **U** (or click **Under the hood** in the sidebar) to see the Truto calls behind the screen.
+7. Open **AI agent** and click **Create MCP servers**. Copy the commands into Claude Code, or the JSON into Cursor. Each URL is shown once.
+8. Ask the agent: "Who should I chase first this week?"
 
 ## How it works
 
@@ -106,7 +131,7 @@ AI agent ── MCP (one read-only server per connected account) ──> api.tru
 ### Reading the data
 
 - **HubSpot:** `GET /proxy/contacts` with `properties=email,firstname,lastname,company,phone,jobtitle` and `associations=notes`. HubSpot leaves out properties unless asked, and the `notes` association gives each contact's note ids ([`server/hubspot.mjs`](server/hubspot.mjs)).
-- **QuickBooks:** `GET /proxy/customers` and `GET /proxy/invoices` ([`server/quickbooks.mjs`](server/quickbooks.mjs)). An invoice is open while its `Balance` is more than 0.
+- **QuickBooks:** `GET /proxy/customers` and `GET /proxy/invoices` ([`server/quickbooks.mjs`](server/quickbooks.mjs)). An invoice is open while its `Balance` is more than 0. What an invoice was for comes from its `Line` items: item lines, bundles and text lines; subtotal and discount lines are skipped.
 - Each list follows `next_cursor` until it is empty, and stops at **1,000 records** per list, so a large account cannot run the page for minutes. When a list reaches it, Overview and Collections say "Showing the first 1,000 …", because the totals may then miss some. Paid invoices count toward the 1,000 too. Change `MAX_RECORDS` in [`server/hubspot.mjs`](server/hubspot.mjs) for more.
 - If an app rate-limits a call, Truto passes the `429` on. The app waits as long as `Retry-After` says, then tries again ([`server/truto.mjs`](server/truto.mjs)). Truto keeps every answer under its `Idempotency-Key` for 24 hours, a `429` included, so each retry of the note write sends its own key (`<key>-retry1`, `<key>-retry2`).
 
@@ -160,6 +185,7 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 | No one shows in **Collections** | No QuickBooks invoice has a balance. Create an open invoice in your sandbox company. |
 | `This integration is not yet AI-ready` | The app has no tools an agent can use yet. Contact support@truto.one. |
 | `Maximum of 3 tokens allowed per integrated account` | The account already has as many MCP servers as your plan allows. Delete one under **Integrated Accounts → the account → MCP Servers**, then try again. |
+| The tunnel answers `403` "Blocked request. This host is not allowed", and no webhook arrives | With `npm run dev`, tunnel port 3001, not 3000. Port 3000 is the page server, which refuses other host names. |
 | Webhooks answer `401` | `TRUTO_WEBHOOK_SECRET` in `.env` is not the secret of the webhook that sends them. |
 | QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys and click **Save**. |
 
@@ -179,8 +205,12 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 
 - [`server/`](server): the app server (Hono). [`app.mjs`](server/app.mjs) has the routes; [`truto.mjs`](server/truto.mjs), [`hubspot.mjs`](server/hubspot.mjs), [`quickbooks.mjs`](server/quickbooks.mjs), [`collections.mjs`](server/collections.mjs), [`mcp.mjs`](server/mcp.mjs) and [`webhooks.mjs`](server/webhooks.mjs) hold the Truto calls, one small file each.
 - [`shared/`](shared): the ageing buckets, money and date formats, and the reminder text, used by the server and the pages.
-- [`src/`](src): the pages (React, Vite, Tailwind, shadcn/ui and Watermelon UI components, Motion, Recharts).
-- [`test/`](test): tests against a stand-in for the Truto API that refuses what the real API refuses, with Northwind Dental's sample data. Run them with `npm test`.
+- [`src/`](src): the pages (React, Vite, Tailwind, shadcn/ui and Watermelon UI components, cmdk for ⌘K, Motion for small interactions, and GSAP for a few signature moments: the Overview intro, the Connections lines, the Under the hood trace and the reminded tick). Every animation is off when your system asks for reduced motion. GSAP is free to use, including its plugins, under its own [standard licence](https://gsap.com/standard-license), not an open-source one; the rest is MIT or similar.
+- [`test/`](test): tests against a stand-in for the Truto API that refuses what the real API refuses, with Northwind Dental's sample data. [`src/__tests__/`](src/__tests__): the pages' tests (keyboard shortcuts, Remind selected, Under the hood's hidden secrets, and colour contrast in both themes). `npm test` runs both.
+
+### Under the hood
+
+The server records each Truto call it makes while it answers an `/api` request, every attempt included (a `429` retry, a failed call, a network error), in [`server/underTheHood.mjs`](server/underTheHood.mjs). It keeps the last 25 requests in memory and serves them on `GET /api/under-the-hood`. Before anything is kept, it hides secrets: fields named like a token, secret, key, signature, URL or account context, at any depth, and any value that holds the API token, the webhook secret, a link token, an MCP token or an MCP URL. Answers from Truto's own routes keep only a short list of fields. The drawer hides the same kinds of values again before it shows them. Request headers are never recorded.
 
 ## License
 

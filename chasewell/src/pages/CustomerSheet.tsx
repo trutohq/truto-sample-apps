@@ -1,7 +1,8 @@
 import * as React from 'react'
-import { BellRing, Briefcase, Check, Loader2, Mail, Phone, UserX } from 'lucide-react'
+import { BellRing, Briefcase, Loader2, Mail, Phone, UserX } from 'lucide-react'
 import { DaysLabel, ToneBadge } from '@/components/age'
 import { Avatar } from '@/components/avatar'
+import { DrawnCheck } from '@/components/drawn-check'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Chip, Tooltip } from '@/components/ui/misc'
@@ -108,7 +109,7 @@ function Reminder({ customer, business }: { customer: Customer; business: string
         <Tooltip content={reason || withShortcut('Note the reminder on the HubSpot contact', 'remind')}>
           <span className="sm:flex-1">
             <Button size="lg" className="w-full" disabled={Boolean(reason) || busy} onClick={() => remind(customer)}>
-              {busy ? <Loader2 className="animate-spin" /> : done ? <Check /> : <BellRing />}
+              {busy ? <Loader2 className="animate-spin" /> : done ? <DrawnCheck customerId={customer.id} className="text-current" /> : <BellRing />}
               {busy ? 'Saving to HubSpot…' : done ? 'Reminded today' : 'Mark as reminded'}
             </Button>
           </span>
