@@ -1,0 +1,167 @@
+import * as React from 'react'
+import { useLocation } from 'react-router'
+import { AnimatePresence, motion } from 'motion/react'
+import { ChevronRight, CodeXml, RotateCw, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/misc'
+import type { ApiRequestRecord, TrutoCall } from '@/lib/api'
+import { useUnderTheHood } from '@/lib/hooks'
+import { pageOf } from '@/lib/nav'
+import { useShortcut, withShortcut } from '@/lib/shortcuts'
+import { useUi } from '@/lib/ui'
+import { cn } from '@/lib/utils'
+
+// A second guard behind the server's redaction: any value that looks like a
+// Truto token, an MCP URL or a bearer header is hidden before it renders.
+const SECRET = /trtmcp_|trtlnk_|https?:\/\/[^\s"']*\/mcp\/[^\s"'/]+|bearer\s+\S/i
+export function hideSecrets(value: unknown): unknown {
+  if (typeof value === 'string') return SECRET.test(value) ? 'hidden' : value
+  if (Array.isArray(value)) return value.map(hideSecrets)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, hideSecrets(v)]))
+  return value
+}
+
+// For each /api route of the page, its newest request: also when the page's
+// data came from the cache, so Collections opened after Overview still shows
+// the calls that loaded it.
+export function requestsForPage(requests: ApiRequestRecord[], pathname: string) {
+  const { routes } = pageOf(pathname)
+  return routes.flatMap((route) => {
+    const newest = requests.find((r) => r.route === route)
+    return newest ? [newest] : []
+  })
+}
+
+function queryText(query: Record<string, unknown>) {
+  const entries = Object.entries(query).filter(([k]) => k !== 'integrated_account_id')
+  return entries.length ? `?${entries.map(([k, v]) => `${k}=${String(v)}`).join('&')}` : ''
+}
+
+const shortId = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id)
+
+function since(at: string) {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000))
+  return s < 5 ? 'just now' : s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`
+}
+
+function CallRow({ call }: { call: TrutoCall }) {
+  const [open, setOpen] = React.useState(false)
+  const safe = hideSecrets(call) as TrutoCall
+  return (
+    <li className="border-b border-border/60 last:border-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="grid w-full grid-cols-[14px_52px_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left font-mono text-xs hover:bg-hover sm:grid-cols-[14px_52px_minmax(0,1fr)_150px_56px_60px]"
+      >
+        <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform duration-150', open && 'rotate-90')} />
+        <span className={cn('font-semibold', safe.method === 'GET' ? 'text-muted-foreground' : 'text-primary')}>{safe.method}</span>
+        <span className="truncate">
+          {safe.path}
+          <span className="text-muted-foreground">{queryText(safe.query)}</span>
+          {safe.retry && <span className="ml-2 rounded bg-secondary px-1 font-sans text-[11px] text-muted-foreground">retry {safe.attempt - 1}</span>}
+        </span>
+        <span className="hidden truncate font-sans text-muted-foreground sm:block">
+          {safe.account ? `${safe.account.app || 'Account'} · ${shortId(safe.account.id)}` : 'Truto'}
+        </span>
+        <span className={cn('hidden text-right sm:block', safe.ok ? 'text-muted-foreground' : 'text-destructive')}>{safe.status}</span>
+        <span className="tabular text-right text-muted-foreground">
+          <span className={cn('mr-1.5 inline-block size-1.5 rounded-full align-middle sm:hidden', safe.ok ? 'bg-primary' : 'bg-destructive')} />
+          {safe.ms} ms
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-1.5 px-3 pb-3 pl-[30px] text-xs">
+          <p className="font-sans text-muted-foreground sm:hidden">
+            {safe.account ? `${safe.account.app || 'Account'} · ${shortId(safe.account.id)}` : 'Truto'} · {safe.status}
+          </p>
+          {safe.records !== undefined && (
+            <p className="font-sans text-muted-foreground">
+              {safe.records} {safe.records === 1 ? 'record' : 'records'} on this page{safe.more ? ', more on the next' : ''}
+              {safe.idempotent ? ' · sent with an idempotency key' : ''}
+            </p>
+          )}
+          {safe.records === undefined && safe.idempotent && <p className="font-sans text-muted-foreground">Sent with an idempotency key</p>}
+          <p className="font-sans text-muted-foreground">Sample of the answer</p>
+          <pre className="max-h-56 overflow-auto rounded-md border bg-background p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">
+            {JSON.stringify(safe.sample, null, 2)}
+          </pre>
+        </div>
+      )}
+    </li>
+  )
+}
+
+// The developer drawer: the Truto calls behind the screen you are on.
+export function UnderTheHood() {
+  const { hoodOpen, setHoodOpen } = useUi()
+  const { pathname } = useLocation()
+  const query = useUnderTheHood(hoodOpen)
+  useShortcut('Escape', () => setHoodOpen(false), { enabled: hoodOpen })
+  const requests = requestsForPage(query.data?.requests || [], pathname)
+  const calls = requests.flatMap((r) => r.calls)
+  const accounts = new Set(calls.flatMap((c) => (c.account ? [c.account.id] : [])))
+  const ms = requests.reduce((sum, r) => sum + (r.ms || 0), 0)
+
+  return (
+    <AnimatePresence>
+      {hoodOpen && (
+        <motion.section
+          aria-label="Under the hood"
+          initial={{ y: 24, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 24, opacity: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="fixed inset-x-0 bottom-0 z-[45] flex h-[46dvh] flex-col border-t bg-popover shadow-pop lg:right-2 lg:bottom-2 lg:left-[232px] lg:h-[40dvh] lg:rounded-xl lg:border"
+        >
+          <header className="flex items-center gap-3 border-b px-3 py-2">
+            <CodeXml className="size-4 text-primary" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-[13px] font-semibold">Under the hood</h2>
+              <p className="truncate text-xs text-muted-foreground">
+                {calls.length
+                  ? `${calls.length} Truto ${calls.length === 1 ? 'call' : 'calls'} · ${ms} ms · ${accounts.size} connected ${accounts.size === 1 ? 'account' : 'accounts'}`
+                  : 'The Truto calls behind this screen'}
+              </p>
+            </div>
+            <Tooltip content="Read the calls again">
+              <Button variant="ghost" size="icon-sm" aria-label="Read the calls again" onClick={() => query.refetch()}>
+                <RotateCw className={cn('size-3.5', query.isFetching && 'animate-spin')} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={withShortcut('Hide', 'hood')}>
+              <Button variant="ghost" size="icon-sm" aria-label="Hide Under the hood" onClick={() => setHoodOpen(false)}>
+                <X className="size-4" />
+              </Button>
+            </Tooltip>
+          </header>
+          <div className="flex-1 overflow-y-auto overscroll-contain">
+            {requests.length === 0 ? (
+              <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">{query.isPending ? 'Reading the calls…' : 'No Truto calls yet on this screen.'}</p>
+            ) : (
+              requests.map((r) => (
+                <section key={r.id}>
+                  <h3 className="sticky top-0 z-10 flex items-center gap-2 border-b bg-popover px-3 py-1.5 text-xs">
+                    <span className="font-mono font-medium">{r.route}</span>
+                    <span className="text-muted-foreground">
+                      · your server · {r.calls.length} Truto {r.calls.length === 1 ? 'call' : 'calls'} · {since(r.at)}
+                    </span>
+                  </h3>
+                  <ul>
+                    {r.calls.map((call, i) => (
+                      <CallRow key={i} call={call} />
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
+          </div>
+          <footer className="border-t px-3 py-2 text-xs text-muted-foreground">
+            Your server sends each call with one API token, which never reaches this page. Truto handles sign-in, tokens, paging and rate limits.
+          </footer>
+        </motion.section>
+      )}
+    </AnimatePresence>
+  )
+}

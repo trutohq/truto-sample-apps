@@ -13,18 +13,18 @@ export function DataNotes({ data, className }: { data: Collections; className?: 
   const leftOut = data.leftOut.flatMap((g) => g.customers)
   if (!data.capped.length && !leftOut.length) return null
   return (
-    <div className={cn('space-y-2 text-sm text-muted-foreground', className)}>
+    <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
       {data.capped.length > 0 && (
         <p className="flex items-start gap-2">
-          <Info className="mt-0.5 size-4 shrink-0" />
+          <Info className="mt-0.5 size-3.5 shrink-0" />
           <span>
             Showing the first {data.maxRecords.toLocaleString('en-US')} {list(data.capped)}, so the totals may miss some.
           </span>
         </p>
       )}
       {leftOut.length > 0 && (
-        <p className="flex items-start gap-2">
-          <Info className="mt-0.5 size-4 shrink-0" />
+        <p className="flex max-w-3xl items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
           <span>
             Left out: {list(leftOut)}. {leftOut.length === 1 ? 'This customer shares' : 'These customers share'} an email with another QuickBooks
             customer, so Chasewell can't tell which HubSpot contact is theirs. Give each customer its own email in QuickBooks to include them.
@@ -64,9 +64,9 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center px-6 py-14 text-center', className)}>
-      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-brand-50 text-brand-700 [&_svg]:size-6">{icon}</span>
-      <h2 className="text-base font-semibold">{title}</h2>
-      {children && <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">{children}</p>}
+      <span className="mb-4 inline-flex size-10 items-center justify-center rounded-lg border bg-secondary text-muted-foreground [&_svg]:size-5">{icon}</span>
+      <h2 className="text-[15px] font-semibold">{title}</h2>
+      {children && <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   )
@@ -81,7 +81,7 @@ export function LoadError({ error, retry, what }: { error: unknown; retry: () =>
         icon={<PlugZap />}
         title={error.code === 'not_connected' ? 'Connect your apps' : 'Reconnect your apps'}
         action={
-          <Button asChild size="lg">
+          <Button asChild>
             <Link to="/connections">Go to Connections</Link>
           </Button>
         }
@@ -92,12 +92,12 @@ export function LoadError({ error, retry, what }: { error: unknown; retry: () =>
   }
   return (
     <div role="alert" className="flex flex-col items-center px-6 py-14 text-center">
-      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-700">
-        <AlertTriangle className="size-6" />
+      <span className="mb-4 inline-flex size-10 items-center justify-center rounded-lg border bg-secondary text-destructive">
+        <AlertTriangle className="size-5" />
       </span>
-      <h2 className="text-base font-semibold">Couldn't load {what}.</h2>
-      <p className="mt-1.5 max-w-md text-sm break-words text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
-      <Button variant="outline" size="lg" className="mt-5" onClick={retry}>
+      <h2 className="text-[15px] font-semibold">Couldn't load {what}.</h2>
+      <p className="mt-1 max-w-md text-[13px] break-words text-muted-foreground">{error instanceof Error ? error.message : String(error)}</p>
+      <Button variant="outline" className="mt-5" onClick={retry}>
         <RefreshCw /> Try again
       </Button>
     </div>

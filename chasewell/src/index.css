@@ -1,58 +1,100 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import '@fontsource-variable/inter';
+/* Inter with its optical-size axis: large sizes get the Display cut by themselves. */
+@import '@fontsource-variable/inter/opsz.css';
 
-/* Chasewell's tokens, in shadcn/ui's names. Teal brand, cool greys,
-   amber for "firm" and rose for "final". Light mode only. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Chasewell's tokens, in shadcn/ui's names. Dark first, with a light theme.
+   One accent (teal), one sequential ramp for ageing (amber, stronger as debt
+   gets older), and red only for "Final notice". src/__tests__/contrast.test.ts
+   checks every text pair at 4.5:1 and the ramp and accent at 3:1. */
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--foreground);
-  --color-popover: var(--card);
+  --color-popover: var(--popover);
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--secondary);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
-  --color-input: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--border-strong);
   --color-ring: var(--ring);
-  --color-brand-50: #effaf8;
-  --color-brand-100: #d5f2ec;
-  --color-brand-200: #a8e3d8;
-  --color-brand-500: #14a38f;
-  --color-brand-600: #0f8a79;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e57;
-  --color-brand-900: #0f4a45;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --color-age-0: var(--age-0);
+  --color-age-1: var(--age-1);
+  --color-age-2: var(--age-2);
+  --color-age-3: var(--age-3);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
 }
 
+/* Light. */
 :root {
-  --background: #f7f8fa;
-  --foreground: #111827;
+  --background: #fbfbfa;
   --card: #ffffff;
-  --primary: #0f766e;
+  --popover: #ffffff;
+  --secondary: #f4f4f2;
+  --hover: #eeeeec;
+  --foreground: #17181c;
+  --muted-foreground: #5f636b;
+  --subtle: #80848c;
+  --primary: #007b6b;
   --primary-foreground: #ffffff;
-  --secondary: #f1f3f6;
-  --muted: #f1f3f6;
-  --muted-foreground: #5b6474;
-  --accent: #effaf8;
-  --accent-foreground: #0f4a45;
-  --destructive: #be123c;
-  --border: #e4e7ec;
-  --ring: #0f766e;
+  --accent: #e6f4f1;
+  --accent-foreground: #005a4e;
+  --destructive: #be2132;
+  --border: rgba(23, 24, 28, 0.08);
+  --border-strong: rgba(23, 24, 28, 0.16);
+  --ring: #007b6b;
+  --age-0: #a68d76;
+  --age-1: #aa6831;
+  --age-2: #9d4100;
+  --age-3: #6a2107;
+  --glow: rgba(0, 123, 107, 0.12);
+  --shadow-pop: 0 12px 32px rgba(16, 17, 20, 0.1), 0 1px 2px rgba(16, 17, 20, 0.06), 0 0 0 1px rgba(16, 17, 20, 0.06);
   color-scheme: light;
+}
+
+/* Dark: a near-black canvas and three surfaces, each a step lighter. */
+.dark {
+  --background: #0b0c0e;
+  --card: #111215;
+  --popover: #17181c;
+  --secondary: #17181c;
+  --hover: #1e2025;
+  --foreground: #ededef;
+  --muted-foreground: #a1a4ab;
+  --subtle: #7d818a;
+  --primary: #52d0b3;
+  --primary-foreground: #0b0c0e;
+  --accent: #13241f;
+  --accent-foreground: #7fe0c9;
+  --destructive: #f66c6d;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --ring: #52d0b3;
+  --age-0: #8e6d50;
+  --age-1: #be844f;
+  --age-2: #ea9e51;
+  --age-3: #ffbe56;
+  --glow: rgba(82, 208, 179, 0.16);
+  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -61,34 +103,41 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    background: var(--background);
   }
   body {
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: 'cv11', 'ss01';
+    font-size: 13px;
+    line-height: 20px;
+    font-optical-sizing: auto;
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 30%, transparent);
+  }
 }
 
-/* Lenis smooth scrolling on the page body only. */
-html.lenis,
-html.lenis body {
-  height: auto;
-}
-.lenis.lenis-smooth {
-  scroll-behavior: auto !important;
-}
-.lenis.lenis-smooth [data-lenis-prevent] {
-  overscroll-behavior: contain;
-}
-
-.tabular {
+@utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* The accent glow, used only behind the hero total and the active nav item. */
+@utility glow {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 28px -6px var(--glow);
+}
+
+@utility shadow-pop {
+  box-shadow: var(--shadow-pop);
 }
 
 @media (prefers-reduced-motion: reduce) {

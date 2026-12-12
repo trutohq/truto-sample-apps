@@ -6,6 +6,10 @@ import { CheckIcon, CopyIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
+export async function copyText(text: string) {
+  await navigator.clipboard.writeText(text)
+}
+
 export function CopyButton({
   text,
   label = 'Copy',
@@ -28,7 +32,7 @@ export function CopyButton({
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       setFailed(false)
       setCopied(true)
       clearTimeout(timer.current)
@@ -39,17 +43,17 @@ export function CopyButton({
   }
 
   return (
-    <Button type="button" variant={variant} size={size} onClick={copy} className={cn('min-w-24', className)} aria-live="polite">
+    <Button type="button" variant={variant} size={size} onClick={copy} className={cn('min-w-20', className)} aria-live="polite">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={copied ? 'check' : 'copy'}
           initial={{ scale: 0, opacity: 0.4, filter: 'blur(4px)' }}
           animate={{ scale: 1, opacity: 1, filter: 'blur(0px)' }}
           exit={{ scale: 0, opacity: 0.4, filter: 'blur(4px)' }}
-          transition={{ duration: 0.2 }}
+          transition={{ duration: 0.18 }}
           className="inline-flex"
         >
-          {copied ? <CheckIcon className="text-brand-600" /> : <CopyIcon />}
+          {copied ? <CheckIcon className="text-primary" /> : <CopyIcon />}
         </motion.span>
       </AnimatePresence>
       {failed ? 'Copy failed' : copied ? copiedLabel : label}

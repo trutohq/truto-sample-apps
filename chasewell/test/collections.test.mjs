@@ -5,6 +5,7 @@ import { formatDate, formatMoney } from '../shared/format.mjs'
 import { isReminderNote, reminderEmail, reminderNoteText, toneOf } from '../shared/reminder.mjs'
 import { buildCollections, chaseFirst, joinByEmail } from '../server/collections.mjs'
 import { newestNoteIds, readHubSpotContact } from '../server/hubspot.mjs'
+import { insightOf } from '../shared/insight.mjs'
 import { invoiceSummary, readQuickBooksCustomer, readQuickBooksInvoice } from '../server/quickbooks.mjs'
 
 const TODAY = '2026-12-11'
@@ -163,6 +164,27 @@ describe('reminders', () => {
 
   test('newest note ids first, as whole numbers', () => {
     assert.deepEqual(newestNoteIds(['9', '100', '12', '99999999999'], 3), ['99999999999', '100', '12'])
+  })
+})
+
+describe('the insight line', () => {
+  const c = (id, overdue, lastReminder = null) => ({ id, name: `C${id}`, overdue, owed: overdue, daysOverdue: overdue ? 10 : -5, lastReminder })
+  const of = (customers, chaseFirst) => insightOf({ customers, chaseFirst, summary: { overdue: customers.reduce((s, x) => s + x.overdue, 0) }, today: TODAY })
+
+  test('names the fewest customers who hold half of what is overdue, and who to start with', () => {
+    const i = of([c('1', 500, '2026-11-29T10:00:00Z'), c('2', 300), c('3', 100), c('4', 100)], ['1'])
+    assert.equal(i.lead, 'C1 holds 50% of what\'s overdue.')
+    assert.equal(i.start, 'Start with C1, last reminded 12 days ago.')
+    assert.equal(i.customerId, '1')
+    assert.equal(of([c('1', 400), c('2', 300), c('3', 200), c('4', 100)], ['2']).lead, '2 customers hold 70% of what\'s overdue.')
+    assert.equal(of([c('1', 400), c('2', 300), c('3', 200), c('4', 100)], ['2']).start, 'Start with C2, never reminded.')
+    assert.equal(of([c('1', 100), c('2', 100), c('3', 100)], ['1']).lead, '2 customers hold 67% of what\'s overdue.')
+    assert.equal(of([c('1', 100), c('2', 150)], ['2']).lead, 'C2 holds 60% of what\'s overdue.')
+  })
+
+  test('says so when nothing is overdue, and is empty with no customers', () => {
+    assert.equal(of([c('1', 0)], []).lead, 'Nothing is overdue yet.')
+    assert.equal(of([], []), null)
   })
 })
 

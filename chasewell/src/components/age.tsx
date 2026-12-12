@@ -1,29 +1,42 @@
 import { Badge } from '@/components/ui/badge'
 import type { BucketKey, Tone } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { bucketOf } from '../../shared/ageing.mjs'
 import { TONE_LABEL } from '../../shared/reminder.mjs'
 
-// One colour per ageing bucket, used by the chart and the badges: grey, then
-// yellow, orange and red as debt gets older. Teal stays for the brand and "fine".
+// One sequential ramp for ageing: the same amber, stronger as the debt gets
+// older. The colours are theme tokens (src/index.css), checked for contrast.
 export const BUCKET_COLOR: Record<BucketKey, string> = {
-  current: '#94a3b8',
-  // A darker yellow, so the bar keeps 3:1 contrast on the white card.
-  late_1_30: '#b08900',
-  late_31_60: '#f07c1b',
-  late_60_plus: '#e11d48',
+  current: 'var(--age-0)',
+  late_1_30: 'var(--age-1)',
+  late_31_60: 'var(--age-2)',
+  late_60_plus: 'var(--age-3)',
 }
 
-const BUCKET_TONE = { current: 'neutral', late_1_30: 'caution', late_31_60: 'late', late_60_plus: 'danger' } as const
+export const BUCKET_SHORT: Record<BucketKey, string> = { current: 'Not due', late_1_30: '1–30', late_31_60: '31–60', late_60_plus: '60+' }
 
-const bucketOfDays = (days: number) => bucketOf(days) as BucketKey
+export const bucketOfDays = (days: number) => bucketOf(days) as BucketKey
 
-export function DaysBadge({ days }: { days: number }) {
-  const text = days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} overdue` : days === 0 ? 'Due today' : `Due in ${-days} ${days === -1 ? 'day' : 'days'}`
-  return <Badge tone={BUCKET_TONE[bucketOfDays(days)]} className="tabular">{text}</Badge>
+export function daysText(days: number) {
+  return days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} overdue` : days === 0 ? 'Due today' : `Due in ${-days} ${days === -1 ? 'day' : 'days'}`
 }
 
-const TONE_STYLE = { friendly: 'brand', firm: 'warning', final: 'danger' } as const
+export function AgeDot({ bucket, className }: { bucket: BucketKey; className?: string }) {
+  return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-full', className)} style={{ background: BUCKET_COLOR[bucket] }} />
+}
 
+// "96 days overdue", with a dot in the ageing colour. The text stays in the
+// muted text colour, so it reads in both themes; the dot carries the age.
+export function DaysLabel({ days, className }: { days: number; className?: string }) {
+  return (
+    <span className={cn('tabular inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground', className)}>
+      <AgeDot bucket={bucketOfDays(days)} />
+      {daysText(days)}
+    </span>
+  )
+}
+
+// Red only for "Final notice".
 export function ToneBadge({ tone }: { tone: Tone }) {
-  return <Badge tone={TONE_STYLE[tone]}>{TONE_LABEL[tone]}</Badge>
+  return <Badge tone={tone === 'final' ? 'danger' : tone === 'firm' ? 'outline' : 'accent'}>{TONE_LABEL[tone]}</Badge>
 }

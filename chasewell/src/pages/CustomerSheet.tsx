@@ -1,21 +1,24 @@
 import * as React from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
 import { BellRing, Briefcase, Check, Loader2, Mail, Phone, UserX } from 'lucide-react'
-import { DaysBadge, ToneBadge } from '@/components/age'
+import { DaysLabel, ToneBadge } from '@/components/age'
+import { Avatar } from '@/components/avatar'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
+import { Chip, Tooltip } from '@/components/ui/misc'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { api, ApiError, type Collections, type Customer, type Tone } from '@/lib/api'
-import { useAccounts, useConnect } from '@/lib/hooks'
+import type { Customer, Tone } from '@/lib/api'
+import { cannotRemind, emailFor, useRemind } from '@/lib/remind'
+import { withShortcut } from '@/lib/shortcuts'
+import { useUi } from '@/lib/ui'
+import { cn } from '@/lib/utils'
 import { formatDate, formatMoney } from '../../shared/format.mjs'
-import { reminderEmail } from '../../shared/reminder.mjs'
+import { TONE_LABEL, TONES } from '../../shared/reminder.mjs'
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
-    <section className="border-t px-4 py-5 sm:px-6">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+    <section className="px-4 py-4 sm:px-6">
+      <div className="mb-2.5 flex min-h-6 items-center justify-between gap-3">
+        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
         {aside}
       </div>
       {children}
@@ -27,9 +30,12 @@ function ContactDetails({ customer }: { customer: Customer }) {
   const contact = customer.contact
   if (!contact) {
     return (
-      <p className="flex items-start gap-2 text-sm text-muted-foreground">
+      <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
         <UserX className="mt-0.5 size-4 shrink-0" />
-        No matching HubSpot contact. Add a contact with {customer.email ? <span className="font-medium break-all text-foreground">{customer.email}</span> : 'this customer\'s email'} in HubSpot to log reminders.
+        <span>
+          No matching HubSpot contact. Add a contact with{' '}
+          {customer.email ? <span className="font-medium break-all text-foreground">{customer.email}</span> : 'this customer\'s email'} in HubSpot to log reminders.
+        </span>
       </p>
     )
   }
@@ -40,13 +46,13 @@ function ContactDetails({ customer }: { customer: Customer }) {
   ].filter((r) => r.value)
   return (
     <div>
-      <p className="text-sm font-medium">{contact.name}</p>
-      <ul className="mt-1">
+      <p className="text-[13px] font-medium">{contact.name}</p>
+      <ul className="mt-0.5">
         {rows.map(({ icon: Icon, value, href }) => (
-          <li key={value} className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Icon className="size-4 shrink-0" />
+          <li key={value} className="flex min-h-7 items-center gap-2 text-[13px] text-muted-foreground max-sm:min-h-9">
+            <Icon className="size-3.5 shrink-0" />
             {href ? (
-              <a href={href} className="inline-flex min-h-9 items-center break-all text-foreground underline-offset-4 hover:underline">
+              <a href={href} className="break-all text-foreground underline-offset-4 hover:underline">
                 {value}
               </a>
             ) : (
@@ -59,54 +65,54 @@ function ContactDetails({ customer }: { customer: Customer }) {
   )
 }
 
+// The reminder as the email it will be: From, To, Subject and body, in the
+// tone picked above it. Only the email changes with the tone; the note
+// written to HubSpot is the same for every tone.
 function Reminder({ customer, business }: { customer: Customer; business: string }) {
-  const client = useQueryClient()
-  const accounts = useAccounts()
-  const connect = useConnect()
-  const email = React.useMemo(
-    () => reminderEmail({ customer: { name: customer.name, firstName: customer.contact?.firstName }, invoices: customer.invoices, sender: business }),
-    [customer, business]
-  )
+  const remind = useRemind()
+  const { toneFor, setTone, pending } = useUi()
+  const email = React.useMemo(() => emailFor(customer, business, toneFor[customer.id]), [customer, business, toneFor])
   const full = `Subject: ${email.subject}\n\n${email.body}`
-  const mark = useMutation({
-    mutationFn: () => api.markReminded(customer.id),
-    onSuccess: ({ note, lastReminder }) => {
-      client.setQueryData<Collections>(['collections'], (old) =>
-        old && {
-          ...old,
-          customers: old.customers.map((c) =>
-            c.id === customer.id ? { ...c, lastReminder, reminders: c.reminders.some((r) => r.id === note.id) ? c.reminders : [note, ...c.reminders] } : c
-          ),
-        }
-      )
-      toast.success('Reminder noted in HubSpot', { description: note.text })
-    },
-    onError: (error) => {
-      // HubSpot connected without permission to write notes: reconnecting asks for it again.
-      const hubspot = accounts.data?.apps.find((a) => a.integration === 'hubspot')?.account
-      const reconnect =
-        error instanceof ApiError && error.code === 'missing_scope' && hubspot
-          ? { label: 'Reconnect HubSpot', onClick: () => connect.mutate({ integration: 'hubspot', accountId: hubspot.id }) }
-          : undefined
-      toast.error('Couldn\'t write the note to HubSpot', { description: error.message, duration: 10_000, action: reconnect })
-    },
-  })
-  const remindedToday = customer.lastReminder?.slice(0, 10) === new Date().toISOString().slice(0, 10)
+  const reason = cannotRemind(customer)
+  const busy = pending.has(customer.id)
+  const done = reason === 'Already reminded today'
+  const to = customer.contact ? `${customer.contact.name} <${customer.contact.email || customer.email}>` : customer.email || 'No email on file'
 
   return (
     <Section title="Reminder" aside={<ToneBadge tone={email.tone as Tone} />}>
-      <div className="rounded-lg border bg-secondary/50">
-        <p className="border-b px-4 py-3 text-sm font-medium">{email.subject}</p>
-        <pre data-lenis-prevent className="max-h-72 overflow-auto px-4 py-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground/90">
-          {email.body}
-        </pre>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Tone">
+        {TONES.map((tone) => (
+          <Chip key={tone} active={email.tone === tone} onClick={() => setTone(customer.id, tone as Tone)}>
+            {tone === 'final' ? 'Final' : TONE_LABEL[tone as Tone]}
+            {email.suggested === tone && <span className={cn('text-[11px]', email.tone === tone ? 'text-accent-foreground/80' : 'text-muted-foreground')}>· Suggested</span>}
+          </Chip>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-lg border bg-background">
+        <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-y-1 border-b px-4 py-3 text-[13px]">
+          <dt className="text-muted-foreground">From</dt>
+          <dd className="truncate">{business} billing</dd>
+          <dt className="text-muted-foreground">To</dt>
+          <dd className="truncate">{to}</dd>
+          <dt className="text-muted-foreground">Subject</dt>
+          <dd className="font-medium">{email.subject}</dd>
+        </dl>
+        <pre className="max-h-72 overflow-auto px-4 py-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">{email.body}</pre>
       </div>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-        <CopyButton text={full} label="Copy email" size="lg" className="sm:flex-1" />
-        <Button size="lg" className="sm:flex-1" disabled={!customer.contact || mark.isPending || mark.isSuccess || remindedToday} onClick={() => mark.mutate()}>
-          {mark.isPending ? <Loader2 className="animate-spin" /> : mark.isSuccess || remindedToday ? <Check /> : <BellRing />}
-          {mark.isPending ? 'Saving to HubSpot…' : mark.isSuccess || remindedToday ? 'Reminded today' : 'Mark as reminded'}
-        </Button>
+        <Tooltip content={withShortcut('Copy the email to send it yourself', 'copy')}>
+          <span className="sm:flex-1">
+            <CopyButton text={full} label="Copy email" size="lg" className="w-full" />
+          </span>
+        </Tooltip>
+        <Tooltip content={reason || withShortcut('Note the reminder on the HubSpot contact', 'remind')}>
+          <span className="sm:flex-1">
+            <Button size="lg" className="w-full" disabled={Boolean(reason) || busy} onClick={() => remind(customer)}>
+              {busy ? <Loader2 className="animate-spin" /> : done ? <Check /> : <BellRing />}
+              {busy ? 'Saving to HubSpot…' : done ? 'Reminded today' : 'Mark as reminded'}
+            </Button>
+          </span>
+        </Tooltip>
       </div>
       {!customer.contact && <p className="mt-2 text-xs text-muted-foreground">Mark as reminded needs a matching HubSpot contact.</p>}
     </Section>
@@ -120,15 +126,25 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
   const c = customer || shown
   return (
     <Sheet open={Boolean(customer)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent>
+      {/* Focus the panel itself, not its first link, so J, K, R and C work at once. */}
+      <SheetContent
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement)?.focus()
+        }}
+        tabIndex={-1}
+      >
         {c && (
-          <div className="flex-1 overflow-y-auto" data-lenis-prevent>
-            <header className="px-4 pt-5 pr-14 pb-5 sm:px-6">
-              <SheetTitle className="text-lg leading-snug font-semibold">{c.name}</SheetTitle>
-              <SheetDescription className="mt-1 text-sm text-muted-foreground">
-                Owes <span className="tabular font-semibold text-foreground">{formatMoney(c.owed, c.currency)}</span> across {c.openInvoices}{' '}
-                {c.openInvoices === 1 ? 'invoice' : 'invoices'}
-              </SheetDescription>
+          <div className="flex-1 divide-y overflow-y-auto overscroll-contain">
+            <header className="flex items-start gap-3 px-4 pt-4 pr-14 pb-4 sm:px-6">
+              <Avatar name={c.name} className="mt-0.5 size-9 text-xs" />
+              <div className="min-w-0">
+                <SheetTitle className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{c.name}</SheetTitle>
+                <SheetDescription className="mt-0.5 text-[13px] text-muted-foreground">
+                  Owes <span className="tabular font-medium text-foreground">{formatMoney(c.owed, c.currency)}</span> across {c.openInvoices}{' '}
+                  {c.openInvoices === 1 ? 'invoice' : 'invoices'}
+                </SheetDescription>
+              </div>
             </header>
             <Section title="Contact">
               <ContactDetails customer={c} />
@@ -138,12 +154,15 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
                 {c.invoices.map((i) => (
                   <li key={i.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium">#{i.number}</span>
+                      <span className="block truncate text-[13px] font-medium">
+                        #{i.number}
+                        {i.summary && <span className="font-normal text-muted-foreground"> · {i.summary}</span>}
+                      </span>
                       <span className="block text-xs text-muted-foreground">Due {formatDate(i.dueDate)}</span>
                     </span>
-                    <span className="flex flex-col items-end gap-1">
-                      <span className="tabular text-sm font-semibold">{formatMoney(i.balance, i.currency)}</span>
-                      <DaysBadge days={i.daysOverdue} />
+                    <span className="flex shrink-0 flex-col items-end gap-0.5">
+                      <span className="tabular text-[13px] font-medium">{formatMoney(i.balance, i.currency)}</span>
+                      <DaysLabel days={i.daysOverdue} />
                     </span>
                   </li>
                 ))}
@@ -152,15 +171,15 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
             <Reminder key={c.id} customer={c} business={business} />
             <Section title="Reminder history">
               {c.reminders.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No reminders yet.</p>
+                <p className="text-[13px] text-muted-foreground">No reminders yet.</p>
               ) : (
                 <ol className="space-y-3">
                   {c.reminders.map((r) => (
                     <li key={r.id} className="flex gap-3">
-                      <span className="mt-1.5 size-2 shrink-0 rounded-full bg-brand-500" />
+                      <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', r.id.startsWith('pending-') ? 'animate-pulse bg-muted-foreground' : 'bg-primary')} />
                       <span className="min-w-0">
-                        <span className="block text-sm font-medium">{formatDate(r.at)}</span>
-                        <span className="block text-sm break-words text-muted-foreground">{r.text}</span>
+                        <span className="block text-[13px] font-medium">{formatDate(r.at)}</span>
+                        <span className="block text-[13px] break-words text-muted-foreground">{r.text}</span>
                       </span>
                     </li>
                   ))}

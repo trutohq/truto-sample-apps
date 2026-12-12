@@ -1,0 +1,36 @@
+import * as React from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'motion/react'
+import { Toaster } from 'sonner'
+import { TooltipProvider } from '@/components/ui/misc'
+import { ThemeProvider, useTheme } from '@/lib/theme'
+import { UiProvider } from '@/lib/ui'
+
+export function makeQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true, staleTime: 30_000 } } })
+}
+
+function ThemedToaster() {
+  const { dark } = useTheme()
+  return <Toaster position="bottom-right" theme={dark ? 'dark' : 'light'} closeButton toastOptions={{ className: 'text-[13px]' }} />
+}
+
+// Everything the pages need around them. The tests use it too.
+export function Providers({ children, client }: { children: React.ReactNode; client?: QueryClient }) {
+  const [queryClient] = React.useState(() => client || makeQueryClient())
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        {/* Motion follows the reader's "reduce motion" setting. */}
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider>
+            <UiProvider>
+              {children}
+              <ThemedToaster />
+            </UiProvider>
+          </TooltipProvider>
+        </MotionConfig>
+      </ThemeProvider>
+    </QueryClientProvider>
+  )
+}

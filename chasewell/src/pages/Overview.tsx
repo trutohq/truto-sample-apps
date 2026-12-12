@@ -1,148 +1,216 @@
-import { Link } from 'react-router'
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import * as React from 'react'
+import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
-import { AlarmClock, ArrowRight, CircleDollarSign, PartyPopper, RefreshCw, Users } from 'lucide-react'
-import { BUCKET_COLOR, DaysBadge } from '@/components/age'
+import { ArrowRight, BellRing, Check, Loader2, PartyPopper, RefreshCw, Sparkle } from 'lucide-react'
+import { BUCKET_COLOR, DaysLabel } from '@/components/age'
+import { Avatar } from '@/components/avatar'
 import { PageHeader } from '@/components/shell'
-import { CountUp, StatCard } from '@/components/stat-card'
+import { CountUp } from '@/components/stat-card'
 import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/misc'
-import type { Collections } from '@/lib/api'
-import { useCollections, useMediaQuery } from '@/lib/hooks'
+import { Card, SectionTitle } from '@/components/ui/card'
+import { Skeleton, Tooltip } from '@/components/ui/misc'
+import type { Collections, Customer } from '@/lib/api'
+import { useCollections } from '@/lib/hooks'
+import { cannotRemind, useRemind } from '@/lib/remind'
+import { withShortcut } from '@/lib/shortcuts'
+import { useUi } from '@/lib/ui'
 import { formatMoney } from '../../shared/format.mjs'
+import { insightOf } from '../../shared/insight.mjs'
 
-// Short bucket names for narrow charts, where the full ones run into each other.
-const SHORT_LABEL: Record<string, string> = { current: 'Not due', late_1_30: '1–30', late_31_60: '31–60', late_60_plus: '60+' }
+const ease = [0.16, 1, 0.3, 1] as const
 
-// Axis ticks such as $950, $12K and $12M.
-function compactMoney(value: number, currency: string) {
-  try {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 }).format(value)
-  } catch {
-    return String(value)
-  }
-}
-
-function AgeingChart({ data }: { data: Collections }) {
-  const narrow = !useMediaQuery('(min-width: 640px)')
-  const rows = data.ageing.map((b) => ({ ...b, fill: BUCKET_COLOR[b.key], tick: narrow ? SHORT_LABEL[b.key] : b.label }))
-  // Room for the longest tick label, at about 7px a character.
-  const top = Math.max(...rows.map((r) => r.amount))
-  const axisWidth = Math.max(40, compactMoney(top, data.currency).length * 7 + 8)
+function Insight({ data }: { data: Collections }) {
+  const insight = insightOf(data)
+  if (!insight) return null
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Ageing</CardTitle>
-          <CardDescription>Open invoices by how late they are</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="h-60 xl:h-[340px]" role="img" aria-label={rows.map((r) => `${r.label}: ${formatMoney(r.amount, data.currency)}`).join(', ')}>
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-              <CartesianGrid vertical={false} stroke="#eef0f3" />
-              <XAxis dataKey="tick" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#5b6474' }} interval={0} />
-              <YAxis
-                tickLine={false}
-                axisLine={false}
-                width={axisWidth}
-                tick={{ fontSize: 12, fill: '#5b6474' }}
-                tickFormatter={(v: number) => compactMoney(v, data.currency)}
-              />
-              <Tooltip
-                cursor={{ fill: '#f1f3f6' }}
-                content={({ active, payload }) =>
-                  active && payload?.length ? (
-                    <div className="rounded-md border bg-card px-3 py-2 text-sm shadow-lg">
-                      <p className="font-medium">{payload[0].payload.label}</p>
-                      <p className="tabular text-muted-foreground">
-                        {formatMoney(payload[0].payload.amount, data.currency)} · {payload[0].payload.invoices}{' '}
-                        {payload[0].payload.invoices === 1 ? 'invoice' : 'invoices'}
-                      </p>
-                    </div>
-                  ) : null
-                }
-              />
-              <Bar dataKey="amount" radius={[6, 6, 0, 0]} maxBarSize={72} animationDuration={700}>
-                {rows.map((r) => (
-                  <Cell key={r.key} fill={r.fill} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </CardContent>
-    </Card>
+    <p className="mb-8 flex items-start gap-2 text-[13px] sm:items-center">
+      <Sparkle className="mt-0.5 size-3.5 shrink-0 text-primary sm:mt-0" />
+      <span className="min-w-0">
+        <span className="font-medium">{insight.lead}</span> <span className="text-muted-foreground">{insight.start}</span>{' '}
+        <Link to={`/collections?customer=${encodeURIComponent(insight.customerId)}`} className="font-medium whitespace-nowrap text-primary hover:underline">
+          Open
+        </Link>
+      </span>
+    </p>
   )
 }
 
-function ChaseFirst({ data }: { data: Collections }) {
-  const rows = data.chaseFirst.map((id) => data.customers.find((c) => c.id === id)!).filter(Boolean)
+// The hero: what Northwind Dental is owed, then the overdue share and the customer count.
+function Hero({ data }: { data: Collections }) {
+  const { outstanding, overdue, customers } = data.summary
   return (
-    <Card>
-      <CardHeader>
+    <section className="mb-10 grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+      <div className="relative">
+        <span aria-hidden className="pointer-events-none absolute -top-10 -left-10 h-40 w-72 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-xl" />
+        <p className="relative text-[13px] text-muted-foreground">Outstanding</p>
+        <p className="relative mt-1 text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
+          <CountUp value={outstanding} currency={data.currency} />
+        </p>
+      </div>
+      <dl className="flex gap-8 sm:gap-10">
         <div>
-          <CardTitle>Chase first</CardTitle>
-          <CardDescription>Ranked by overdue amount, with older debt counting more</CardDescription>
+          <dt className="text-[13px] text-muted-foreground">Overdue</dt>
+          <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
+            <CountUp value={overdue} currency={data.currency} />
+          </dd>
+          <dd className="text-xs text-muted-foreground">{outstanding ? Math.round((overdue / outstanding) * 100) : 0}% of the total</dd>
         </div>
-      </CardHeader>
-      {rows.length === 0 ? (
-        <EmptyState icon={<PartyPopper />} title="Nobody is overdue." className="py-10">
-          Every open invoice is still within its terms.
-        </EmptyState>
-      ) : (
-        <ol className="px-2 pt-3 pb-2 sm:px-3">
-          {rows.map((c, i) => (
-            <motion.li key={c.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 * i }}>
-              <Link
-                to={`/collections?customer=${encodeURIComponent(c.id)}`}
-                className="group flex items-center gap-3 rounded-lg px-2 py-3 transition-colors hover:bg-secondary sm:px-3"
-              >
-                <span className="tabular inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-muted-foreground">{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 text-sm font-medium break-words">{c.name}</span>
-                  <span className="mt-0.5 block">
-                    <DaysBadge days={c.daysOverdue} />
-                  </span>
-                </span>
-                <span className="tabular text-right text-sm font-semibold">{formatMoney(c.overdue, c.currency)}</span>
-                <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                <span className="sr-only">View</span>
-              </Link>
-            </motion.li>
+        <div>
+          <dt className="text-[13px] text-muted-foreground">Customers who owe you</dt>
+          <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
+            <CountUp value={customers} />
+          </dd>
+          <dd className="text-xs text-muted-foreground">With an open balance</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+// Ageing as one strip, sized by amount, then a row per bucket.
+function Ageing({ data }: { data: Collections }) {
+  const total = data.ageing.reduce((s, b) => s + b.amount, 0) || 1
+  return (
+    <section aria-labelledby="ageing">
+      <SectionTitle title={<span id="ageing">Ageing</span>} />
+      <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={data.ageing.map((b) => `${b.label}: ${formatMoney(b.amount, data.currency)}`).join(', ')}>
+        {data.ageing
+          .filter((b) => b.amount > 0)
+          .map((b, i) => (
+            <motion.span
+              key={b.key}
+              className="h-full origin-left first:rounded-l-full last:rounded-r-full"
+              style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.5, delay: 0.05 * i, ease }}
+            />
           ))}
+      </div>
+      <ul className="mt-4">
+        {data.ageing.map((b) => (
+          <li key={b.key} className="flex h-10 items-center gap-3 border-b text-[13px] last:border-0">
+            <span aria-hidden className="size-2 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
+            <span className="flex-1">{b.label}</span>
+            <span className="text-xs text-muted-foreground">
+              {b.invoices} {b.invoices === 1 ? 'invoice' : 'invoices'}
+            </span>
+            <span className="tabular w-28 text-right font-medium">{formatMoney(b.amount, data.currency)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function RemindButton({ customer }: { customer: Customer }) {
+  const remind = useRemind()
+  const { pending } = useUi()
+  const reason = cannotRemind(customer)
+  const busy = pending.has(customer.id)
+  const done = reason === 'Already reminded today'
+  return (
+    <Tooltip content={reason || withShortcut('Note a reminder on the HubSpot contact', 'remind')}>
+      {/* A span keeps the tooltip on a disabled button. */}
+      <span className="shrink-0">
+        <Button size="sm" variant="outline" disabled={Boolean(reason) || busy} onClick={() => remind(customer)} className="w-[92px]">
+          {busy ? <Loader2 className="animate-spin" /> : done ? <Check className="text-primary" /> : <BellRing />}
+          {done ? 'Reminded' : 'Remind'}
+        </Button>
+      </span>
+    </Tooltip>
+  )
+}
+
+// The customers to chase first, with each one's share of what is overdue.
+function ChaseFirst({ data }: { data: Collections }) {
+  const navigate = useNavigate()
+  const rows = data.chaseFirst.map((id) => data.customers.find((c) => c.id === id)!).filter(Boolean)
+  const overdue = data.summary.overdue || 1
+  return (
+    <section aria-labelledby="chase-first">
+      <SectionTitle
+        title={<span id="chase-first">Chase first</span>}
+        aside={
+          <Link to="/collections" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            All customers <ArrowRight className="size-3" />
+          </Link>
+        }
+      />
+      {rows.length === 0 ? (
+        <Card>
+          <EmptyState icon={<PartyPopper />} title="Nobody is overdue." className="py-10">
+            Every open invoice is still within its terms.
+          </EmptyState>
+        </Card>
+      ) : (
+        <ol className="-mx-2">
+          {rows.map((c, i) => {
+            const share = c.overdue / overdue
+            return (
+              <motion.li
+                key={c.id}
+                layout
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.04 * i, duration: 0.2, ease: 'easeOut' }}
+                className="group flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-hover"
+              >
+                <span className="tabular w-4 shrink-0 text-xs text-muted-foreground">{i + 1}</span>
+                <Avatar name={c.name} className="size-7 text-[11px]" />
+                <button
+                  type="button"
+                  onClick={() => navigate(`/collections?customer=${encodeURIComponent(c.id)}`)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <span className="block truncate text-[13px] font-medium">{c.name}</span>
+                  <span className="mt-0.5 flex items-center gap-2">
+                    <span className="tabular text-xs font-medium sm:hidden">{formatMoney(c.overdue, c.currency)}</span>
+                    <DaysLabel days={c.daysOverdue} />
+                  </span>
+                </button>
+                <div className="hidden w-36 shrink-0 md:block" aria-label={`${Math.round(share * 100)}% of what's overdue`}>
+                  <div className="h-1 overflow-hidden rounded-full bg-hover">
+                    <motion.div
+                      className="h-full origin-left rounded-full bg-primary/70"
+                      style={{ width: `${share * 100}%` }}
+                      initial={{ scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={{ duration: 0.5, delay: 0.1 + 0.04 * i, ease }}
+                    />
+                  </div>
+                  <p className="tabular mt-1 text-xs text-muted-foreground">{Math.round(share * 100)}% of overdue</p>
+                </div>
+                <span className="tabular hidden w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatMoney(c.overdue, c.currency)}</span>
+                <RemindButton customer={c} />
+              </motion.li>
+            )
+          })}
         </ol>
       )}
-    </Card>
+    </section>
   )
 }
 
 function OverviewSkeleton() {
   return (
-    <div className="space-y-4 sm:space-y-6" aria-busy>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <Card key={i} className="p-6">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="mt-4 h-8 w-36" />
-            <Skeleton className="mt-3 h-4 w-24" />
-          </Card>
-        ))}
-      </div>
-      <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.4fr_1fr]">
-        <Card className="p-6">
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="mt-6 h-56 w-full" />
-        </Card>
-        <Card className="space-y-4 p-6">
-          <Skeleton className="h-5 w-28" />
+    <div aria-busy>
+      <Skeleton className="mb-8 h-5 w-[min(520px,100%)]" />
+      <Skeleton className="h-4 w-24" />
+      <Skeleton className="mt-2 h-14 w-[min(360px,100%)]" />
+      <div className="mt-12 grid gap-10 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
           {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-10 w-full" />
+            <Skeleton key={i} className="h-11 w-full" />
           ))}
-        </Card>
+        </div>
+        <div className="space-y-3">
+          <Skeleton className="h-2.5 w-full rounded-full" />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-8 w-full" />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -151,6 +219,12 @@ function OverviewSkeleton() {
 export function Overview() {
   const collections = useCollections()
   const data = collections.data
+  const { setActiveCustomerId } = useUi()
+  // On Overview, ⌘K's customer actions act on the first customer to chase.
+  React.useEffect(() => {
+    setActiveCustomerId(data?.chaseFirst[0] || null)
+    return () => setActiveCustomerId(null)
+  }, [data, setActiveCustomerId])
   return (
     <>
       <PageHeader
@@ -158,9 +232,11 @@ export function Overview() {
         description={data ? `Who owes ${data.business} money, and who to chase first.` : 'Who owes you money, and who to chase first.'}
         actions={
           data && (
-            <Button variant="outline" onClick={() => collections.refetch()} disabled={collections.isFetching}>
-              <RefreshCw className={collections.isFetching ? 'animate-spin' : ''} /> Refresh
-            </Button>
+            <Tooltip content="Read HubSpot and QuickBooks again">
+              <Button variant="ghost" onClick={() => collections.refetch()} disabled={collections.isFetching}>
+                <RefreshCw className={collections.isFetching ? 'animate-spin' : ''} /> Refresh
+              </Button>
+            </Tooltip>
           )
         }
       />
@@ -175,38 +251,15 @@ export function Overview() {
           <NothingOwed data={data!} />
         </Card>
       ) : (
-        <div className="space-y-4 sm:space-y-6">
-          {/* Phones: the three numbers in one compact card, so Chase first is near the top. */}
-          <Card className="divide-y sm:hidden">
-            {(
-              [
-                ['Total outstanding', data!.summary.outstanding, data!.currency],
-                ['Overdue', data!.summary.overdue, data!.currency],
-                ['Customers who owe you', data!.summary.customers, undefined],
-              ] as const
-            ).map(([label, value, currency]) => (
-              <div key={label} className="flex items-baseline justify-between gap-3 px-4 py-3">
-                <span className="text-sm text-muted-foreground">{label}</span>
-                <span className="text-lg font-semibold">
-                  <CountUp value={value} currency={currency} />
-                </span>
-              </div>
-            ))}
-          </Card>
-          <div className="hidden gap-4 sm:grid sm:grid-cols-3">
-            <StatCard label="Total outstanding" value={data!.summary.outstanding} currency={data!.currency} hint="Across all open invoices" accent="bg-brand-500" icon={<CircleDollarSign />} />
-            <StatCard label="Overdue" value={data!.summary.overdue} currency={data!.currency} hint="Past the due date" accent="bg-rose-500" icon={<AlarmClock />} />
-            <StatCard label="Customers who owe you" value={data!.summary.customers} hint="With an open balance" accent="bg-amber-500" icon={<Users />} />
+        <>
+          <Insight data={data!} />
+          <Hero data={data!} />
+          <div className="grid gap-10 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] xl:gap-12">
+            <ChaseFirst data={data!} />
+            <Ageing data={data!} />
           </div>
-          <div className="grid gap-4 sm:gap-6 xl:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
-            <AgeingChart data={data!} />
-            {/* Below xl the cards stack: the main answer comes first. */}
-            <div className="order-first xl:order-none">
-              <ChaseFirst data={data!} />
-            </div>
-          </div>
-          <DataNotes data={data!} />
-        </div>
+          <DataNotes data={data!} className="mt-10" />
+        </>
       )}
     </>
   )
