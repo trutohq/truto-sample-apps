@@ -13,6 +13,7 @@ import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
 import { createTrutoClient, TrutoApiError } from './truto.mjs'
+import { createCallLog } from './underTheHood.mjs'
 import { handleEvent, verifySignature } from './webhooks.mjs'
 
 // The two apps Chasewell connects. For another client, change them here.
@@ -33,10 +34,47 @@ class AppError extends Error {
 // What the browser sees of an account's status.
 const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
 
+// The host names the browser uses for Chasewell on this computer.
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
+
+// The host name in a Host header, without its port, in lower case; '' when the header is missing.
+export function hostName(header) {
+  const value = String(header || '').trim().toLowerCase()
+  if (value.startsWith('[')) return value.slice(0, value.indexOf(']') + 1)
+  return value.split(':')[0]
+}
+
 export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
-  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep })
+  // The app each account belongs to, from the last account list, for Under the hood.
+  const appOfAccount = new Map()
+  const calls = createCallLog({
+    secrets: [config.token, config.webhookSecret],
+    accountName: (id) => appOfAccount.get(id) || null,
+    now,
+  })
+  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log })
   const store = createStore(config.dataFile)
   const app = new Hono()
+
+  // /api answers only on this computer. A tunnel for Truto's webhooks reaches
+  // the same server under its own host name: through it, only
+  // /webhooks/truto (which checks its signature) answers, never the routes
+  // that read customers or make MCP URLs.
+  app.use('/api/*', async (c, next) => {
+    // The Host header, not the request URL: a request line can name another
+    // host (`GET http://localhost/api/...`) than the Host header it carries.
+    if (!LOCAL_HOSTS.has(hostName(c.req.header('host')))) {
+      return c.json({ error: 'Chasewell answers /api only on this computer (127.0.0.1 or localhost).', code: 'not_local' }, 403)
+    }
+    await next()
+  })
+
+  // Under the hood: the Truto calls behind each /api answer, redacted.
+  app.get('/api/under-the-hood', (c) => {
+    c.header('Cache-Control', 'no-store')
+    return c.json({ requests: calls.requests() })
+  })
+  app.use('/api/*', calls.middleware)
 
   // The last collections read from Truto. "Mark as reminded" builds its note
   // from it, never from text the browser sends.
@@ -57,7 +95,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // Truto is the source of truth for the tenant's accounts; webhooks keep the store current in between.
   async function tenantAccounts() {
     const accounts = await truto.listAll('/integrated-account', { tenant_id: config.tenantId })
-    for (const account of accounts) await store.upsert(storedAccount(account, statusOf(account)))
+    for (const account of accounts) {
+      appOfAccount.set(account.id, APPS.find((a) => a.integration === account.integration?.name)?.label || account.integration?.name || null)
+      await store.upsert(storedAccount(account, statusOf(account)))
+    }
     return accounts
   }
 

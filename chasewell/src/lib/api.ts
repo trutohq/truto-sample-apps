@@ -20,6 +20,8 @@ export type Tone = 'friendly' | 'firm' | 'final'
 export interface Invoice {
   id: string
   number: string
+  // What it was for, from its QuickBooks lines: "Zirconia crowns (6 units)".
+  summary: string | null
   balance: number
   total: number
   issuedDate: string | null
@@ -77,6 +79,33 @@ export interface McpResult {
   snippets: { claudeCode: string; cursor: string }
 }
 
+// Under the hood: one Truto call, as the server recorded it (secrets hidden there).
+export interface TrutoCall {
+  method: string
+  path: string
+  query: Record<string, unknown>
+  account: { id: string; app: string | null } | null
+  status: number | 'network error'
+  ok: boolean
+  retry: boolean
+  attempt: number
+  idempotent: boolean
+  ms: number
+  records?: number
+  more?: boolean
+  sample: unknown
+}
+
+// The Truto calls behind one /api request.
+export interface ApiRequestRecord {
+  id: number
+  route: string
+  at: string
+  ms: number
+  status: number | null
+  calls: TrutoCall[]
+}
+
 export class ApiError extends Error {
   status: number
   code?: string
@@ -112,4 +141,5 @@ export const api = {
     call<{ note: ReminderNote; lastReminder: string }>('POST', `/api/customers/${encodeURIComponent(customerId)}/reminders`),
   createMcp: () => call<McpResult>('POST', '/api/mcp'),
   deleteMcp: () => call<{ deleted: number }>('DELETE', '/api/mcp'),
+  underTheHood: () => call<{ requests: ApiRequestRecord[] }>('GET', '/api/under-the-hood'),
 }

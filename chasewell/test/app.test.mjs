@@ -40,9 +40,11 @@ after(async () => {
 
 const callsTo = (method, path) => fake.state.calls.filter((c) => c.method === method && c.path === path)
 const json = async (res) => ({ status: res.status, body: await res.json() })
-const get = (path) => app.request(path).then(json)
+// The browser's Host header on this computer: /api answers only to it.
+const LOCAL = { Host: '127.0.0.1:3000' }
+const get = (path) => app.request(path, { headers: LOCAL }).then(json)
 const post = (path, body) =>
-  app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(json)
+  app.request(path, { method: 'POST', headers: { ...LOCAL, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(json)
 const hubspot = () => fake.state.accounts.find((a) => a.id === HUBSPOT_ACCOUNT_ID)
 const byName = (collections, name) => collections.customers.find((c) => c.name === name)
 
@@ -94,6 +96,9 @@ describe('collections', () => {
     assert.equal(brightside.contact.name, 'Maya Patel')
     assert.equal(brightside.owed, 2194.75)
     assert.deepEqual(brightside.invoices.map((i) => [i.number, i.daysOverdue]), [['1015', 72], ['1031', 18]])
+    // What each invoice was for, from its QuickBooks lines.
+    assert.deepEqual(brightside.invoices.map((i) => i.summary), ['Zirconia crown (1 unit) and Impression trays', 'Clear aligner case and Retainers (2)'])
+    assert.equal(byName(body, 'Pinecrest Implant Center').invoices[0].summary, 'Full-arch implant bridge')
     // QuickBooks has this customer's email in capitals.
     assert.equal(byName(body, 'Cedar Grove Orthodontics').contact.name, 'Lucas Moreau')
     assert.equal(byName(body, 'Riverside Dental Care').contact, null)
@@ -222,6 +227,16 @@ describe('mark as reminded', () => {
     assert.equal((await brightside()).reminders.length, 1)
   })
 
+  test('the note and its key are the same whatever tone the browser showed', async () => {
+    const customer = await brightside()
+    await post(`/api/customers/${customer.id}/reminders`, { tone: 'friendly' })
+    await post(`/api/customers/${customer.id}/reminders`, { tone: 'final' })
+    const [a, b] = callsTo('POST', '/proxy/notes')
+    assert.equal(a.headers['idempotency-key'], b.headers['idempotency-key'])
+    assert.equal(a.body.properties.hs_note_body, b.body.properties.hs_note_body)
+    assert.doesNotMatch(a.body.properties.hs_note_body, /friendly|final|crown/i)
+  })
+
   test('shows HubSpot\'s message and says to reconnect when the scope is missing', async () => {
     hubspot().scopes = ['crm.objects.contacts.read']
     const customer = await brightside()
@@ -318,7 +333,7 @@ describe('AI agent', () => {
   test('leaves servers it did not make alone, and deletes its own', async () => {
     fake.state.servers.push({ id: 'mine', name: 'my-own', integrated_account_id: HUBSPOT_ACCOUNT_ID, token: 't' })
     await post('/api/mcp')
-    const res = await app.request('/api/mcp', { method: 'DELETE' }).then(json)
+    const res = await app.request('/api/mcp', { method: 'DELETE', headers: LOCAL }).then(json)
     assert.equal(res.body.deleted, 2)
     assert.deepEqual(fake.state.servers.map((s) => s.id), ['mine'])
   })
