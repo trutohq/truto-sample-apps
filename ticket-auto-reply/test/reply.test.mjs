@@ -43,6 +43,23 @@ test('a help desk that ignores the status filter: --send posts nothing on a clos
   assert.deepEqual(comments().map((c) => c.ticket.id).sort(), ['t-501', 't-502'], 'no reply on the closed t-503')
 })
 
+test('Help Scout style: an "active" ticket gets a reply, a closed one is skipped and named', async () => {
+  await standIn.close()
+  const data = sampleData()
+  data.tickets = [
+    { id: 't-601', name: 'Where is my order?', status: { id: 'active', name: 'active' }, created_by: { id: 'u-1', name: 'Kim Example' } },
+    { id: 't-602', name: 'Card declined', status: { id: 'Open', name: 'Open' }, created_by: { id: 'u-2', name: 'Lee Example' } },
+    { id: 't-603', name: 'All sorted', status: { id: 'closed', name: 'closed' }, created_by: { id: 'u-1', name: 'Kim Example' } },
+  ]
+  standIn = await startStandIn({ accounts: [{ id: SAMPLE_ACCOUNT_ID, unified: true, data }], ignoredQuery: ['status'] })
+  env = { ...env, TRUTO_API_URL: standIn.url }
+  const lines = []
+  const result = await main(['--send'], env, (line) => lines.push(line))
+  assert.deepEqual(result, { tickets: 2, posted: 2 })
+  assert.deepEqual(comments().map((c) => c.ticket.id).sort(), ['t-601', 't-602'])
+  assert.ok(lines.includes('Skipped 1 ticket whose status is not open or active: closed.'), lines.join('\n'))
+})
+
 test('the draft greets the person and names the ticket', async () => {
   const text = await draftReply({ name: 'Printer on fire', created_by: { name: 'Sam Example' } })
   assert.match(text, /^Hi Sam,/)

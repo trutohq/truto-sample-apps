@@ -5,8 +5,11 @@
 //   npm start -- --send       post each draft as a comment on its ticket
 //   npm start -- --send --internal   post them as internal notes instead
 //
-// Works the same for Zendesk, Freshdesk, Intercom, Jira Service Management,
-// Help Scout and every other help desk Truto's unified ticketing API supports.
+// Works the same for Zendesk, Freshdesk, Intercom, Help Scout, Gorgias, Front
+// and every other help desk whose unified ticket mapping gives a status name
+// (open or active). A help desk whose mapping gives no unified status name
+// (HubSpot, Jira Service Management, Salesforce today) gets no replies until
+// its mapping sets one: the script never posts on a ticket it cannot tell is open.
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -29,12 +32,26 @@ export async function draftReply(ticket) {
   ].join('\n')
 }
 
+// The unified status names that mean a ticket still waits for an answer:
+// 'open' on most help desks, 'active' on Help Scout and others like it.
+export const OPEN_STATUS_NAMES = ['open', 'active']
+
+export function isOpenTicket(ticket) {
+  const name = ticket.status?.name
+  return typeof name === 'string' && OPEN_STATUS_NAMES.includes(name.toLowerCase())
+}
+
 // Asks Truto for open tickets, then keeps only the ones whose unified status is
-// open. The status filter reaches the help desk only where its unified
-// mapping maps it; on the others Truto answers every ticket, closed ones too.
-export async function listOpenTickets({ truto, accountId, max = 20 }) {
+// open or active. The status filter reaches the help desk only where its
+// unified mapping maps it; on the others Truto answers every ticket, closed
+// ones too. onSkip gets each ticket that was left out.
+export async function listOpenTickets({ truto, accountId, max = 20, onSkip = () => {} }) {
   const tickets = await truto.listAll('/unified/ticketing/tickets', { integrated_account_id: accountId, status: 'open', truto_ignore_remote_data: true }, { max })
-  return tickets.filter((ticket) => ticket.status?.name === 'open')
+  return tickets.filter((ticket) => {
+    if (isOpenTicket(ticket)) return true
+    onSkip(ticket)
+    return false
+  })
 }
 
 export async function postReply({ truto, accountId, ticketId, body, internal = false }) {
@@ -69,8 +86,13 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
   const repliedFile = env.REPLIED_FILE || '.data/replied.json'
   const replied = await readReplied(repliedFile)
 
-  const tickets = await listOpenTickets({ truto, accountId })
+  const skipped = []
+  const tickets = await listOpenTickets({ truto, accountId, onSkip: (ticket) => skipped.push(ticket) })
   log(`${tickets.length} open ticket${tickets.length === 1 ? '' : 's'}.`)
+  if (skipped.length) {
+    const names = [...new Set(skipped.map((ticket) => ticket.status?.name ?? '(no status name)'))]
+    log(`Skipped ${skipped.length} ticket${skipped.length === 1 ? '' : 's'} whose status is not open or active: ${names.join(', ')}.`)
+  }
   let posted = 0
   for (const ticket of tickets) {
     if (replied.has(ticket.id)) {
