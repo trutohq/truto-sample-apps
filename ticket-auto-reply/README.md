@@ -39,7 +39,7 @@ The unified ticketing API is part of Truto's Pro add-on. A new team gets a 30-da
 
 | Step | Truto call |
 | --- | --- |
-| Read open tickets, page by page | `GET /unified/ticketing/tickets?integrated_account_id=…&status=open`, following `next_cursor` |
+| Read open tickets, page by page | `GET /unified/ticketing/tickets?integrated_account_id=…&status=open`, following `next_cursor`, then keep only tickets whose `status.name` is `open` (not every help desk applies the filter) |
 | Post a reply or an internal note | `POST /unified/ticketing/comments?integrated_account_id=…` with `ticket.id` and `body` (plus `is_private` and `is_internal` for a note) |
 | Slow down when asked | On `429`, wait as long as `Retry-After` says, then retry |
 | Explain plan errors | `402 unified_add_on_required` becomes one sentence with the next step |

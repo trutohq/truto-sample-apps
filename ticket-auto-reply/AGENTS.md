@@ -14,7 +14,7 @@ A Node.js example that drafts a reply to each open ticket in a customer's help d
 - Base URL `https://api.truto.one`, header `Authorization: Bearer <API token>`.
 - Every unified call needs `?integrated_account_id=<id>`, or Truto answers 400.
 - A list answers `{ result, next_cursor, prev_cursor, result_count }`. Keep calling with `next_cursor` until it is null.
-- `status=open` filters tickets. A comment needs `ticket.id` and `body` (Markdown) or `html_body`. Help desks name internal notes differently, so a note sends both `is_private` and `is_internal`.
+- `status=open` filters tickets only on help desks whose unified mapping maps it; elsewhere Truto answers every ticket. So the code also keeps only tickets whose `status.name` is `open`. Never post on a ticket without that check. A comment needs `ticket.id` and `body` (Markdown) or `html_body`. Help desks name internal notes differently, so a note sends both `is_private` and `is_internal`.
 - 429 means slow down: wait for `Retry-After`. `src/truto.mjs` retries twice.
 - Plan: unified APIs need the Pro add-on (30-day trial on the Free plan). Without it, Truto answers 402 with `truto_error_code: "unified_add_on_required"`. Keep `nextStep()` in `src/truto.mjs`, which turns that into a plain next step.
 - Docs for agents: https://truto.one/docs/llms.txt

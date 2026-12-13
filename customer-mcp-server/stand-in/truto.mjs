@@ -16,6 +16,11 @@
 // - An MCP server URL is https://api.truto.one/mcp/<token>. An unknown or
 //   expired token answers 404 "MCP Token not found or expired.". An account
 //   holds at most a few MCP servers (3 on the Free plan), then 400.
+//   expires_at must be an ISO date more than 60 seconds ahead, else 400.
+// - A list filter such as ?status= reaches the help desk only when that
+//   integration's unified mapping maps it. Where it does not, Truto drops it
+//   and answers every record. `ignoredQuery` copies that: the keys it names
+//   are dropped, as on such a help desk.
 //   https://truto.one/docs/guides/integrated-accounts/mcp-servers
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
@@ -52,6 +57,7 @@ export async function startStandIn({
   pageSize = 2,
   rateLimitOnce = [],
   now = () => Date.now(),
+  ignoredQuery = [],
   port = 0,
 } = {}) {
   const state = { accounts, mcpServers: [], calls: [] }
@@ -114,6 +120,15 @@ export async function startStandIn({
       if (state.mcpServers.filter((s) => s.integrated_account_id === account.id).length >= MCP_SERVER_LIMIT) {
         return refuse(res, 400, `Maximum of ${MCP_SERVER_LIMIT} tokens allowed per integrated account. To raise the limit, email support@truto.one.`)
       }
+      if (body.expires_at != null) {
+        const iso = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+        if (typeof body.expires_at !== 'string' || !iso.test(body.expires_at) || Number.isNaN(Date.parse(body.expires_at))) {
+          return refuse(res, 400, 'Invalid expires_at format: unparsable')
+        }
+        if (Date.parse(body.expires_at) <= now() + 60_000) {
+          return refuse(res, 400, 'expires_at should be more than 60 seconds and must be a valid future date')
+        }
+      }
       const created = {
         id: randomUUID(),
         name: body.name,
@@ -153,8 +168,8 @@ export async function startStandIn({
       return send(res, 201, created)
     }
     if (resource === 'ticketing/tickets' && req.method === 'GET') {
-      const status = url.searchParams.get('status')
-      const tickets = status && status !== 'all' ? data.tickets.filter((t) => t.status?.id === status) : data.tickets
+      const status = ignoredQuery.includes('status') ? null : url.searchParams.get('status')
+      const tickets = status && status !== 'all' ? data.tickets.filter((t) => t.status?.name === status) : data.tickets
       return sendPage(res, url, tickets)
     }
     if (resource === 'ticketing/comments' && req.method === 'POST') {

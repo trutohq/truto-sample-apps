@@ -32,7 +32,7 @@ Then paste the printed `claude mcp add …` line in your terminal, or the JSON i
 The MCP server URL holds its own credential: anyone with it can read the account's data until it expires. The script:
 
 - asks only for read tools (`config.methods: ["read"]`), so the agent cannot change data;
-- sets `expires_at`, 60 minutes by default (`MCP_EXPIRES_IN_MINUTES` changes it);
+- sets `expires_at`, 60 minutes by default (`MCP_EXPIRES_IN_MINUTES` changes it, 2 or more: Truto refuses an expiry 60 seconds or less ahead);
 - prints the URL only inside the client setup, never in a log line;
 - prints the command that deletes the server.
 

@@ -29,8 +29,12 @@ export async function draftReply(ticket) {
   ].join('\n')
 }
 
+// Asks Truto for open tickets, then keeps only the ones whose unified status is
+// open. The status filter reaches the help desk only where its unified
+// mapping maps it; on the others Truto answers every ticket, closed ones too.
 export async function listOpenTickets({ truto, accountId, max = 20 }) {
-  return truto.listAll('/unified/ticketing/tickets', { integrated_account_id: accountId, status: 'open', truto_ignore_remote_data: true }, { max })
+  const tickets = await truto.listAll('/unified/ticketing/tickets', { integrated_account_id: accountId, status: 'open', truto_ignore_remote_data: true }, { max })
+  return tickets.filter((ticket) => ticket.status?.name === 'open')
 }
 
 export async function postReply({ truto, accountId, ticketId, body, internal = false }) {

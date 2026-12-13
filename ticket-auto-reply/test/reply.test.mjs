@@ -34,6 +34,15 @@ test('lists only open tickets, across pages', async () => {
   assert.ok(calls.every((c) => c.query.status === 'open' && c.query.integrated_account_id === SAMPLE_ACCOUNT_ID))
 })
 
+test('a help desk that ignores the status filter: --send posts nothing on a closed ticket', async () => {
+  await standIn.close()
+  standIn = await startStandIn({ accounts: [{ id: SAMPLE_ACCOUNT_ID, unified: true, data: sampleData() }], ignoredQuery: ['status'] })
+  env = { ...env, TRUTO_API_URL: standIn.url }
+  const result = await main(['--send'], env, () => {})
+  assert.deepEqual(result, { tickets: 2, posted: 2 })
+  assert.deepEqual(comments().map((c) => c.ticket.id).sort(), ['t-501', 't-502'], 'no reply on the closed t-503')
+})
+
 test('the draft greets the person and names the ticket', async () => {
   const text = await draftReply({ name: 'Printer on fire', created_by: { name: 'Sam Example' } })
   assert.match(text, /^Hi Sam,/)

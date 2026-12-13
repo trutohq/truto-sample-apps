@@ -72,7 +72,12 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
     return { deleted: argv[1] }
   }
 
-  const minutes = Number(env.MCP_EXPIRES_IN_MINUTES) || DEFAULT_EXPIRES_IN_MINUTES
+  const minutes = env.MCP_EXPIRES_IN_MINUTES ? Number(env.MCP_EXPIRES_IN_MINUTES) : DEFAULT_EXPIRES_IN_MINUTES
+  // Truto refuses an expiry 60 seconds or less ahead. Two minutes leaves room
+  // for the clock and the try below.
+  if (!Number.isFinite(minutes) || minutes < 2) {
+    throw new Error('MCP_EXPIRES_IN_MINUTES must be a number of minutes, 2 or more.')
+  }
   const server = await createMcpServer({ truto, accountId, expiresInMinutes: minutes })
   log(`Created read-only MCP server ${server.id}. It expires at ${server.expires_at}.`)
 
