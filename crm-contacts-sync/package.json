@@ -1,0 +1,17 @@
+{
+  "name": "crm-contacts-sync-truto-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sync your customers' CRM contacts (HubSpot, Salesforce, Pipedrive and more) into your app with Truto's unified CRM API, and create contacts back. Node.js, no dependencies.",
+  "keywords": ["truto", "unified-api", "crm", "contacts", "sync", "hubspot", "salesforce", "pipedrive", "integrations", "oauth", "ai-agents"],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "start": "node --env-file-if-exists=.env src/sync.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

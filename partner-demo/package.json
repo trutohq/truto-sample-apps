@@ -3,6 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "description": "A sample client app on Truto: users connect HubSpot and QuickBooks, see contacts with unpaid invoices through the Proxy API, and give an AI agent read-only MCP servers.",
+  "keywords": [
+    "truto",
+    "ai-agents",
+    "mcp",
+    "model-context-protocol",
+    "hubspot",
+    "quickbooks",
+    "crm",
+    "accounting",
+    "integrations",
+    "oauth",
+    "truto-link"
+  ],
   "license": "MIT",
   "type": "module",
   "engines": {
