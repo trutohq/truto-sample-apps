@@ -3,6 +3,20 @@
   "version": "1.0.0",
   "private": true,
   "description": "Chasewell, an AI collections assistant built on Truto: who owes you money, how late they are, and who to chase first. HubSpot and QuickBooks through the Proxy API, plus read-only MCP servers for an AI agent.",
+  "keywords": [
+    "truto",
+    "ai-agents",
+    "mcp",
+    "model-context-protocol",
+    "collections",
+    "accounts-receivable",
+    "hubspot",
+    "quickbooks",
+    "crm",
+    "accounting",
+    "integrations",
+    "oauth"
+  ],
   "license": "MIT",
   "type": "module",
   "engines": {
