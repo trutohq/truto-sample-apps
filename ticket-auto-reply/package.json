@@ -1,0 +1,17 @@
+{
+  "name": "ticket-auto-reply-truto-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Draft a first reply to each open ticket in your customers' help desk (Zendesk, Freshdesk, Intercom, Jira Service Management and more) with Truto's unified ticketing API, with a place to plug in an LLM. Node.js, no dependencies.",
+  "keywords": ["truto", "unified-api", "ticketing", "helpdesk", "support", "zendesk", "freshdesk", "intercom", "ai-agents", "llm", "integrations"],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "start": "node --env-file-if-exists=.env src/reply.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

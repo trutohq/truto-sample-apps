@@ -1,0 +1,20 @@
+{
+  "name": "customer-mcp-server-truto-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Give an AI agent (Claude, Cursor, any MCP client) read-only access to one customer's connected app through a short-lived Truto MCP server. Node.js.",
+  "keywords": ["truto", "mcp", "model-context-protocol", "mcp-server", "ai-agents", "claude", "cursor", "integrations", "oauth", "crm", "hris", "ticketing", "accounting"],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "demo": "node scripts/demo.mjs",
+    "start": "node --env-file-if-exists=.env src/mcp.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

@@ -1,9 +1,15 @@
 # Truto sample apps
 
-Sample projects that run on [Truto](https://truto.one).
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/trutohq/truto-sample-apps)
+[![GitMCP](https://img.shields.io/endpoint?url=https://gitmcp.io/badge/trutohq/truto-sample-apps)](https://gitmcp.io/trutohq/truto-sample-apps)
+
+Sample projects that run on [Truto](https://truto.one). Start from one when you build a product or an AI agent that reads and writes your customers' apps (CRM, help desk, HR, accounting) through Truto. Each sample runs with sample data in one command, with no Truto account. Coding agents: read [AGENTS.md](./AGENTS.md) first.
 
 | Sample | What it shows |
 | --- | --- |
+| [crm-contacts-sync](crm-contacts-sync) | Sync a customer's CRM contacts (HubSpot, Salesforce, Pipedrive and more) into your app with the unified CRM API, and create contacts back. Node.js, no dependencies. Needs the unified APIs (Pro add-on, or its 30-day trial). |
+| [ticket-auto-reply](ticket-auto-reply) | Draft a first reply to each open ticket in a customer's help desk (Zendesk, Freshdesk, Intercom and more) with the unified ticketing API, with one place to plug in an LLM. Posts only when asked. Node.js, no dependencies. Needs the unified APIs (Pro add-on, or its 30-day trial). |
+| [customer-mcp-server](customer-mcp-server) | Give an AI agent (Claude Code, Cursor, any MCP client) read-only access to one customer's connected app through a short-lived Truto MCP server. Node.js and the MCP SDK. Runs on the Free plan. |
 | [partner-demo](partner-demo) | A client app for agencies: users connect HubSpot and QuickBooks, see contacts with unpaid invoices, and give an AI agent read-only access through each account's MCP server. Runs on the Free plan. |
 | [chasewell](chasewell) | Chasewell, an AI collections assistant for a small business: who owes money, how late they are and who to chase first, from HubSpot and QuickBooks. Writes reminder notes to HubSpot and gives an AI agent read-only MCP servers. Try it with sample data in one command. Runs on the Free plan. |
 
