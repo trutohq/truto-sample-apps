@@ -1,6 +1,6 @@
 # Ticket auto-reply with Truto (Node.js)
 
-Draft a first reply to every open ticket in your customers' help desk, with one piece of code for Zendesk, Freshdesk, Intercom, Help Scout, Gorgias, Front and the other help desks in [Truto's unified ticketing API](https://truto.one/docs/api-reference/unified-ticketing-api/tickets/list) that give a ticket's status name. Use it as a starting point for an AI support agent: it marks the one place to plug in a language model. Coding agents: read [AGENTS.md](./AGENTS.md) first.
+Draft a first reply to every open ticket in your customers' help desk, with one piece of code for Zendesk, Freshdesk, Intercom, Help Scout, Gorgias, Front and the other help desks in [Truto's unified ticketing API](https://truto.one/docs/api-reference/unified-ticketing-api/tickets/list) that give a unified status name (open or active). Use it as a starting point for an AI support agent: it marks the one place to plug in a language model. Coding agents: read [AGENTS.md](./AGENTS.md) first.
 
 ## Try it in one minute
 
@@ -56,6 +56,6 @@ The unified ticketing API is part of Truto's Pro add-on. A new team gets a 30-da
 - [Unified ticketing API: list tickets](https://truto.one/docs/api-reference/unified-ticketing-api/tickets/list) and [create a comment](https://truto.one/docs/api-reference/unified-ticketing-api/comments/create)
 - [Truto docs for agents](https://truto.one/docs/llms.txt)
 
-## Help desks with no status name
+## Help desks with no unified status name
 
-The script replies only on a ticket whose unified `status.name` is `open` or `active`. A help desk whose unified mapping gives no status name (HubSpot, Jira Service Management and Salesforce today) gets no replies until its mapping sets one. The script then prints how many tickets it skipped and their status names.
+The script replies only on a ticket whose unified `status.name` is `open` or `active`. A help desk whose mapping gives no unified status name (open or active) gets no replies until its mapping sets one. Today that is HubSpot, which gives no status name, and Jira Service Management and Salesforce, which give their own status names, such as "New", which the script skips. The script then prints how many tickets it skipped and their status names.
