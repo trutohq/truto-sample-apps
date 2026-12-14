@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
+import { connectErrorMessage } from './connectError'
 
 // True while the media query matches, for example '(min-width: 1440px)'.
 export function useMediaQuery(query: string) {
@@ -16,7 +17,15 @@ export function useMediaQuery(query: string) {
 }
 
 export const useAccounts = () => useQuery({ queryKey: ['accounts'], queryFn: api.accounts })
-export const useCollections = () => useQuery({ queryKey: ['collections'], queryFn: api.collections })
+// Kept for 60 s, as the server keeps them: moving between screens shows them at
+// once, and older data still shows while it is read again behind the scenes.
+export const useCollections = () => useQuery({ queryKey: ['collections'], queryFn: () => api.collections(), staleTime: 60_000 })
+
+// The Refresh button: reads the apps again, past the server's 60 s copy.
+export function useRefreshCollections() {
+  const client = useQueryClient()
+  return () => client.fetchQuery({ queryKey: ['collections'], queryFn: () => api.collections(true), staleTime: 0 }).catch(() => undefined)
+}
 
 // The server's record of the Truto calls behind each /api request, read
 // again while the drawer is open so a new call shows within a second.
@@ -27,21 +36,23 @@ export const useUnderTheHood = (open: boolean) =>
 export function useConnect() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ integration, accountId }: { integration: string; accountId?: string }) => {
-      // The Link SDK is large: load it on the first click, not with the page.
-      const [{ link_token }, { default: authenticate }] = await Promise.all([api.linkToken(accountId), import('@truto/truto-link-sdk')])
+    mutationFn: async ({ integration, accountId, label }: { integration: string; accountId?: string; label: string }) => {
       try {
+        // The Link SDK is large: load it on the first click, not with the page.
+        const [{ link_token }, { default: authenticate }] = await Promise.all([api.linkToken(accountId), import('@truto/truto-link-sdk')])
         return await authenticate(link_token, { integration, noBack: true })
       } catch (error) {
         // The SDK rejects with "closed" when the user closes the window: not an error.
         if (error === 'closed') return 'closed'
-        throw new Error(typeof error === 'string' ? error : (error as Error)?.message || 'The connection did not finish. Try again.')
+        // Truto's own words stay in the console for whoever debugs it; the toast says it plainly.
+        console.error('Connect failed:', error)
+        throw new Error(connectErrorMessage(error, label))
       }
     },
     onSuccess: (result) => {
       if (result !== 'closed') toast.success('Connected')
       client.invalidateQueries()
     },
-    onError: (error) => toast.error('Couldn\'t connect', { description: error.message }),
+    onError: (error) => toast.error("Couldn't connect", { description: error.message }),
   })
 }

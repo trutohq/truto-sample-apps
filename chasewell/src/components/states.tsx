@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import { Link } from 'react-router'
 import { AlertTriangle, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,9 +11,18 @@ const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.
 // customers who owe money but share an email. Shown on Overview and Collections.
 export function DataNotes({ data, className }: { data: Collections; className?: string }) {
   const leftOut = data.leftOut.flatMap((g) => g.customers)
-  if (!data.capped.length && !leftOut.length) return null
+  const missing = data.remindersMissing || 0
+  if (!data.capped.length && !leftOut.length && !missing) return null
   return (
     <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
+      {missing > 0 && (
+        <p className="flex items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Couldn't load the reminder history for {missing === 1 ? '1 customer' : `${missing.toLocaleString('en-US')} customers`}.
+          </span>
+        </p>
+      )}
       {data.capped.length > 0 && (
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -100,6 +109,25 @@ export function LoadError({ error, retry, what }: { error: unknown; retry: () =>
       <Button variant="outline" className="mt-5" onClick={retry}>
         <RefreshCw /> Try again
       </Button>
+      {error instanceof ApiError && error.details && <ErrorDetails details={error.details} />}
+    </div>
+  )
+}
+
+// The raw answer behind a plain message, for whoever needs to look into it.
+export function ErrorDetails({ details }: { details: string }) {
+  const [open, setOpen] = React.useState(false)
+  const id = React.useId()
+  return (
+    <div className="mt-3 flex max-w-md flex-col items-center">
+      <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="text-muted-foreground">
+        {open ? 'Hide details' : 'Show details'}
+      </Button>
+      {open && (
+        <p id={id} className="mt-2 rounded-md border bg-secondary px-3 py-2 text-left font-mono text-xs break-all text-muted-foreground">
+          {details}
+        </p>
+      )}
     </div>
   )
 }

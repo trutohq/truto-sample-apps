@@ -76,6 +76,8 @@ export interface Collections {
   // The lists that stopped at maxRecords, such as "QuickBooks invoices".
   capped: string[]
   maxRecords: number
+  // Customers whose reminder history could not be read this time; their data shows without it.
+  remindersMissing?: number
 }
 
 export interface McpResult {
@@ -115,10 +117,13 @@ export interface ApiRequestRecord {
 export class ApiError extends Error {
   status: number
   code?: string
-  constructor(status: number, message: string, code?: string) {
+  // The raw answer behind the plain message, shown under "Show details".
+  details?: string
+  constructor(status: number, message: string, code?: string, details?: string) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -134,13 +139,14 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError(0, 'Chasewell\'s server is not reachable. Check that it is running.')
   }
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(response.status, data.error || `The server answered ${response.status}.`, data.code)
+  if (!response.ok) throw new ApiError(response.status, data.error || `The server answered ${response.status}.`, data.code, data.details)
   return data as T
 }
 
 export const api = {
   accounts: () => call<AccountsResponse>('GET', '/api/accounts'),
-  collections: () => call<Collections>('GET', '/api/collections'),
+  // The server keeps the collections for 60 s; fresh reads the apps again.
+  collections: (fresh = false) => call<Collections>('GET', fresh ? '/api/collections?fresh=1' : '/api/collections'),
   linkToken: (integratedAccountId?: string) =>
     call<{ link_token: string }>('POST', '/api/link-token', integratedAccountId ? { integrated_account_id: integratedAccountId } : {}),
   markReminded: (customerId: string) =>

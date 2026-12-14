@@ -17,7 +17,7 @@ import { Dialog } from '@/components/ui/sheet'
 import type { BucketKey, Customer } from '@/lib/api'
 import { Flip, gsap, MOTION_OK } from '@/lib/gsap'
 import { columnsFor } from '@/lib/columns'
-import { useCollections, useMediaQuery } from '@/lib/hooks'
+import { useCollections, useMediaQuery, useRefreshCollections } from '@/lib/hooks'
 import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type BulkSummary } from '@/lib/remind'
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
@@ -349,6 +349,7 @@ function BulkSummaryDialog({ summary, onClose }: { summary: BulkSummary | null; 
 
 export function Collections() {
   const collections = useCollections()
+  const refresh = useRefreshCollections()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = React.useState('')
   // Overview's ageing bar links here with ?age=<bucket>: that chip starts on.
@@ -467,7 +468,7 @@ export function Collections() {
 
   return (
     <>
-      <PageHeader title="Collections" actions={data && <RefreshButton refetch={() => collections.refetch()} fetching={collections.isFetching} />} />
+      <PageHeader title="Collections" actions={data && <RefreshButton refetch={refresh} fetching={collections.isFetching} />} />
       {collections.isPending ? (
         <TableSkeleton />
       ) : collections.isError ? (

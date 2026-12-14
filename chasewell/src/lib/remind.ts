@@ -94,7 +94,7 @@ export function useRemind() {
           // HubSpot connected without permission to write notes: reconnecting asks for it again.
           const hubspot = accounts.data?.apps.find((a) => a.integration === 'hubspot')?.account
           const reconnect =
-            code === 'missing_scope' && hubspot ? { label: 'Reconnect HubSpot', onClick: () => connect.mutate({ integration: 'hubspot', accountId: hubspot.id }) } : undefined
+            code === 'missing_scope' && hubspot ? { label: 'Reconnect HubSpot', onClick: () => connect.mutate({ integration: 'hubspot', accountId: hubspot.id, label: 'HubSpot' }) } : undefined
           toast.error(`Couldn't note the reminder for ${customer.name}`, { description: message, duration: 10_000, action: reconnect })
         }
         return { ok: false, message, code }
