@@ -21,29 +21,34 @@ export function utcDay(time) {
 
 // What one invoice added to the outstanding balance at the end of `day`.
 // Nothing before it was issued. With no last-update time, its balance today.
-export function balanceOn(invoice, day) {
-  if (invoice.issuedDate && String(invoice.issuedDate).slice(0, 10) > day) return 0
+// An invoice dated after `today` (billed ahead) is open today and Outstanding
+// counts it, so the trend counts it from today.
+export function balanceOn(invoice, day, today) {
+  const issuedOn = invoice.issuedDate ? String(invoice.issuedDate).slice(0, 10) : null
+  const from = issuedOn && today && issuedOn > today ? today : issuedOn
+  if (from && from > day) return 0
   const updated = utcDay(invoice.updatedAt)
   if (updated && day < updated) return invoice.total
   return invoice.balance
 }
 
-export const balanceAt = (invoices, day) => invoices.reduce((sum, invoice) => sum + balanceOn(invoice, day), 0)
+export const balanceAt = (invoices, day, today) =>
+  invoices.reduce((sum, invoice) => sum + balanceOn(invoice, day, today), 0)
 
 // One point a week for `weeks` weeks, oldest first, today last.
 export function trendPoints(invoices, today, weeks = 8) {
   return Array.from({ length: weeks + 1 }, (_, i) => {
     const date = shiftDay(today, (i - weeks) * 7)
-    return { date, amount: balanceAt(invoices, date) }
+    return { date, amount: balanceAt(invoices, date, today) }
   })
 }
 
 // The change from 30 days ago to today as a fraction (-0.12 is down 12%),
 // or null when nothing was outstanding 30 days ago.
 export function trendChange(invoices, today, days = 30) {
-  const before = balanceAt(invoices, shiftDay(today, -days))
+  const before = balanceAt(invoices, shiftDay(today, -days), today)
   if (!(before > 0)) return null
-  return (balanceAt(invoices, today) - before) / before
+  return (balanceAt(invoices, today, today) - before) / before
 }
 
 export function buildTrend(invoices, today) {

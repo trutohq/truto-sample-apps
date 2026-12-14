@@ -78,6 +78,18 @@ describe('the trend on the demo data', () => {
     assert.equal(result.trend.points.at(-1).amount, result.summary.outstanding)
   })
 
+  it('counts an invoice dated after today at today, as Outstanding does', () => {
+    const ahead = inv({ total: 500, balance: 500, issuedDate: shiftDay(TODAY, 8), updatedAt: `${TODAY}T09:00:00Z` })
+    assert.equal(trendPoints([ahead], TODAY).at(-1).amount, 500)
+    assert.equal(balanceOn(ahead, shiftDay(TODAY, -1), TODAY), 0, 'nothing before today')
+
+    const customerId = invoices.find((i) => i.balance > 0 && result.customers.some((r) => r.id === i.customerId)).customerId
+    const billedAhead = { ...ahead, id: 'ahead-1', number: 'AHEAD-1', dueDate: shiftDay(TODAY, 38), customerId }
+    const withAhead = buildCollections({ joined: joinByEmail({ contacts: [], customers }), invoices: [...invoices, billedAhead], today: TODAY })
+    assert.equal(withAhead.summary.outstanding, result.summary.outstanding + 500)
+    assert.equal(withAhead.trend.points.at(-1).amount, withAhead.summary.outstanding)
+  })
+
   it('leaves out customers who are not joined', () => {
     // Harbor Smiles Downtown and Eastside share an email: left out today, and from the trend.
     const harbor = invoices.filter((i) => ['5', '6'].includes(i.customerId))
