@@ -113,7 +113,7 @@ function Workspace() {
       </span>
       <span className="min-w-0">
         <span className="block truncate text-[13px] font-medium">{name}</span>
-        <span className="block truncate text-xs text-muted-foreground">Dental lab · demo</span>
+        <span className="block truncate text-xs text-muted-foreground">{data?.workspace.demo ? 'Dental lab · demo' : 'Dental lab'}</span>
       </span>
     </div>
   )

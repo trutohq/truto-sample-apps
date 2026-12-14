@@ -5,6 +5,7 @@ import { Shell } from '@/components/shell'
 import { Agent } from '@/pages/Agent'
 import { Collections } from '@/pages/Collections'
 import { Connections } from '@/pages/Connections'
+import { NotFound } from '@/pages/NotFound'
 import { Overview } from '@/pages/Overview'
 
 export function App() {
@@ -27,7 +28,7 @@ export function App() {
             <Route path="/collections" element={<Collections />} />
             <Route path="/agent" element={<Agent />} />
             <Route path="/connections" element={<Connections />} />
-            <Route path="*" element={<Overview />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </motion.div>
       </AnimatePresence>

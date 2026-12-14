@@ -21,5 +21,7 @@ await startDev({
     businessName: 'Northwind Dental',
     webhookSecret: 'demo',
     dataFile: join(dir, 'accounts.json'),
+    // The pages say "demo" only when this is set.
+    demo: true,
   },
 })
