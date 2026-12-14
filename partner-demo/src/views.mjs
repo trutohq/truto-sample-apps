@@ -46,6 +46,21 @@ function layout(title, body, { script } = {}) {
   .status-reconnect { color: #a33; font-weight: 600; }
   .muted { color: #666; }
   .done { padding: 12px 16px; border-radius: 6px; background: #fff; border: 1px solid #e5e5e5; margin: 16px 0; }
+  nav { flex-wrap: wrap; row-gap: 0; }
+  a.button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 8px 16px; border: 1px solid #1a1a1a; border-radius: 6px; background: #fff; color: #1a1a1a; text-decoration: none; }
+  a.button:hover { opacity: .85; }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  textarea { box-sizing: border-box; width: 100%; height: 160px; font: 13px/1.5 ui-monospace, monospace; padding: 12px; border: 1px solid #ccc; border-radius: 6px; }
+  .prompt { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; padding: 8px 24px 24px; margin-top: 24px; font-size: 15px; overflow-wrap: anywhere; }
+  .prompt h1 { font-size: 20px; margin: 16px 0 8px; }
+  .prompt h2 { border-top: 1px solid #eee; padding-top: 24px; margin-top: 32px; }
+  .prompt h3 { font-size: 16px; margin: 20px 0 6px; }
+  .prompt table { display: block; overflow-x: auto; font-size: 14px; }
+  .prompt code { font: 13px ui-monospace, monospace; background: #f3f3f3; padding: 1px 4px; border-radius: 4px; }
+  .prompt pre code { background: none; padding: 0; }
+  .prompt li:has(> input[type=checkbox]) { list-style: none; position: relative; margin: 0 0 6px -20px; padding-left: 24px; }
+  .prompt li > input[type=checkbox] { position: absolute; left: 0; top: 4px; margin: 0; }
+  @media (max-width: 480px) { .prompt { padding: 4px 16px 16px; } }
 </style>
 </head>
 <body>
@@ -55,6 +70,7 @@ function layout(title, body, { script } = {}) {
   <a href="/" ${title === 'Connect apps' ? 'aria-current="page"' : ''}>Connect apps</a>
   <a href="/customers" ${title === 'Customers' ? 'aria-current="page"' : ''}>Customers</a>
   <a href="/agent" ${title === 'Agent access' ? 'aria-current="page"' : ''}>Agent access</a>
+  <a href="/setup" ${title === 'Make this for yourself' ? 'aria-current="page"' : ''}>Make this for yourself</a>
   </nav>
 </header>
 <main>
@@ -108,6 +124,28 @@ export function customersPage({ rows, counts, error }) {
       .join('')}</tbody></table></div>`
   }
   return layout('Customers', body)
+}
+
+// The prompt that rebuilds this app, with Copy and Download. The Copy button
+// shows once its script runs; without it, the page still offers the download.
+export function setupPage({ markdown, html }) {
+  return layout(
+    'Make this for yourself',
+    `<h1>Make this for yourself</h1>
+<p class="muted">Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.</p>
+<div class="actions">
+  <button type="button" id="copy-prompt" hidden>Copy prompt</button>
+  <a class="button" href="/SETUP.md" download="SETUP.md">Download SETUP.md</a>
+</div>
+<div id="copy-by-hand" hidden>
+  <label for="setup-prompt">Press <span id="copy-keys">Ctrl C</span> to copy the prompt</label>
+  <textarea id="setup-prompt" readonly>${esc(markdown)}</textarea>
+</div>
+<article class="prompt">
+${html}
+</article>`,
+    { script: '/setup.js' }
+  )
 }
 
 export function agentPage({ servers, snippets, deleted, error, expiresInDays }) {

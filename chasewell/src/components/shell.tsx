@@ -10,7 +10,7 @@ import { Button, Kbd } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/misc'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { useAccounts, useConnect } from '@/lib/hooks'
-import { NAV } from '@/lib/nav'
+import { NAV, SETUP_PAGE } from '@/lib/nav'
 import { modKey, useSequenceStarter, useShortcut, withShortcut } from '@/lib/shortcuts'
 import { useTheme, type ThemeChoice } from '@/lib/theme'
 import { useUi } from '@/lib/ui'
@@ -119,27 +119,54 @@ function Workspace() {
   )
 }
 
-function SidebarFooter() {
+// The page with the prompt that rebuilds Chasewell on the reader's own Truto account.
+function SetupLink({ onNavigate }: { onNavigate?: () => void }) {
+  const { to, label, icon: Icon } = SETUP_PAGE
+  return (
+    <NavLink
+      to={to}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 max-lg:h-10',
+          isActive ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <Icon className={cn('size-4', isActive && 'text-primary')} />
+          <span>{label}</span>
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
   const { hoodOpen, setHoodOpen } = useUi()
   return (
     <div className="mt-auto space-y-3">
-      <Tooltip content={withShortcut('The Truto calls behind this screen', 'hood')}>
-        <button
-          type="button"
-          aria-pressed={hoodOpen}
-          onClick={() => setHoodOpen(!hoodOpen)}
-          className={cn(
-            'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 max-lg:h-10',
-            hoodOpen ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
-          )}
-        >
-          <CodeXml className="size-4" />
-          <span className="flex-1 text-left">Under the hood</span>
-          <span className={cn('h-4 w-7 rounded-full p-0.5 transition-colors', hoodOpen ? 'bg-primary' : 'bg-hover ring-1 ring-border-strong')}>
-            <span className={cn('block size-3 rounded-full bg-card transition-transform duration-150', hoodOpen && 'translate-x-3')} />
-          </span>
-        </button>
-      </Tooltip>
+      <div className="flex flex-col gap-px">
+        <SetupLink onNavigate={onNavigate} />
+        <Tooltip content={withShortcut('The Truto calls behind this screen', 'hood')}>
+          <button
+            type="button"
+            aria-pressed={hoodOpen}
+            onClick={() => setHoodOpen(!hoodOpen)}
+            className={cn(
+              'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 max-lg:h-10',
+              hoodOpen ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
+            )}
+          >
+            <CodeXml className="size-4" />
+            <span className="flex-1 text-left">Under the hood</span>
+            <span className={cn('h-4 w-7 rounded-full p-0.5 transition-colors', hoodOpen ? 'bg-primary' : 'bg-hover ring-1 ring-border-strong')}>
+              <span className={cn('block size-3 rounded-full bg-card transition-transform duration-150', hoodOpen && 'translate-x-3')} />
+            </span>
+          </button>
+        </Tooltip>
+      </div>
       <div className="border-t pt-3">
         <Workspace />
       </div>
@@ -227,7 +254,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <SheetDescription className="sr-only">Menu</SheetDescription>
           <Nav layoutId="nav-mobile" onNavigate={() => setOpen(false)} />
-          <SidebarFooter />
+          <SidebarFooter onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
 

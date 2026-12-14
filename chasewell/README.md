@@ -191,6 +191,14 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 | Webhooks answer `401` | `TRUTO_WEBHOOK_SECRET` in `.env` is not the secret of the webhook that sends them. |
 | QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys and click **Save**. |
 
+## Make this for yourself
+
+[`SETUP.md`](SETUP.md) is a prompt that rebuilds Chasewell on your own Truto account: every screen, every Truto call, the errors to handle and a checklist to finish on. Paste it into your coding agent (Claude Code, Cursor or another) in an empty folder, with your Truto API key ready. The agent asks for your company name and a tenant id, and has you paste your API key into `.env` yourself, then builds and tests the app step by step.
+
+In the app, open **Make this for yourself** at the bottom of the sidebar, or press **⌘K** and type "make". The page shows the prompt, with **Copy prompt** and **Download SETUP.md**. It works in the demo too.
+
+The prompt holds no token, MCP URL, account id or customer data: a test fails if it does, and another fails when the app makes a Truto call the prompt does not name.
+
 ## Use it for a client project
 
 - Run it in the client's own Truto team. See the [Truto docs](https://truto.one/docs/).

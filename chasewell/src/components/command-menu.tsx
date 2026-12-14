@@ -5,7 +5,7 @@ import { BellRing, CodeXml, Copy, Keyboard, Moon, Sparkles, Sun } from 'lucide-r
 import { DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
 import { copyText } from '@/components/copy-button'
-import { NAV } from '@/lib/nav'
+import { NAV, SETUP_PAGE } from '@/lib/nav'
 import { Kbd } from '@/components/ui/button'
 import { useCollections } from '@/lib/hooks'
 import { cannotRemind, emailText, useRemind } from '@/lib/remind'
@@ -138,6 +138,10 @@ export function CommandMenu() {
             <Keyboard />
             Keyboard shortcuts
             <Keys name="help" />
+          </Command.Item>
+          <Command.Item className={itemClass} value="make this for yourself setup prompt rebuild" onSelect={run(() => navigate(SETUP_PAGE.to))}>
+            <SETUP_PAGE.icon />
+            {SETUP_PAGE.label}
           </Command.Item>
         </Command.Group>
       </Command.List>
