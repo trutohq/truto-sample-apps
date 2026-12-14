@@ -14,7 +14,7 @@ export async function startFakeTruto({
   pageSize = 100,
   now = () => Date.now(),
   rateLimitOnce = [],
-  // Failures on purpose, for the tests: [{ path, status, remote, times, drop, body }].
+  // Failures on purpose, for the tests: [{ path, status, remote, times, drop, dropAfterWrite, body }].
   // `times` answers (default 1; Infinity for a lasting outage). `remote: true`
   // marks the error as the connected app's, as Truto does
   // (truto src/app.ts onError: `truto_is_remote_error`). `drop: true` closes
@@ -26,7 +26,17 @@ export async function startFakeTruto({
   failNotes = [],
   port = 0,
 } = {}) {
-  const state = { accounts: accounts || northwindSeed({ today }), servers: [], calls: [], nextId: 1, idempotent: new Map() }
+  const state = {
+    accounts: accounts || northwindSeed({ today }),
+    servers: [],
+    calls: [],
+    nextId: 1,
+    idempotent: new Map(),
+    lateAnswers: [],
+    finishLate: () => {
+      for (const [memo, stored] of state.lateAnswers.splice(0)) state.idempotent.set(memo, stored)
+    },
+  }
   // Paths that answer 429 once, as an app's rate limit passed on by Truto.
   const limited = new Set(rateLimitOnce)
   const pending = faults.map((f) => ({ times: 1, ...f }))
@@ -147,7 +157,18 @@ export async function startFakeTruto({
         const first = state.idempotent.get(memo)
         return send(res, first.status, first.body)
       }
+      // `dropAfterWrite`: the app is called and writes, but the connection to
+      // the caller drops before the answer. Truto stores the answer under its
+      // key only once its handler returns, with no lock while it runs
+      // (useIntegratedAccountIdempotencyCache.ts), so a retry that comes in
+      // meanwhile finds nothing stored. The answer waits in state.lateAnswers
+      // until the test calls state.finishLate(), when Truto's handler ends.
+      let dropAnswer = false
       const answer = (status, payload, headers) => {
+        if (dropAnswer) {
+          if (memo) state.lateAnswers.push([memo, { status, body: payload }])
+          return req.socket.destroy()
+        }
         if (memo) state.idempotent.set(memo, { status, body: payload })
         return send(res, status, payload, headers)
       }
@@ -156,7 +177,8 @@ export async function startFakeTruto({
       // An outage is kept under the key too: a retry with the same key gets the same 5xx.
       const fault = takeFault(url.pathname)
       if (fault?.drop) return req.socket.destroy()
-      if (fault) return answer(fault.status, faultBody(fault))
+      if (fault?.dropAfterWrite) dropAnswer = true
+      else if (fault) return answer(fault.status, faultBody(fault))
 
       const integration = account.integration.name
       if (integration === 'hubspot') return hubspot({ account, resourceName, recordId, method, url, body, answer })

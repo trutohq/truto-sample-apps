@@ -1,8 +1,17 @@
-import { useSyncExternalStore } from 'react'
+import { createElement, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
-import { connectErrorMessage } from './connectError'
+import { connectErrorDetails, connectErrorMessage } from './connectError'
+
+// A connect failure: the plain message, and the raw words for "Show details".
+class ConnectError extends Error {
+  details: string
+  constructor(message: string, details: string) {
+    super(message)
+    this.details = details
+  }
+}
 
 // True while the media query matches, for example '(min-width: 1440px)'.
 export function useMediaQuery(query: string) {
@@ -46,13 +55,38 @@ export function useConnect() {
         if (error === 'closed') return 'closed'
         // Truto's own words stay in the console for whoever debugs it; the toast says it plainly.
         console.error('Connect failed:', error)
-        throw new Error(connectErrorMessage(error, label))
+        throw new ConnectError(connectErrorMessage(error, label), connectErrorDetails(error))
       }
     },
     onSuccess: (result) => {
       if (result !== 'closed') toast.success('Connected')
       client.invalidateQueries()
     },
-    onError: (error) => toast.error("Couldn't connect", { description: error.message }),
+    onError: (error) => {
+      const details = error instanceof ConnectError ? error.details : ''
+      const id = toast.error("Couldn't connect", {
+        description: error.message,
+        // "Show details" puts the raw words under the plain ones and keeps the toast open.
+        action: details
+          ? {
+              label: 'Show details',
+              onClick: (event) => {
+                event.preventDefault()
+                toast.error("Couldn't connect", {
+                  id,
+                  duration: Infinity,
+                  action: undefined,
+                  description: createElement(
+                    'span',
+                    null,
+                    error.message,
+                    createElement('span', { className: 'mt-2 block font-mono text-[12px] [overflow-wrap:anywhere]' }, details)
+                  ),
+                })
+              },
+            }
+          : undefined,
+      })
+    },
   })
 }

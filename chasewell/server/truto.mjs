@@ -32,6 +32,19 @@ const MAX_WAIT_MS = 60_000
 export const RETRY_WAITS_MS = [250, 750]
 const OUTAGE = new Set([502, 503, 504])
 
+// Network errors where the request surely never reached Truto: no connection
+// was made. After any other (a reset, a socket closed mid-answer), Truto may be
+// running the write still, and its idempotency store keeps the answer only
+// after the write ends, so a retry then could write twice.
+const NEVER_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'])
+export function neverSent(error) {
+  const cause = error?.cause
+  if (!cause) return false
+  if (NEVER_SENT.has(cause.code)) return true
+  // Several addresses tried: an AggregateError of each one's error.
+  return Array.isArray(cause.errors) && cause.errors.length > 0 && cause.errors.every((e) => NEVER_SENT.has(e?.code))
+}
+
 // Seconds or an HTTP date, as Retry-After allows; 1 second when missing.
 export function retryAfterMs(header, now = Date.now()) {
   if (!header) return 1000
@@ -75,8 +88,8 @@ export function createTrutoClient({
   //   for a read sent as POST). A write may have happened before the error,
   //   and Truto keeps the error under its key, so it is never sent again.
   // - Network error: a call that changes nothing; a write with an
-  //   idempotency key once, with the same key, so Truto answers with the
-  //   first write's answer if that write went through.
+  //   idempotency key once, with the same key, and only when the request
+  //   surely never reached Truto (no connection made, see neverSent).
   async function request(method, path, { query, body, idempotencyKey, safeToRepeat = method === 'GET' } = {}) {
     const url = new URL(apiUrl + path)
     for (const [key, value] of Object.entries(query || {})) {
@@ -105,7 +118,7 @@ export function createTrutoClient({
             body: body === undefined ? undefined : JSON.stringify(body),
           })
         } catch (cause) {
-          const canRepeat = safeToRepeat ? attempt < MAX_ATTEMPTS : Boolean(key) && outageRetries === 0
+          const canRepeat = safeToRepeat ? attempt < MAX_ATTEMPTS : Boolean(key) && outageRetries === 0 && neverSent(cause)
           if (canRepeat) {
             report(callInfo())
             seen.reported = true

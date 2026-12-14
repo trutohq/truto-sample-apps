@@ -58,6 +58,8 @@ export interface Customer {
   score: number
   reminders: ReminderNote[]
   lastReminder: string | null
+  // Some of the contact's notes could not be read: lastReminder may be older than the real one, or missing.
+  historyUnavailable?: boolean
 }
 
 export interface Collections {

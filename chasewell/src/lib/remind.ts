@@ -114,6 +114,8 @@ export interface BulkSummary {
 
 // "Remind selected": one note per contact, one at a time, in the order given.
 // Customers with no contact, or reminded today, are skipped with the reason.
+// So are customers whose reminder notes HubSpot could not read: they may have
+// been reminded already, so a person checks them one by one.
 export async function remindMany(
   customers: Customer[],
   remind: (customer: Customer) => Promise<RemindResult>,
@@ -121,7 +123,7 @@ export async function remindMany(
 ): Promise<BulkSummary> {
   const summary: BulkSummary = { reminded: [], skipped: [], failed: [] }
   const todo = customers.filter((c) => {
-    const reason = cannotRemind(c)
+    const reason = c.historyUnavailable ? 'Reminder history unavailable' : cannotRemind(c)
     if (reason) summary.skipped.push({ customer: c, reason })
     return !reason
   })

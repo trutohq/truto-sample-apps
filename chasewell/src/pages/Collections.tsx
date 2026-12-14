@@ -9,7 +9,7 @@ import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { copyText } from '@/components/copy-button'
 import { PageHeader, RefreshButton } from '@/components/shell'
-import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
+import { DataNotes, EmptyState, LoadError, MissingHistoryNote, NothingOwed } from '@/components/states'
 import { Button, Kbd } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Check, Chip, Input, Skeleton, Tooltip } from '@/components/ui/misc'
@@ -49,7 +49,8 @@ export function filtersFromAge(age: string | null): Filters {
 export function matchesFilters(c: Customer, f: Filters, query: string) {
   if (f.buckets.length && !f.buckets.includes(bucketOfDays(c.daysOverdue))) return false
   if (f.reminded === 'yes' && !c.lastReminder) return false
-  if (f.reminded === 'no' && c.lastReminder) return false
+  // A customer whose history could not be read may have been reminded: never "not reminded".
+  if (f.reminded === 'no' && (c.lastReminder || c.historyUnavailable)) return false
   if (f.hubspot === 'yes' && !c.contact) return false
   if (f.hubspot === 'no' && c.contact) return false
   const q = query.trim().toLowerCase()
@@ -144,7 +145,11 @@ const COLUMNS: ColumnDef<Customer>[] = [
     id: 'lastReminder',
     header: 'Last reminder',
     accessorFn: (c) => c.lastReminder || '',
-    cell: ({ getValue }) => <span className="whitespace-nowrap text-muted-foreground">{getValue() ? formatDate(getValue() as string) : 'Never'}</span>,
+    cell: ({ row, getValue }) => (
+      <span className="whitespace-nowrap text-muted-foreground">
+        {row.original.historyUnavailable ? 'Unavailable' : getValue() ? formatDate(getValue() as string) : 'Never'}
+      </span>
+    ),
   },
 ]
 
@@ -473,7 +478,7 @@ export function Collections() {
         <TableSkeleton />
       ) : collections.isError ? (
         <Card>
-          <LoadError error={collections.error} retry={() => collections.refetch()} what="your collections" />
+          <LoadError error={collections.error} retry={refresh} what="your collections" />
         </Card>
       ) : data!.customers.length === 0 ? (
         <Card>
@@ -481,6 +486,7 @@ export function Collections() {
         </Card>
       ) : (
         <>
+          <MissingHistoryNote data={data!} className="mb-3" />
           <div className="mb-3 flex items-center gap-2">
             <div className="relative max-w-xs min-w-0 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -564,7 +570,13 @@ export function Collections() {
                           {/* Age, then the reminder state, each on its own line on every row. */}
                           <DaysLabel days={c.daysOverdue} className="mt-0.5 flex" />
                           <span className="block text-xs text-muted-foreground">
-                            {!c.contact ? 'Not in HubSpot' : c.lastReminder ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}` : 'Never reminded'}
+                            {!c.contact
+                              ? 'Not in HubSpot'
+                              : c.historyUnavailable
+                                ? 'Reminder history unavailable'
+                                : c.lastReminder
+                                  ? `Reminded ${formatDate(c.lastReminder).replace(/ \d{4}$/, '')}`
+                                  : 'Never reminded'}
                           </span>
                         </span>
                         <span className="tabular text-[13px] font-medium">{formatMoney(c.owed, c.currency)}</span>

@@ -7,22 +7,30 @@ import { cn } from '@/lib/utils'
 
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
 
+// Customers whose reminder notes could not all be read. Shown above the
+// customers, so it is seen before anyone is reminded; their rows say
+// "History unavailable".
+export function MissingHistoryNote({ data, className }: { data: Collections; className?: string }) {
+  const missing = data.remindersMissing || 0
+  if (!missing) return null
+  return (
+    <p role="status" className={cn('flex items-start gap-2 text-xs text-foreground', className)}>
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <span>
+        Couldn't load the reminder history for {missing === 1 ? '1 customer' : `${missing.toLocaleString('en-US')} customers`}. Check their notes in HubSpot
+        before you remind {missing === 1 ? 'this customer' : 'them'}.
+      </span>
+    </p>
+  )
+}
+
 // What the numbers leave out: lists that stopped at the record cap, and
 // customers who owe money but share an email. Shown on Overview and Collections.
 export function DataNotes({ data, className }: { data: Collections; className?: string }) {
   const leftOut = data.leftOut.flatMap((g) => g.customers)
-  const missing = data.remindersMissing || 0
-  if (!data.capped.length && !leftOut.length && !missing) return null
+  if (!data.capped.length && !leftOut.length) return null
   return (
     <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
-      {missing > 0 && (
-        <p className="flex items-start gap-2">
-          <Info className="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            Couldn't load the reminder history for {missing === 1 ? '1 customer' : `${missing.toLocaleString('en-US')} customers`}.
-          </span>
-        </p>
-      )}
       {data.capped.length > 0 && (
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-3.5 shrink-0" />
@@ -124,7 +132,7 @@ export function ErrorDetails({ details }: { details: string }) {
         {open ? 'Hide details' : 'Show details'}
       </Button>
       {open && (
-        <p id={id} className="mt-2 rounded-md border bg-secondary px-3 py-2 text-left font-mono text-xs break-all text-muted-foreground">
+        <p id={id} className="mt-2 rounded-md border bg-secondary px-3 py-2 text-left font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">
           {details}
         </p>
       )}

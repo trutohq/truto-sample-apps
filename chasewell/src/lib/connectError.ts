@@ -16,6 +16,21 @@ export function linkErrorType(error: unknown): string | undefined {
   return undefined
 }
 
+// The raw words behind the plain message, for the toast's "Show details".
+export function connectErrorDetails(error: unknown): string {
+  if (error instanceof ApiError) return error.details ?? ''
+  if (typeof error === 'string') return error
+  if (error instanceof Error) {
+    const type = (error as { error_type?: unknown }).error_type
+    return typeof type === 'string' && type !== error.message ? `${type}: ${error.message}` : error.message
+  }
+  try {
+    return JSON.stringify(error) ?? ''
+  } catch {
+    return String(error)
+  }
+}
+
 export function connectErrorMessage(error: unknown, app: string): string {
   // The link token comes from Chasewell's server, which already words its errors plainly.
   if (error instanceof ApiError) return error.message

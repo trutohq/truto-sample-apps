@@ -306,10 +306,15 @@ describe('when an app or Truto fails', () => {
     assert.equal(summit.reminders.length, 1)
     assert.equal(summit.lastReminder, '2026-11-01T15:30:00.000Z')
     assert.equal(byName(body, 'Pinecrest Implant Center').reminders.length, 1)
+    // The page marks that customer, so it says "unavailable", not "Never", and stays out of bulk reminders.
+    assert.equal(summit.historyUnavailable, true)
+    assert.equal(byName(body, 'Pinecrest Implant Center').historyUnavailable, false)
   })
 
   test('every note read well counts no customer as missing', async () => {
-    assert.equal((await get('/api/collections')).body.remindersMissing, 0)
+    const { body } = await get('/api/collections')
+    assert.equal(body.remindersMissing, 0)
+    assert.ok(body.customers.every((c) => c.historyUnavailable === false))
   })
 
   test('a failed batch read of notes shows the page and counts each owing customer with a contact', async () => {
@@ -318,6 +323,8 @@ describe('when an app or Truto fails', () => {
     assert.equal(status, 200)
     assert.ok(body.remindersMissing > 0)
     assert.equal(byName(body, 'Summit Smiles Dental Group').reminders.length, 0)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').historyUnavailable, true)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').lastReminder, null)
     // A read sent as POST is tried again after an outage: 3 tries. A 500 is not.
     assert.equal(callsTo('POST', '/proxy/notes-batch-read').length, 3)
     await start({ faults: [{ path: '/proxy/notes-batch-read', status: 500, remote: true, times: Infinity }] })
@@ -558,14 +565,36 @@ describe('mark as reminded', () => {
     }
   })
 
-  test('a note write whose connection drops is sent once more with the same key, and writes one note', async () => {
-    await start({ faults: [{ path: '/proxy/notes', drop: true }] })
+  test('a note write whose connection drops after Truto wrote it is not sent again, and the next click keeps one note', async () => {
+    await start({ faults: [{ path: '/proxy/notes', dropAfterWrite: true }] })
     const customer = await brightside()
-    const { status } = await post(`/api/customers/${customer.id}/reminders`)
-    assert.equal(status, 200)
+    const first = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(first.status, 502)
+    assert.equal(first.body.code, 'unconfirmed')
+    assert.match(first.body.error, /Couldn't confirm the note reached HubSpot/)
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 1)
+
+    // Truto's handler ends and stores the answer; the next click sends the same key.
+    fake.state.finishLate()
+    const second = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(second.status, 200)
     const keys = callsTo('POST', '/proxy/notes').map((c) => c.headers['idempotency-key'])
     assert.equal(keys.length, 2)
     assert.equal(keys[1], keys[0])
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a note write whose connection drops before an answer is not sent again by itself', async () => {
+    await start({ faults: [{ path: '/proxy/notes', drop: true }] })
+    const customer = await brightside()
+    const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(status, 502)
+    assert.equal(body.code, 'unconfirmed')
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 0)
+    // Nothing was stored under the key, so the next click writes the note.
+    assert.equal((await post(`/api/customers/${customer.id}/reminders`)).status, 200)
     assert.equal(reminderNotes(customer).length, 1)
   })
 

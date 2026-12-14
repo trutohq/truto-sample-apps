@@ -6,7 +6,7 @@ import { BUCKET_COLOR, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { PageHeader, RefreshButton } from '@/components/shell'
-import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
+import { DataNotes, EmptyState, LoadError, MissingHistoryNote, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, SectionTitle } from '@/components/ui/card'
 import { Skeleton, Tooltip } from '@/components/ui/misc'
@@ -380,7 +380,7 @@ export function Overview() {
         <OverviewSkeleton />
       ) : collections.isError ? (
         <Card>
-          <LoadError error={collections.error} retry={() => collections.refetch()} what="your collections" />
+          <LoadError error={collections.error} retry={refresh} what="your collections" />
         </Card>
       ) : data!.customers.length === 0 ? (
         <Card>
@@ -388,6 +388,7 @@ export function Overview() {
         </Card>
       ) : (
         <div ref={scope}>
+          <MissingHistoryNote data={data!} className="mb-4" />
           <Insight data={data!} />
           <Hero data={data!} />
           <Ageing data={data!} />

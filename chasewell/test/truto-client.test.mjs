@@ -77,16 +77,30 @@ test('a write with an idempotency key is never sent again after a 502, 503 or 50
   }
 })
 
-test('a write with an idempotency key is sent once more after a network error, with the same key', async () => {
-  let tries = 0
+test('a write with an idempotency key is sent once more, with the same key, only when it never reached Truto', async () => {
   const keys = []
-  const impl = async (url, init) => {
-    keys.push(init.headers['Idempotency-Key'])
-    if (++tries === 1) throw new TypeError('fetch failed')
-    return new Response(JSON.stringify({ id: '1' }), { status: 201 })
+  for (const cause of [{ code: 'ECONNREFUSED' }, { code: 'ENOTFOUND' }, { code: 'EAI_AGAIN' }, Object.assign(new AggregateError([{ code: 'ECONNREFUSED' }, { code: 'ECONNREFUSED' }]), {})]) {
+    let tries = 0
+    keys.length = 0
+    const impl = async (url, init) => {
+      keys.push(init.headers['Idempotency-Key'])
+      if (++tries === 1) throw new TypeError('fetch failed', { cause })
+      return new Response(JSON.stringify({ id: '1' }), { status: 201 })
+    }
+    assert.deepEqual(await client(impl).post('/proxy/notes', {}, { idempotencyKey: 'k-1' }), { id: '1' })
+    assert.deepEqual(keys, ['k-1', 'k-1'])
   }
-  assert.deepEqual(await client(impl).post('/proxy/notes', {}, { idempotencyKey: 'k-1' }), { id: '1' })
-  assert.deepEqual(keys, ['k-1', 'k-1'])
+
+  // A reset, a socket closed mid-answer, or no cause: the write may be running in Truto still.
+  for (const cause of [{ code: 'ECONNRESET' }, { code: 'UND_ERR_SOCKET' }, undefined]) {
+    keys.length = 0
+    const impl = async (url, init) => {
+      keys.push(init.headers['Idempotency-Key'])
+      throw new TypeError('fetch failed', cause ? { cause } : undefined)
+    }
+    await assert.rejects(client(impl).post('/proxy/notes', {}, { idempotencyKey: 'k-1' }), (error) => error.network)
+    assert.deepEqual(keys, ['k-1'])
+  }
 
   // A second network error is not tried again; a write without a key never is.
   const always = async (url, init) => {

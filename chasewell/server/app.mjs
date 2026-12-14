@@ -13,7 +13,7 @@ import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
 import { plainError } from './plainError.mjs'
-import { createTrutoClient, TrutoApiError } from './truto.mjs'
+import { createTrutoClient, neverSent, TrutoApiError } from './truto.mjs'
 import { createCallLog } from './underTheHood.mjs'
 import { handleEvent, verifySignature } from './webhooks.mjs'
 
@@ -157,7 +157,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     // Customers whose reminder history is incomplete: the screens say how many.
     const remindersMissing = joined.customers.filter((j) => j.contact && owing.has(j.customer.id) && reminders.missing.has(j.contact.id)).length
     const collections = {
-      ...buildCollections({ joined, invoices, remindersByContact: reminders.notes, today }),
+      ...buildCollections({ joined, invoices, remindersByContact: reminders.notes, historyMissing: reminders.missing, today }),
       capped,
       maxRecords: MAX_RECORDS,
       remindersMissing,
@@ -233,6 +233,17 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
         idempotencyKey,
       })
     } catch (error) {
+      // The connection dropped after the write may have reached Truto: keep the
+      // same key, so the next click gets the first write's note from Truto
+      // when it went through, and writes it when it did not.
+      if (error instanceof TrutoApiError && error.network && !neverSent(error.cause)) {
+        throw new AppError(
+          502,
+          'Couldn\'t confirm the note reached HubSpot: the connection to Truto dropped. Wait a minute, then mark as reminded again: Chasewell sends the same request, so HubSpot keeps one note.',
+          'unconfirmed',
+          error.message
+        )
+      }
       // Count a failure once, even when a double click failed twice on the same key.
       if ((failedReminders.get(baseKey) || 0) === failures) failedReminders.set(baseKey, failures + 1)
       if (error instanceof TrutoApiError) {

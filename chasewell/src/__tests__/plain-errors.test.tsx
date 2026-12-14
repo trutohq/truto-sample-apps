@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { api, ApiError } from '@/lib/api'
-import { connectErrorMessage } from '@/lib/connectError'
+import { connectErrorDetails, connectErrorMessage } from '@/lib/connectError'
 import { accountsFixture, collectionsFixture, renderApp, stubApi } from './fixtures'
 
 const APP_DOWN = "HubSpot isn't answering right now. That's on HubSpot's side, and your data is safe. Try again in a few minutes."
@@ -35,14 +35,43 @@ describe('when some reminder history could not load', () => {
     stubApi()
     vi.spyOn(api, 'collections').mockImplementation(async () => ({ ...collectionsFixture(), remindersMissing: 3 }))
     renderApp('/collections')
-    expect(await screen.findByText("Couldn't load the reminder history for 3 customers.")).toBeTruthy()
+    expect(await screen.findByText(/Couldn't load the reminder history for 3 customers\./)).toBeTruthy()
   })
 
   test('one customer is said in the singular', async () => {
     stubApi()
     vi.spyOn(api, 'collections').mockImplementation(async () => ({ ...collectionsFixture(), remindersMissing: 1 }))
     renderApp('/')
-    expect(await screen.findByText("Couldn't load the reminder history for 1 customer.")).toBeTruthy()
+    expect(await screen.findByText(/Couldn't load the reminder history for 1 customer\./)).toBeTruthy()
+  })
+
+  // Summit Smiles has never been reminded as far as Chasewell can read, but its notes failed to load.
+  const missingSummit = () => {
+    const data = collectionsFixture()
+    return { ...data, remindersMissing: 1, customers: data.customers.map((c) => (c.id === '1' ? { ...c, historyUnavailable: true } : c)) }
+  }
+
+  test('the note sits above the table, and the customer shows Unavailable, not Never', async () => {
+    stubApi()
+    vi.spyOn(api, 'collections').mockImplementation(async () => missingSummit())
+    renderApp('/collections')
+    const note = await screen.findByText(/Couldn't load the reminder history for 1 customer\./)
+    const firstRow = (await screen.findAllByText('Summit Smiles'))[0]
+    expect(note.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getAllByText(/^(Unavailable|Reminder history unavailable)$/).length).toBeGreaterThan(0)
+    // Pinecrest's notes loaded and hold none: it still says Never.
+    expect(screen.getAllByText(/^(Never|Never reminded)$/).length).toBeGreaterThan(0)
+  })
+
+  test('Not reminded leaves out a customer whose history could not load', async () => {
+    stubApi()
+    vi.spyOn(api, 'collections').mockImplementation(async () => missingSummit())
+    renderApp('/collections')
+    await screen.findAllByText('Summit Smiles')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Not reminded' }))
+    await waitFor(() => expect(screen.queryAllByText('Summit Smiles')).toHaveLength(0))
+    expect(screen.getAllByText('Pinecrest Implants').length).toBeGreaterThan(0)
   })
 
   test('nothing is said when all of it loaded', async () => {
@@ -62,6 +91,22 @@ describe('Refresh', () => {
     await user.click(await screen.findByRole('button', { name: 'Refresh' }))
     await waitFor(() => expect(api.collections).toHaveBeenCalledWith(true))
   })
+
+  for (const path of ['/', '/collections']) {
+    test(`Try again on ${path} reads the apps again too, like Refresh`, async () => {
+      stubApi()
+      const fixture = collectionsFixture()
+      vi.spyOn(api, 'collections').mockImplementation(async (fresh?: boolean) => {
+        if (fresh) return fixture
+        throw new ApiError(502, APP_DOWN, 'app_down')
+      })
+      renderApp(path)
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(api.collections).toHaveBeenCalledWith(true))
+      expect((await screen.findAllByText('Summit Smiles')).length).toBeGreaterThan(0)
+    })
+  }
 })
 
 describe('the "Couldn\'t connect" toast', () => {
@@ -94,5 +139,31 @@ describe('the "Couldn\'t connect" toast', () => {
     expect(await screen.findByText("Couldn't connect")).toBeTruthy()
     expect(await screen.findByText("Truto isn't answering right now. Your data is safe. Try again in a minute.")).toBeTruthy()
     expect(consoleError).toHaveBeenCalledWith('Connect failed:', raw)
+  })
+
+  test('Show details on the toast shows the raw words', async () => {
+    stubApi()
+    vi.spyOn(api, 'accounts').mockResolvedValue({ ...accountsFixture, apps: accountsFixture.apps.map((a) => ({ ...a, account: null })) })
+    const raw = new ApiError(502, "Truto isn't answering right now. Your data is safe. Try again in a minute.", 'truto_down', 'Truto answered 503 to POST /link-token')
+    vi.spyOn(api, 'linkToken').mockRejectedValue(raw)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderApp('/connections')
+    const user = userEvent.setup()
+    await user.click((await screen.findAllByRole('button', { name: 'Connect' }))[0])
+    // Toasts from earlier tests may still be on screen: wait for this one's button.
+    await waitFor(() => expect(api.linkToken).toHaveBeenCalled())
+    expect(screen.queryByText('Truto answered 503 to POST /link-token')).toBeNull()
+    await user.click(await screen.findByRole('button', { name: 'Show details' }))
+    const details = await screen.findByText('Truto answered 503 to POST /link-token')
+    // The same toast stays open, with the plain words above the raw ones.
+    const toast = details.closest('[data-sonner-toast]') as HTMLElement
+    expect(within(toast).getByText("Couldn't connect")).toBeTruthy()
+    expect(within(toast).getByText(/Truto isn't answering right now/)).toBeTruthy()
+  })
+
+  test('raw words of a Truto Link error keep its type', () => {
+    expect(connectErrorDetails(Object.assign(new Error('Token expired'), { error_type: 'invalid_token' }))).toBe('invalid_token: Token expired')
+    expect(connectErrorDetails('blocked')).toBe('blocked')
+    expect(connectErrorDetails(new ApiError(502, 'plain', 'truto_down'))).toBe('')
   })
 })
