@@ -8,6 +8,9 @@ import { Connections } from '@/pages/Connections'
 import { NotFound } from '@/pages/NotFound'
 import { Overview } from '@/pages/Overview'
 
+// Loaded on first visit: it carries the whole prompt and a Markdown renderer.
+const MakeThisForYourself = React.lazy(() => import('@/pages/MakeThisForYourself').then((m) => ({ default: m.MakeThisForYourself })))
+
 export function App() {
   const location = useLocation()
   React.useEffect(() => {
@@ -28,6 +31,14 @@ export function App() {
             <Route path="/collections" element={<Collections />} />
             <Route path="/agent" element={<Agent />} />
             <Route path="/connections" element={<Connections />} />
+            <Route
+              path="/make-this-for-yourself"
+              element={
+                <React.Suspense fallback={null}>
+                  <MakeThisForYourself />
+                </React.Suspense>
+              }
+            />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </motion.div>

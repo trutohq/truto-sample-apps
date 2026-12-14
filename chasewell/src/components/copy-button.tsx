@@ -17,6 +17,7 @@ export function CopyButton({
   variant = 'outline',
   size = 'sm',
   className,
+  onFailed,
 }: {
   text: string
   label?: string
@@ -24,6 +25,8 @@ export function CopyButton({
   variant?: 'outline' | 'default' | 'secondary' | 'ghost'
   size?: 'sm' | 'default' | 'lg'
   className?: string
+  // Called when the browser refuses the clipboard, so the page can offer another way.
+  onFailed?: () => void
 }) {
   const [copied, setCopied] = React.useState(false)
   const [failed, setFailed] = React.useState(false)
@@ -39,6 +42,7 @@ export function CopyButton({
       timer.current = setTimeout(() => setCopied(false), 2000)
     } catch {
       setFailed(true)
+      onFailed?.()
     }
   }
 

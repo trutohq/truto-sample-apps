@@ -94,6 +94,14 @@ The demo uses two connections, a few dozen API calls each time you open **Custom
 | Webhooks answer `401` | `TRUTO_WEBHOOK_SECRET` in `.env` is not the secret of the webhook that sends them. |
 | QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys and click **Save**. |
 
+## Make this for yourself
+
+[`SETUP.md`](SETUP.md) is a prompt that rebuilds this app on your own Truto account: every page, every Truto call, the errors to handle and a checklist to finish on. Paste it into your coding agent (Claude Code, Cursor or another) in an empty folder, with your Truto API key ready. The agent asks for your company name and a tenant id, and has you paste your API key into `.env` yourself, then builds and tests the app step by step.
+
+In the app, click **Make this for yourself** in the header. The page shows the prompt, with **Copy prompt** and **Download SETUP.md**.
+
+The prompt holds no token, MCP URL, account id or customer data: a test fails if it does, and another fails when the app makes a Truto call the prompt does not name.
+
 ## Use it for a client project
 
 - Run it in the client's own Truto team. See the [Truto docs](https://truto.one/docs/).
@@ -108,7 +116,7 @@ The demo uses two connections, a few dozen API calls each time you open **Custom
 ## The code
 
 - [`src/server.mjs`](src/server.mjs): the pages, the link token, the MCP servers and the webhook endpoint (Hono).
-- [`public/connect.js`](public/connect.js): the one browser script, which opens Truto Link.
+- [`public/connect.js`](public/connect.js): the browser script that opens Truto Link. [`public/setup.js`](public/setup.js) copies the prompt on **Make this for yourself**.
 - [`src/truto.mjs`](src/truto.mjs): a small client for the Truto API.
 - [`test/`](test): tests against a stand-in for the Truto API that refuses what the real API refuses. Run them with `npm test`.
 

@@ -4,7 +4,8 @@ import { Hono } from 'hono'
 import { APPS, contactsWithOpenInvoices, readHubSpotContact, readQuickBooksCustomer, readQuickBooksInvoice } from './integrations.mjs'
 import { createStore, storedAccount } from './store.mjs'
 import { createTrutoClient, redact, TrutoApiError } from './truto.mjs'
-import { agentPage, connectPage, customersPage } from './views.mjs'
+import { SETUP_HTML, SETUP_MD } from './setup.mjs'
+import { agentPage, connectPage, customersPage, setupPage } from './views.mjs'
 import { handleEvent, verifySignature } from './webhooks.mjs'
 
 // Every MCP server the app makes carries this name, so it can find and
@@ -14,6 +15,7 @@ export const MCP_EXPIRES_IN_DAYS = 7
 const MAX_RECORDS = 500
 
 const connectJs = await readFile(new URL('../public/connect.js', import.meta.url), 'utf8')
+const setupJs = await readFile(new URL('../public/setup.js', import.meta.url), 'utf8')
 
 export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log }) {
   const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep })
@@ -24,6 +26,13 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   const message = (error) => (error instanceof TrutoApiError ? error.message : `Something went wrong: ${error.message}`)
 
   app.get('/connect.js', (c) => c.body(connectJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
+
+  // Make this for yourself: the prompt that rebuilds this app. No Truto call.
+  app.get('/setup', (c) => c.html(setupPage({ markdown: SETUP_MD, html: SETUP_HTML })))
+  app.get('/setup.js', (c) => c.body(setupJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8' }))
+  app.get('/SETUP.md', (c) =>
+    c.body(SETUP_MD, 200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': 'attachment; filename="SETUP.md"' })
+  )
 
   // Connect apps. Truto is the source of truth for the tenant's accounts:
   // the page reads them, and webhooks keep the store current in between.
