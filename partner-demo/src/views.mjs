@@ -46,7 +46,7 @@ function layout(title, body, { script } = {}) {
   .status-reconnect { color: #a33; font-weight: 600; }
   .muted { color: #666; }
   .done { padding: 12px 16px; border-radius: 6px; background: #fff; border: 1px solid #e5e5e5; margin: 16px 0; }
-  nav { flex-wrap: wrap; }
+  nav { flex-wrap: wrap; row-gap: 0; }
   a.button { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 8px 16px; border: 1px solid #1a1a1a; border-radius: 6px; background: #fff; color: #1a1a1a; text-decoration: none; }
   a.button:hover { opacity: .85; }
   label { display: block; font-weight: 600; margin-bottom: 8px; }

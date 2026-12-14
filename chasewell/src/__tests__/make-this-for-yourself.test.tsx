@@ -10,7 +10,8 @@ describe('Make this for yourself', () => {
   test('shows the prompt, rendered, with its sections and the line on how to use it', async () => {
     stubApi()
     renderApp('/make-this-for-yourself')
-    expect(await screen.findByRole('heading', { level: 1, name: 'Make this for yourself' })).toBeTruthy()
+    // The page and its Markdown renderer load on first use, which takes longer than the default 1 s on a busy machine.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Make this for yourself' }, { timeout: 10_000 })).toBeTruthy()
     expect(screen.getByText('Paste it into your coding agent in an empty folder, with your Truto API key ready.')).toBeTruthy()
     // Every section of SETUP.md is on the page, as a heading.
     const sections = SETUP.split('\n').filter((line) => line.startsWith('## ')).map((line) => line.slice(3).trim())

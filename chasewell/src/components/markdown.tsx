@@ -4,9 +4,9 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 const components: Components = {
-  h1: ({ children }) => <h2 className="mt-0 mb-4 text-lg leading-7 font-semibold tracking-[-0.01em]">{children}</h2>,
-  h2: ({ children }) => <h3 className="mt-10 mb-3 border-t pt-6 text-[15px] leading-6 font-semibold">{children}</h3>,
-  h3: ({ children }) => <h4 className="mt-6 mb-2 text-[13px] leading-5 font-semibold">{children}</h4>,
+  h1: ({ children }) => <h2 className="mt-0 mb-4 text-lg leading-7 font-semibold tracking-[-0.01em] text-foreground">{children}</h2>,
+  h2: ({ children }) => <h3 className="mt-10 mb-3 border-t pt-6 text-[15px] leading-6 font-semibold text-foreground">{children}</h3>,
+  h3: ({ children }) => <h4 className="mt-6 mb-2 text-[13px] leading-5 font-semibold text-foreground">{children}</h4>,
   p: ({ children }) => <p className="my-3">{children}</p>,
   ul: ({ children, className }) => (
     <ul className={className?.includes('contains-task-list') ? 'my-3 space-y-1.5 pl-0' : 'my-3 list-disc space-y-1.5 pl-5'}>{children}</ul>

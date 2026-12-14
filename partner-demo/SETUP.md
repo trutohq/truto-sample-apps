@@ -9,7 +9,7 @@ A developer can follow this file by hand too. Every step says what to build and 
 Ask the person three things, and wait for the answers:
 
 1. **Their company name.** The app shows it in the header and the page titles. Use it wherever this file says `<YOUR_COMPANY>`. If they have none, use `Northwind Dental`, a dental lab, the sample business this file uses.
-2. **Their Truto API token.** If they have none, help them get one (section 2). Write it only into `.env` as `TRUTO_API_TOKEN=<YOUR_TRUTO_API_KEY>`. Never print it, log it, commit it or paste it into chat or code.
+2. **Whether they have a Truto API token.** If they have none, help them get one (section 2). Do not ask for the token itself. Make `.env` from `.env.example`, and ask them to paste the token into it themselves, as `TRUTO_API_TOKEN=<YOUR_TRUTO_API_KEY>`. Never print the token, log it, commit it or put it in code.
 3. **A tenant id** for the demo user, such as `northwind-dental`. Use it wherever this file says `<YOUR_TENANT_ID>`. Every app the user connects is stored under it.
 
 Then build in the order of section 10, and run the tests after each step.
@@ -65,7 +65,7 @@ Node.js 22.12 or later. ES modules (`"type": "module"`). No build step and no fr
 | Part | Package and version |
 |---|---|
 | Server | `hono` 5.0.1, `@hono/node-server` 2.1.11 |
-| Markdown (for the **Make this for yourself** page only) | `marked` |
+| Markdown (for the optional **Make this for yourself** page only) | `marked` 18.4.1 |
 | Connect, in the browser | `https://esm.sh/@truto/truto-link-sdk@1.3.6` |
 | Tests | Node's own `node:test` and `node:assert` |
 
@@ -126,6 +126,7 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 
 Details:
 
+- **Apps.** The integration names are `hubspot` (Proxy resource `contacts`) and `quickbooks` (Proxy resources `customers` and `invoices`). An account's `integration.name` is one of these.
 - **Caps.** Contacts, customers and invoices each stop at 500 records.
 - **HubSpot asks.** HubSpot returns only email, first and last name unless the call names more properties. The join needs `company`, so name it.
 - **The three Proxy lists** run at the same time.
@@ -134,7 +135,7 @@ Details:
 
 ## 6. Errors, and what the page shows
 
-Every Truto error becomes "Truto answered {status} to {METHOD} {path}: {Truto's message or error}", shown in a red note on the page. It never holds the token, a link token or an MCP URL.
+Every Truto error becomes "Truto answered {status} to {METHOD} {path}: {detail}", shown in a red note on the page. The detail is the JSON body's `message`, else its `error`, else the body as text. Keep the body's `truto_error_code` on the error to decide on a retry. It never holds the token, a link token or an MCP URL.
 
 | Truto answers | What the server does | What the page shows |
 |---|---|---|
@@ -156,14 +157,14 @@ The app's own answers:
 | Route | Answer |
 |---|---|
 | `GET /` | **Connect apps.** Reads `GET /integrated-account` each time (Truto is the source of truth, webhooks keep the store current in between), saves each account in the store, then lists them. An account Truto calls `needs_reauth` shows as "Reconnect". On a Truto error, the page still lists the stored accounts, with the error, status 502. |
-| `GET /connect.js` | `public/connect.js`, read once at start, as `text/javascript; charset=utf-8`. |
+| `GET /connect.js` | `public/connect.js`, read once at start, as `text/javascript; charset=utf-8`. On a click it posts to `/api/link-token`, then runs `await authenticate(link_token, { integration })` with `import authenticate from 'https://esm.sh/@truto/truto-link-sdk@1.3.6'` and `integration` `hubspot` or `quickbooks`, then reloads the page. A rejection equal to `'closed'` means the user closed Truto Link: show nothing. Show any other rejection under the buttons. |
 | `POST /api/link-token` | `{ link_token }`. |
 | `GET /customers` | **Customers.** |
 | `GET /agent` | **Agent access.** |
 | `POST /api/mcp` | A form post. Creates the servers and answers the Agent access page with the snippets, with `Cache-Control: no-store`. |
 | `POST /api/mcp/delete` | A form post. Deletes this app's servers on every account of the tenant. Answers "Deleted 2 MCP servers." or "No MCP servers to delete." |
 | `POST /webhooks/truto` | Section 8. |
-| `GET /setup`, `GET /setup.js`, `GET /SETUP.md` | **Make this for yourself:** this file, rendered, with Copy and Download. Optional. |
+| `GET /setup`, `GET /setup.js`, `GET /SETUP.md` | **Make this for yourself**, optional. Copy this file into the project as `SETUP.md`. `/setup` renders it with `marked`, with raw HTML escaped, and keeps the text in a hidden `textarea`. `/setup.js` (`public/setup.js`, as `text/javascript; charset=utf-8`) shows a **Copy prompt** button that copies the text; when the clipboard refuses, it shows the `textarea` selected, with "Press Ctrl C to copy the prompt". `/SETUP.md` sends the file as a download. |
 
 The server listens on `127.0.0.1`, never `0.0.0.0`.
 
@@ -177,6 +178,7 @@ MCP snippets, one key per server, `{integration}-{first 8 characters of the acco
 ## 8. Webhooks
 
 - Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`.
+- The body is `{ "id": "<event id>", "event": "integrated_account:active", "payload": { "id": "<account id>", "tenant_id": "<tenant>", "integration": { "name": "hubspot", "label": "HubSpot" }, ... } }`, the same account shape as `GET /integrated-account`.
 - Drop a repeat delivery of the same event `id` (keep the last 500 ids).
 - `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant.
 - The store is `.data/accounts.json`, written with mode 0600. It keeps `{ id, integration, label, status, updated_at }` per account, and nothing secret.
@@ -257,7 +259,7 @@ Check each with the person's real Truto account:
 - [ ] **Customers** lists contacts with unpaid invoices from the person's own data. If none match, add a HubSpot contact with the email of a QuickBooks sandbox customer that has an open invoice.
 - [ ] **Create MCP servers** shows the Claude Code and Cursor setup. Clicking it again replaces the servers; it does not add more. `claude mcp add …` works, and the agent can read but not write.
 - [ ] **Delete MCP servers** removes them.
-- [ ] With the webhook set up, disconnecting an app in Truto shows **Reconnect** after a reload.
+- [ ] With the webhook set up, deleting an account in Truto removes it from **Connect apps** after a reload.
 - [ ] A request to `/api/link-token` through the tunnel gets 403.
 - [ ] A wrong token in `.env` shows "Truto answered 401" on **Connect apps**.
 - [ ] At 375 px and 800 px wide, nothing scrolls sideways.

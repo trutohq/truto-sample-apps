@@ -9,7 +9,7 @@ A developer can follow this file by hand too. Every step says what to build and 
 Ask the person three things, and wait for the answers:
 
 1. **Their company name.** The app shows it in the sidebar and signs the reminder emails with it. Use it wherever this file says `<YOUR_COMPANY>`. If they have none, use `Northwind Dental`, a dental lab, the sample business this file uses.
-2. **Their Truto API token.** If they have none, help them get one (section 2). Write it only into `.env` as `TRUTO_API_TOKEN=<YOUR_TRUTO_API_KEY>`. Never print it, log it, commit it or paste it into chat or code.
+2. **Whether they have a Truto API token.** If they have none, help them get one (section 2). Do not ask for the token itself. Make `.env` from `.env.example`, and ask them to paste the token into it themselves, as `TRUTO_API_TOKEN=<YOUR_TRUTO_API_KEY>`. Never print the token, log it, commit it or put it in code.
 3. **A tenant id** for their workspace, such as `northwind-dental`. Use it wherever this file says `<YOUR_TENANT_ID>`. Every app they connect is stored under it.
 
 Then build in the order of section 11, and run the tests after each step.
@@ -71,9 +71,10 @@ Node.js 22.12 or later. ES modules everywhere (`"type": "module"`).
 | Styles | `tailwindcss` and `@tailwindcss/vite` ^4.3.5, `tw-animate-css`, `class-variance-authority`, `clsx`, `tailwind-merge`, `@fontsource-variable/inter` ^5.3.1 |
 | Parts | `radix-ui` ^1.8.4, `cmdk` ^1.1.1, `sonner` ^2.0.8, `lucide-react` ^1.90.0, `simple-icons` ^16.40.0 |
 | Motion | `motion` ^15.0.2, `gsap` ^3.15.1, `@gsap/react` ^2.1.2, `@number-flow/react` ^0.6.2 |
-| Connect | `@truto/truto-link-sdk` 1.3.6 |
+| Connect | `@truto/truto-link-sdk` 1.3.6: `await authenticate(link_token, { integration, noBack: true })` with `import authenticate from '@truto/truto-link-sdk'`. A rejection equal to `'closed'` means the person closed Truto Link: show nothing. Else toast "Connected" and read the accounts again. |
 | Tests | `vitest` ^5.1.2, `jsdom` ^31.2.0, `@testing-library/react` ^16.3.3, `@testing-library/dom` ^10.4.2, `@testing-library/user-event` ^14.6.15 |
-| Lint | `eslint` ^10.16.0, `typescript-eslint` |
+| Types | `@types/react` ^19.3.3, `@types/react-dom` ^19.3.0 |
+| Lint | `eslint` ^10.16.0, `typescript-eslint` ^8.75.0, `eslint-plugin-react-hooks` ^7.1.1 |
 
 Put `hono` and `@hono/node-server` in `dependencies`, the rest in `devDependencies`.
 
@@ -83,6 +84,8 @@ Put `hono` and `@hono/node-server` in `dependencies`, the rest in `devDependenci
 .env.example        TRUTO_API_TOKEN, TRUTO_WEBHOOK_SECRET, DEMO_TENANT_ID, BUSINESS_NAME
 .gitignore          .env .data/ node_modules/ dist/ *.tsbuildinfo
 index.html          sets the theme class before the page draws
+tsconfig.json       strict, noEmit, jsx react-jsx, moduleResolution bundler, types vite/client, paths @/* → ./src/*; includes src and shared, excludes src/__tests__
+eslint.config.js    typescript-eslint recommended and react-hooks, for src
 vite.config.ts      React, Tailwind, alias @ → ./src, proxy /api and /webhooks to 127.0.0.1:3001
 vitest.config.ts    jsdom, src/**/*.test.{ts,tsx}
 server/
@@ -133,7 +136,7 @@ Scripts in `package.json`:
 | `BUSINESS_NAME` | `<YOUR_COMPANY>` | |
 | `TRUTO_WEBHOOK_SECRET` | empty | Empty refuses every webhook. Warn once at start. |
 | `DATA_FILE` | `.data/accounts.json` | |
-| `PORT` | `3000` | |
+| `PORT` | `3000` | Under `npm start`, the pages and the API share this port. Under `npm run dev` and `npm run demo`, the pages are on 3000 and the API on 3001. |
 
 ## 5. Every Truto call
 
@@ -188,7 +191,7 @@ The server answers the browser with `{ error, code }`. The page shows `error` as
 | 403 or `MISSING_SCOPES` on the note write | 502 with `code: "missing_scope"`. | "Couldn't write the note to HubSpot. … HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for." |
 | Network error | 502. | "Chasewell's server is not reachable. Check that it is running." when the browser cannot reach the server. |
 
-Error messages read "Truto answered {status} to {METHOD} {path}: {Truto's message or error}". They never hold the token, a link token or an MCP URL.
+Error messages read "Truto answered {status} to {METHOD} {path}: {detail}", where the detail is the JSON body's `message`, else its `error`, else the body as text. Keep the body's `truto_error_code` on the error to decide on a retry. They never hold the token, a link token or an MCP URL.
 
 The app's own answers:
 
@@ -206,7 +209,7 @@ The app's own answers:
 | `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time: Truto is the source of truth, webhooks keep the store current in between. |
 | `POST /api/link-token` | Body `{}` or `{ integrated_account_id }`. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
 | `GET /api/collections` | Section 8's data, with `Cache-Control: no-store`. |
-| `POST /api/customers/:id/reminders` | Writes the note. Uses the data from the last 10 minutes, else reads again. Answers `{ note, lastReminder }`. |
+| `POST /api/customers/:id/reminders` | `:id` is the QuickBooks customer's `Id`. Writes the note. Uses the data from the last 10 minutes, else reads again. Answers `{ note: { id, text, at }, lastReminder }`, where `lastReminder` is the newest reminder's ISO time. |
 | `POST /api/mcp` | Creates the servers for every active account. Answers `{ servers: [{ key, integration, url }], expiresAt, expiresInDays: 7, snippets: { claudeCode, cursor } }` with `Cache-Control: no-store`. |
 | `DELETE /api/mcp` | Deletes this app's servers. Answers `{ deleted }`. |
 | `GET /api/under-the-hood` | `{ requests: [...] }`, the last 25, newest first. |
@@ -226,17 +229,18 @@ MCP snippets:
 
 - **Join by email.** A QuickBooks customer matches the HubSpot contact with the same email, case-insensitive. When two QuickBooks customers share an email, leave both out and list them in `leftOut`, only if they owe money. The screens say: "Left out: A and B. These customers share an email with another QuickBooks customer, so Chasewell can't tell which HubSpot contact is theirs. Give each customer its own email in QuickBooks to include them."
 - **Days overdue** count whole days in UTC from the due date to today.
-- **Ageing buckets:** "Not yet due" (weight 0), "1–30 days" (1), "31–60 days" (1.5), "60+ days" (2).
+- **Ageing buckets:** "Not yet due" (0 days or fewer, weight 0), "1–30 days" (1), "31–60 days" (1.5, 60 days included), "60+ days" (61 days and more, 2).
 - **Chase first:** the 5 customers with the highest score (the sum of balance × weight), then the most days overdue.
 - **Tone:** up to 30 days overdue "Friendly", up to 60 "Firm", else "Final notice".
 - **Reminder email subjects:** "A friendly reminder: {amount} to {company}", "Overdue: {amount} to {company}", "Final notice: {amount} overdue to {company}". The body has a greeting, an opening (the final one states the oldest invoice's real age), the invoice lines, "Total due", the ask, a close, then `<YOUR_COMPANY>` and "Accounts team".
 - **Trend:** 8 points a week apart, today last. An invoice counts its total before its `LastUpdatedTime` and its balance from then. A future-dated invoice counts from today. The change is today against 30 days ago, or none.
-- **Insight line:** "3 customers hold 58% of what's overdue." then "Start with {name}, last reminded 12 days ago." or "never reminded". When everyone overdue was reminded today: "Everyone overdue was reminded today." When nothing is overdue: "Nothing is overdue yet."
+- **Insight line:** "3 customers hold 58% of what's overdue.", where the count is the fewest customers, largest overdue first, who together hold at least half of it (one customer: "{name} holds 62% of what's overdue."). The start is the first in Chase first's order, then the other overdue customers, who was not reminded today: "Start with {name}, last reminded 12 days ago." or "never reminded". When everyone overdue was reminded today: "Everyone overdue was reminded today." When nothing is overdue: "Nothing is overdue yet."
 - **Money** in en-US currency format. **Dates** as "11 Dec 2026", in UTC.
 
 ## 9. Webhooks
 
 - Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`.
+- The body is `{ "id": "<event id>", "event": "integrated_account:active", "payload": { "id": "<account id>", "tenant_id": "<tenant>", "integration": { "name": "hubspot", "label": "HubSpot" }, ... } }`, the same account shape as `GET /integrated-account`. The integration names are `hubspot` and `quickbooks`.
 - Drop a repeat delivery of the same event `id` (keep the last 500 ids).
 - `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant.
 - The store is `.data/accounts.json`, written with mode 0600. It keeps `{ id, integration, label, status, updated_at }` per account, and nothing secret.
@@ -360,7 +364,7 @@ Check each with the person's real Truto account:
 - [ ] **Copy the reminder email** copies a subject and body signed with `<YOUR_COMPANY>`.
 - [ ] **Create MCP servers** shows the Claude Code and Cursor setup. Clicking it again replaces the servers; it does not add more. `claude mcp add …` works, and the agent can read but not write.
 - [ ] **Delete MCP servers** removes them.
-- [ ] With the webhook set up, disconnecting an app in Truto shows **Reconnect** without a reload of Truto data.
+- [ ] With the webhook set up, deleting an account in Truto shows that app as not connected on **Connections** after a reload.
 - [ ] A request to `/api/accounts` through the tunnel gets 403.
 - [ ] A wrong token in `.env` shows "Truto answered 401" on the page.
 - [ ] At 375 px and 800 px wide, nothing scrolls sideways, in both themes.
