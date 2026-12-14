@@ -11,30 +11,32 @@ export const QUICKBOOKS_ACCOUNT_ID = '2ca2f402-8294-48d6-af4a-f9f368f4d896'
 const DAY = 86_400_000
 const shift = (today, days) => new Date(Date.parse(`${today}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 
-// [QuickBooks customer, HubSpot contact or null, invoices as [number, amount, days overdue (negative: due in)]]
+// [QuickBooks customer, HubSpot contact or null, invoices as [number, amount, days overdue (negative: due in), paid days ago]]
+// A paid invoice has the amount as its total, a balance of 0, and its last
+// update on the day it was paid, so the Overview's trend has a past to show.
 const BOOK = [
   [{ name: 'Brightside Family Dentistry', email: 'maya.patel@brightsidedental.example', phone: '(503) 555-0142' },
-    { first: 'Maya', last: 'Patel', title: 'Practice owner' }, [['1015', 954.75, 72], ['1031', 1240, 18]]],
+    { first: 'Maya', last: 'Patel', title: 'Practice owner' }, [['1015', 954.75, 72], ['1031', 1240, 18], ['1005', 1150, 20, 5]]],
   [{ name: 'Cedar Grove Orthodontics', email: 'LUCAS.MOREAU@CedarGroveOrtho.example', phone: '(503) 555-0187' },
-    { first: 'Lucas', last: 'Moreau', title: 'Office manager', email: 'lucas.moreau@cedargroveortho.example' }, [['1022', 3480, 45]]],
+    { first: 'Lucas', last: 'Moreau', title: 'Office manager', email: 'lucas.moreau@cedargroveortho.example' }, [['1022', 3480, 45], ['1003', 1600, 35, 22]]],
   [{ name: 'Lakeview Pediatric Dental', email: 'anna.kowalski@lakeviewkids.example' },
     { first: 'Anna', last: 'Kowalski', title: 'Practice manager' }, [['1027', 610.2, 24], ['1040', 1890, -12]]],
   [{ name: 'Summit Smiles Dental Group', email: 'billing@summitsmiles.example', phone: '(206) 555-0119' },
-    { first: 'Priya', last: 'Raman', title: 'Accounts payable lead' }, [['1009', 5120, 96]]],
+    { first: 'Priya', last: 'Raman', title: 'Accounts payable lead' }, [['1009', 5120, 96], ['1001', 2400, 50, 8]]],
   [{ name: 'Harbor Smiles Downtown', email: 'accounts@harborsmiles.example' }, null, [['1026', 1310, 28]]],
   [{ name: 'Harbor Smiles Eastside', email: 'Accounts@HarborSmiles.example' }, null, [['1030', 845.5, 15]]],
   [{ name: 'Oakridge Endodontics', email: 'james.whitfield@oakridgeendo.example' },
-    { first: 'James', last: 'Whitfield', title: 'Endodontist' }, [['1035', 780, 9]]],
+    { first: 'James', last: 'Whitfield', title: 'Endodontist' }, [['1035', 780, 9], ['1008', 900, 55, 38]]],
   [{ name: 'Riverside Dental Care' }, null, [['1029', 1325.5, 33]]],
   [{ name: 'Willow Creek Dental', email: 'hello@willowcreekdental.example' },
     { first: 'Sofia', last: 'Alvarez', title: 'Office manager' }, [['1038', 2215, -20]]],
   [{ name: 'Pinecrest Implant Center', email: 'dr.okafor@pinecrestimplants.example', phone: '(971) 555-0164' },
-    { first: 'Chidi', last: 'Okafor', title: 'Lead surgeon' }, [['1018', 4050, 64], ['1033', 925, 22]]],
+    { first: 'Chidi', last: 'Okafor', title: 'Lead surgeon' }, [['1018', 4050, 64], ['1033', 925, 22], ['1002', 1850, 40, 15]]],
   [{ name: 'Maple Street Dentistry', email: 'frontdesk@maplestreetdds.example' },
-    { first: 'Grace', last: 'Lindqvist', title: 'Front desk' }, [['1012', 0, 80]]],
+    { first: 'Grace', last: 'Lindqvist', title: 'Front desk' }, [['1012', 640, 80, 85]]],
   [{ name: 'Bayview Cosmetic Dentistry', email: 'nina.hart@bayviewcosmetic.example' },
-    { first: 'Nina', last: 'Hart', title: 'Practice owner' }, [['1037', 1560, 3]]],
-  [{ name: 'Northgate Family Dental', email: 'ops@northgatefamily.example' }, null, [['1024', 2890, 52]]],
+    { first: 'Nina', last: 'Hart', title: 'Practice owner' }, [['1037', 1560, 3], ['1006', 980, 30, 26]]],
+  [{ name: 'Northgate Family Dental', email: 'ops@northgatefamily.example' }, null, [['1024', 2890, 52], ['1007', 1400, 70, 45]]],
   [{ name: 'Silverline Dental Studio', email: 'tom@silverlinestudio.example' },
     { first: 'Tom', last: 'Becker', title: 'Owner' }, [['1004', 450, 118]]],
 ]
@@ -120,17 +122,22 @@ export function northwindSeed({ today }) {
       ...(customer.email ? { PrimaryEmailAddr: { Address: customer.email } } : {}),
       ...(customer.phone ? { PrimaryPhone: { FreeFormNumber: customer.phone } } : {}),
     })
-    for (const [number, amount, late] of list) {
+    for (const [number, amount, late, paidDaysAgo] of list) {
+      const paid = paidDaysAgo !== undefined
       invoices.push({
         Id: String(100 + Number(number) - 1000),
         DocNumber: number,
         TxnDate: shift(today, -late - 30),
         DueDate: shift(today, -late),
-        TotalAmt: amount || 640,
-        Balance: amount,
+        TotalAmt: amount,
+        Balance: paid ? 0 : amount,
+        MetaData: {
+          CreateTime: `${shift(today, -late - 30)}T09:00:00-08:00`,
+          LastUpdatedTime: `${shift(today, paid ? -paidDaysAgo : -late - 30)}T09:00:00-08:00`,
+        },
         CurrencyRef: { value: 'USD', name: 'United States Dollar' },
         CustomerRef: { value: id, name: customer.name },
-        Line: invoiceLines(number, amount || 640),
+        Line: invoiceLines(number, amount),
       })
     }
     if (contact) {

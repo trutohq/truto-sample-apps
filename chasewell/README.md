@@ -14,7 +14,7 @@ Your code does not store a token, refresh a token or page through an app's API. 
 
 | Screen | What it does | Truto part it uses |
 |---|---|---|
-| **Overview** | What Northwind Dental is owed, how much is overdue and how many clinics owe it. A one-line insight worked out from the numbers ("3 customers hold 58% of what's overdue. Start with Summit Smiles Dental Group…"), the ageing of open invoices (not yet due, 1–30, 31–60 and 60+ days overdue), and the 5 customers to chase first, each with a one-click **Remind**. | Proxy API (reads) |
+| **Overview** | What Northwind Dental is owed, how much is overdue and how many clinics owe it, with the balance over the last 8 weeks and its change in 30 days. A one-line insight worked out from the numbers ("3 customers hold 58% of what's overdue. Start with Summit Smiles Dental Group…"), the ageing of open invoices (not yet due, 1–30, 31–60 and 60+ days overdue; click a segment to open those customers in Collections), and the 5 customers to chase first, each with a one-click **Remind**. | Proxy API (reads) |
 | **Collections** | Every customer who owes money, with search, sorting and filters (ageing, reminded or not, in HubSpot or not). Select several customers and click **Remind selected**. Click a row to see the HubSpot contact, each open QuickBooks invoice and what it was for, and the reminder history. | Proxy API (reads) |
 | **Reminder** (in the side panel) | The reminder as an email (From, To, Subject and body), made from the open invoices. Its suggested tone gets firmer with age, and you can switch it: Friendly, Firm or Final. **Copy email** puts it on the clipboard. **Mark as reminded** writes a note on the HubSpot contact. | Proxy API (one write) |
 | **AI agent** | Creates one read-only MCP server for each connected app and shows the setup for Claude Code and Cursor, with questions to ask. | Per-account MCP servers |
@@ -141,6 +141,8 @@ AI agent ── MCP (one read-only server per connected account) ──> api.tru
 - If more than one QuickBooks customer has the same email, Chasewell cannot tell which one the contact is. It leaves those customers out, and Overview and Collections name the ones who owe money, with the reason. Give each customer its own email in QuickBooks to bring them back.
 - A customer who owes money but has no HubSpot contact still shows, marked **Not in HubSpot**. You can copy their reminder, but not mark it as sent, because there is no contact to write the note on.
 - The join is in [`server/collections.mjs`](server/collections.mjs), with the ageing buckets and the "chase first" order: the customers with the most overdue money first, where older money counts for more.
+- The ageing bar on Overview groups customers the way the Collections filter does: by their oldest open invoice. So a segment's amount and customer count match the list its click opens.
+- The 8-week line on Overview is estimated from invoice dates, with no extra calls. QuickBooks keeps no paid date, so Chasewell takes an invoice's last-updated time as the day its balance changed: before that day it counts the invoice's total, from that day its balance. An invoice edited after it was paid counts as unpaid until the edit. An invoice with no last-updated time counts at its balance from its issue date.
 
 ### Reminder notes
 
