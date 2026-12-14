@@ -10,7 +10,8 @@ export interface AppConnection {
 }
 
 export interface AccountsResponse {
-  workspace: { name: string; tenantId: string }
+  // demo: the server runs on sample data (`npm run demo`), not real accounts.
+  workspace: { name: string; tenantId: string; demo?: boolean }
   apps: AppConnection[]
 }
 

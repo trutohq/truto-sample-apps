@@ -145,7 +145,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   app.get('/api/accounts', async (c) => {
     const accounts = await tenantAccounts()
     return c.json({
-      workspace: { name: config.businessName, tenantId: config.tenantId },
+      // demo: true only under `npm run demo` (sample data, no real accounts).
+      workspace: { name: config.businessName, tenantId: config.tenantId, demo: config.demo === true },
       apps: APPS.map((a) => {
         const account = accounts.find((x) => x.integration?.name === a.integration)
         return { ...a, account: account ? { id: account.id, status: statusOf(account) } : null }

@@ -10,6 +10,7 @@ import { createApp } from '../server/app.mjs'
 import { MCP_SERVER_NAME } from '../server/mcp.mjs'
 import { NOTES_PER_CONTACT } from '../server/hubspot.mjs'
 import { verifySignature } from '../server/webhooks.mjs'
+import { reminderEmail } from '../shared/reminder.mjs'
 
 const SECRET = 'webhook-secret'
 const TODAY = '2026-12-11'
@@ -85,6 +86,93 @@ describe('connections', () => {
     const refused = await post('/api/link-token', { integrated_account_id: 'someone-elses' })
     assert.equal(refused.status, 404)
     assert.equal(callsTo('POST', '/link-token').length, 1)
+  })
+})
+
+describe('demo mode', () => {
+  test('a real workspace is not marked demo', async () => {
+    const { body } = await get('/api/accounts')
+    assert.equal(body.workspace.demo, false)
+  })
+
+  test('the demo\'s workspace is marked demo', async () => {
+    const demo = createApp({
+      config: { token: VALID_TOKEN, apiUrl: fake.url, tenantId: 'northwind-dental', businessName: 'Northwind Dental', webhookSecret: SECRET, dataFile, demo: true },
+      now: () => NOW,
+      log: () => {},
+    })
+    const body = await demo.request('/api/accounts', { headers: LOCAL }).then((r) => r.json())
+    assert.equal(body.workspace.demo, true)
+  })
+})
+
+// The Final email states each customer's real days overdue, worked out here
+// from the due dates Truto returned, not from the app.
+const DAY_MS = 86_400_000
+const daysLate = (dueDate) => Math.round((Date.parse(`${TODAY}T00:00:00Z`) - Date.parse(`${dueDate}T00:00:00Z`)) / DAY_MS)
+const dueDaysAgo = (days) => new Date(Date.parse(`${TODAY}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10)
+
+function checkFinalEmails(collections, sender) {
+  assert.ok(collections.customers.length > 0)
+  for (const customer of collections.customers) {
+    const oldest = Math.max(...customer.invoices.map((i) => daysLate(i.dueDate)))
+    const email = reminderEmail({ customer: { name: customer.name, firstName: customer.contact?.firstName }, invoices: customer.invoices, sender, tone: 'final' })
+    assert.doesNotMatch(email.body, /more than 60 days/, customer.name)
+    const unit = oldest === 1 ? 'day' : 'days'
+    if (oldest <= 0) assert.match(email.body, /still unpaid:/, customer.name)
+    else if (customer.invoices.length === 1) assert.ok(email.body.includes(`is now ${oldest} ${unit} overdue and still unpaid:`), `${customer.name}: ${email.body}`)
+    else assert.ok(email.body.includes(`The oldest is now ${oldest} ${unit} overdue:`), `${customer.name}: ${email.body}`)
+  }
+}
+
+describe('final reminder email', () => {
+  test('with the demo data, names each customer\'s real days overdue', async () => {
+    const { body } = await get('/api/collections')
+    checkFinalEmails(body, 'Northwind Dental')
+    // Bayview's only invoice is 3 days late, not 60.
+    const bayview = byName(body, 'Bayview Cosmetic Dentistry')
+    const email = reminderEmail({ customer: { name: bayview.name }, invoices: bayview.invoices, sender: 'Northwind Dental', tone: 'final' })
+    assert.match(email.body, /is now 3 days overdue and still unpaid:/)
+  })
+
+  test('with a real business\'s books, names each customer\'s real days overdue', async () => {
+    const [hub, qb] = northwindSeed({ today: TODAY })
+    const people = [
+      ['Barnett Design', 'ap@barnett.example', [['1012', 1, 410]]],
+      ['Kim & Ortega Law', 'billing@kimortega.example', [['2001', 14, 1200]]],
+      ['Greenleaf Cafe', 'owner@greenleaf.example', [['3001', 45, 300], ['3002', 9, 75.5]]],
+      ['Halvorsen Freight', 'ar@halvorsen.example', [['4001', 75, 9800], ['4002', 30, 120], ['4003', 1, 60]]],
+    ]
+    const customers = people.map(([name, email], i) => ({ Id: String(i + 1), DisplayName: name, PrimaryEmailAddr: { Address: email } }))
+    const invoices = people.flatMap(([name], i) =>
+      people[i][2].map(([number, late, amount]) => ({
+        Id: number,
+        DocNumber: number,
+        TxnDate: dueDaysAgo(late + 30),
+        DueDate: dueDaysAgo(late),
+        TotalAmt: amount,
+        Balance: amount,
+        MetaData: { CreateTime: `${dueDaysAgo(late + 30)}T09:00:00-05:00`, LastUpdatedTime: `${dueDaysAgo(late + 30)}T09:00:00-05:00` },
+        CurrencyRef: { value: 'USD', name: 'United States Dollar' },
+        CustomerRef: { value: String(i + 1), name },
+        Line: [{ Id: '1', LineNum: 1, DetailType: 'SalesItemLineDetail', Amount: amount, Description: 'Services', SalesItemLineDetail: { ItemRef: { value: '1', name: 'Services' }, Qty: 1 } }],
+      }))
+    )
+    const contacts = people.map(([name, email], i) => ({ id: String(700 + i), properties: { email, firstname: name.split(' ')[0], lastname: 'Contact', company: name } }))
+    await start({ accounts: [{ ...hub, data: { contacts, notes: [] } }, { ...qb, data: { customers, invoices } }] })
+
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.deepEqual(body.customers.map((c) => c.name).sort(), people.map(([name]) => name).sort())
+    checkFinalEmails(body, 'Barnett & Co Accounting')
+    const final = (name) => {
+      const c = byName(body, name)
+      return reminderEmail({ customer: { name: c.name }, invoices: c.invoices, sender: 'Barnett & Co Accounting', tone: 'final' }).body
+    }
+    assert.match(final('Barnett Design'), /is now 1 day overdue and still unpaid:/)
+    assert.match(final('Kim & Ortega Law'), /is now 14 days overdue and still unpaid:/)
+    assert.match(final('Greenleaf Cafe'), /The oldest is now 45 days overdue:/)
+    assert.match(final('Halvorsen Freight'), /The oldest is now 75 days overdue:/)
   })
 })
 
