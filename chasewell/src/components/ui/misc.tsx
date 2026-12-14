@@ -55,7 +55,7 @@ export function Tooltip({ content, children, side }: { content: React.ReactNode;
         <TooltipPrimitive.Content
           side={side}
           sideOffset={6}
-          className="z-[60] max-w-72 rounded-md border border-border-strong bg-popover px-2 py-1 text-xs text-foreground shadow-pop animate-in fade-in-0 zoom-in-95 duration-150"
+          className="z-[60] max-w-72 rounded-md border border-border-strong bg-popover px-2 py-1 text-xs text-foreground shadow-[0_2px_8px_rgb(0_0_0/0.18)] animate-in fade-in-0 zoom-in-95 duration-150"
         >
           {content}
         </TooltipPrimitive.Content>

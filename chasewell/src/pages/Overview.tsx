@@ -143,9 +143,52 @@ export function ageingSegments(data: Collections) {
   })
 }
 
-// The smallest share of the bar a legend item can sit under: at the narrowest
-// sm width it still holds an amount such as "$999,999.99".
-const MIN_ALIGNED_SHARE = 0.16
+const LEGEND_GAP = 16
+
+// Where each ageing legend item goes so it starts under its own segment: the
+// segment's left edge, moved right only as far as the item before it needs,
+// and back left only as far as the items after it need. Null when the items do
+// not fit side by side, or before the browser has laid the bar out.
+export function legendPositions(starts: number[], widths: number[], width: number, gap = LEGEND_GAP) {
+  if (!(width > 0) || widths.some((w) => !(w > 0))) return null
+  if (widths.reduce((s, w) => s + w, 0) + gap * (widths.length - 1) > width) return null
+  const lefts = starts.map((s) => Math.max(0, s))
+  for (let i = 1; i < lefts.length; i++) lefts[i] = Math.max(lefts[i], lefts[i - 1] + widths[i - 1] + gap)
+  for (let i = lefts.length - 1; i >= 0; i--) lefts[i] = Math.min(lefts[i], i === lefts.length - 1 ? width - widths[i] : lefts[i + 1] - gap - widths[i])
+  return lefts.map((l) => Math.round(l))
+}
+
+// Measures the bar and the legend, and places the legend with legendPositions.
+function useLegendLayout(keys: string[]) {
+  const bar = React.useRef<HTMLElement>(null)
+  const legend = React.useRef<HTMLUListElement>(null)
+  const [layout, setLayout] = React.useState<{ lefts: number[]; height: number } | null>(null)
+  const signature = keys.join()
+  React.useLayoutEffect(() => {
+    const ul = legend.current
+    const nav = bar.current
+    if (!ul || !nav || typeof ResizeObserver === 'undefined') return
+    const place = () => {
+      const segments = new Map([...nav.querySelectorAll<HTMLElement>('[data-segment]')].map((a) => [a.dataset.segment, a.offsetLeft]))
+      // A bucket with nothing in it has no segment: it sits where the next one starts.
+      const starts: number[] = []
+      for (let i = keys.length - 1; i >= 0; i--) starts[i] = segments.get(keys[i]) ?? starts[i + 1] ?? nav.clientWidth
+      const boxes = [...ul.querySelectorAll<HTMLElement>('[data-legend-box]')]
+      const lefts = legendPositions(
+        starts,
+        boxes.map((b) => b.offsetWidth),
+        ul.clientWidth
+      )
+      setLayout(lefts && { lefts, height: Math.max(...boxes.map((b) => b.offsetHeight)) })
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(ul)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature])
+  return { bar, legend, layout }
+}
 
 const customerCount = (n: number) => `${n} ${n === 1 ? 'customer' : 'customers'}`
 
@@ -154,11 +197,11 @@ const customerCount = (n: number) => `${n} ${n === 1 ? 'customer' : 'customers'}
 function Ageing({ data }: { data: Collections }) {
   const segments = ageingSegments(data)
   const total = segments.reduce((s, b) => s + b.amount, 0) || 1
-  const aligned = segments.every((b) => b.amount / total >= MIN_ALIGNED_SHARE)
+  const { bar, legend, layout } = useLegendLayout(segments.map((b) => b.key))
   return (
     <section aria-labelledby="ageing" className="mb-10">
       <SectionTitle title={<span id="ageing">Ageing</span>} />
-      <nav aria-label="Ageing" className="flex h-8 gap-0.5">
+      <nav ref={bar} aria-label="Ageing" className="relative flex h-8 gap-0.5">
         {segments
           .filter((b) => b.amount > 0)
           .map((b) => (
@@ -173,6 +216,7 @@ function Ageing({ data }: { data: Collections }) {
               <Link
                 to={`/collections?age=${b.key}`}
                 data-intro="segment"
+                data-segment={b.key}
                 aria-label={`${b.label}: ${formatMoney(b.amount, data.currency)}, ${customerCount(b.customers)}`}
                 className="relative block h-full min-w-2 origin-left first:rounded-l-lg last:rounded-r-lg after:absolute after:inset-0 after:rounded-[inherit] after:bg-white/0 after:transition-colors after:duration-150 hover:after:bg-white/15 focus-visible:outline-offset-2"
                 style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
@@ -180,21 +224,27 @@ function Ageing({ data }: { data: Collections }) {
             </Tooltip>
           ))}
       </nav>
-      {/* From sm up, each legend item starts under its own segment and is sized the
-          same way, when every age is wide enough for its amount; else an even grid. */}
-      <ul data-ageing-legend={aligned ? 'aligned' : 'grid'} className={cn('mt-4 grid grid-cols-2 gap-x-6 gap-y-4', aligned ? 'sm:flex sm:gap-0.5' : 'sm:grid-cols-4')}>
-        {segments.map((b) => (
+      {/* From sm up, each legend item starts under its own segment; when they do not fit side by side, an even grid. */}
+      <ul
+        ref={legend}
+        data-ageing-legend={layout ? 'aligned' : 'grid'}
+        className={cn('mt-4 grid grid-cols-2 gap-x-6 gap-y-4', layout ? 'sm:relative sm:block sm:h-(--legend-h)' : 'sm:grid-cols-4')}
+        style={layout ? ({ '--legend-h': `${layout.height}px` } as React.CSSProperties) : undefined}
+      >
+        {segments.map((b, i) => (
           <li
             key={b.key}
-            className={cn('min-w-0', aligned && 'sm:w-(--share) sm:pr-3')}
-            style={aligned ? ({ '--share': `${(b.amount / total) * 100}%` } as React.CSSProperties) : undefined}
+            className={cn('min-w-0', layout && 'sm:absolute sm:top-0 sm:left-(--left)')}
+            style={layout ? ({ '--left': `${layout.lefts[i]}px` } as React.CSSProperties) : undefined}
           >
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
-              {b.label}
-            </span>
-            <span className="tabular mt-1 block text-[15px] font-semibold tracking-[-0.01em]">{formatMoney(b.amount, data.currency)}</span>
-            <span className="block text-xs text-muted-foreground">{customerCount(b.customers)}</span>
+            <div data-legend-box className="w-max max-w-full">
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
+                {b.label}
+              </span>
+              <span className="tabular mt-1 block text-[15px] font-semibold tracking-[-0.01em]">{formatMoney(b.amount, data.currency)}</span>
+              <span className="block text-xs text-muted-foreground">{customerCount(b.customers)}</span>
+            </div>
           </li>
         ))}
       </ul>
