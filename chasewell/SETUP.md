@@ -1,0 +1,367 @@
+# Build Chasewell on your own Truto account
+
+You are a coding agent. Build **Chasewell** in this empty folder: a web app that shows a small business who owes it money, by joining its HubSpot contacts with its unpaid QuickBooks Online invoices through Truto. It also gives an AI agent read-only access to both apps through MCP servers.
+
+A developer can follow this file by hand too. Every step says what to build and how to check it.
+
+## 0. Before you write code
+
+Ask the person three things, and wait for the answers:
+
+1. **Their company name.** The app shows it in the sidebar and signs the reminder emails with it. Use it wherever this file says `<YOUR_COMPANY>`. If they have none, use `Northwind Dental`, a dental lab, the sample business this file uses.
+2. **Their Truto API token.** If they have none, help them get one (section 2). Write it only into `.env` as `TRUTO_API_TOKEN=<YOUR_TRUTO_API_KEY>`. Never print it, log it, commit it or paste it into chat or code.
+3. **A tenant id** for their workspace, such as `northwind-dental`. Use it wherever this file says `<YOUR_TENANT_ID>`. Every app they connect is stored under it.
+
+Then build in the order of section 11, and run the tests after each step.
+
+## 1. What Chasewell does
+
+- **Overview:** what is outstanding and overdue, an ageing bar, an 8-week trend, and "Chase first": the five customers to chase, by money and age.
+- **Collections:** every customer who owes money, with search, sort, keyboard navigation and a side sheet per customer. The sheet shows the invoices, a reminder email to copy, and the reminder history. **Mark as reminded** writes a note on the customer's HubSpot contact.
+- **AI agent:** creates one read-only MCP server per connected app, and shows the setup for Claude Code and Cursor.
+- **Connections:** connects HubSpot and QuickBooks through Truto Link, and shows each one's status.
+- **Under the hood:** a drawer that shows the Truto calls behind the current screen, with secrets hidden.
+- **Demo mode:** `npm run demo` runs everything on sample data with no Truto account.
+
+The browser only talks to Chasewell's own server. Only the server holds the API token and talks to Truto.
+
+## 2. Truto setup
+
+### Get an API token
+
+- Sign up free, with no card, at https://app.truto.one/signup. The Free plan runs Chasewell: it uses the Proxy API and per-account MCP servers, which every plan includes.
+- Make a token in the dashboard under **Settings → API tokens**, in the `development` environment. Or follow https://truto.one/setup.md, or run `truto login` with the Truto CLI.
+- The token goes in `.env` only. `.env` is in `.gitignore`.
+
+### Install the two integrations
+
+In the dashboard's **Catalog**, install **HubSpot** and **QuickBooks** in the same environment as the token.
+
+**QuickBooks needs the person's own Intuit app.** On the Free plan, Truto's own QuickBooks app works only for the first 30 days.
+
+1. Create an app at https://developer.intuit.com/ (free). A QuickBooks sandbox company comes with it.
+2. In the app's development keys, add the redirect URL `https://api.truto.one/connect/quickbooks/callback`, then click **Save**. Without Save, connecting fails with Intuit's "redirect_uri is invalid".
+3. Truto asks for the scope `com.intuit.quickbooks.accounting` when the person connects.
+4. In Truto, open **Integrations → QuickBooks → Authentication**, turn on **Use your own OAuth settings**, paste the Client ID and Client Secret, and click **Save**.
+
+**HubSpot** uses Truto's own HubSpot app. Its scopes must include `crm.objects.contacts.read` and `crm.objects.contacts.write`: HubSpot files notes under the contacts scopes, and **Mark as reminded** writes notes. If the person changed the HubSpot scopes, check that both are there.
+
+### Tenant and link tokens
+
+- The tenant (`<YOUR_TENANT_ID>`) is the workspace's id at Truto. The server makes a link token for it, and the browser opens Truto Link with that token. The browser never sees the API token.
+- To reconnect an account, the server makes a link token for that account instead.
+
+### Webhooks (optional, recommended)
+
+Create a webhook in **Settings → Webhooks** for the `integrated_account` events, to `https://<your-tunnel>/webhooks/truto`. Turn on its **Active** switch: it is off by default, and no events arrive without it. Copy its signing secret into `.env` as `TRUTO_WEBHOOK_SECRET`. In development, tunnel port **3001** (the app server), not 3000: `cloudflared tunnel --url http://127.0.0.1:3001`.
+
+### Anything else
+
+Read https://truto.one/docs/llms.txt, or connect the docs MCP server `https://docs-mcp.truto.one/mcp`. Ask support@truto.one when the docs do not answer.
+
+## 3. Stack, with exact versions
+
+Node.js 22.12 or later. ES modules everywhere (`"type": "module"`).
+
+| Part | Package and version |
+|---|---|
+| Server | `hono` 5.0.1, `@hono/node-server` 2.1.11 |
+| Pages | `react` and `react-dom` ^19.3.1, `react-router` ^7.18.7, `@tanstack/react-query` ^5.108.7, `@tanstack/react-table` ^8.21.3 |
+| Build | `vite` ^8.4.2, `@vitejs/plugin-react` ^6.3.1, `typescript` ~5.9.3 |
+| Styles | `tailwindcss` and `@tailwindcss/vite` ^4.3.5, `tw-animate-css`, `class-variance-authority`, `clsx`, `tailwind-merge`, `@fontsource-variable/inter` ^5.3.1 |
+| Parts | `radix-ui` ^1.8.4, `cmdk` ^1.1.1, `sonner` ^2.0.8, `lucide-react` ^1.90.0, `simple-icons` ^16.40.0 |
+| Motion | `motion` ^15.0.2, `gsap` ^3.15.1, `@gsap/react` ^2.1.2, `@number-flow/react` ^0.6.2 |
+| Connect | `@truto/truto-link-sdk` 1.3.6 |
+| Tests | `vitest` ^5.1.2, `jsdom` ^31.2.0, `@testing-library/react` ^16.3.3, `@testing-library/dom` ^10.4.2, `@testing-library/user-event` ^14.6.15 |
+| Lint | `eslint` ^10.16.0, `typescript-eslint` |
+
+Put `hono` and `@hono/node-server` in `dependencies`, the rest in `devDependencies`.
+
+## 4. Folder layout
+
+```
+.env.example        TRUTO_API_TOKEN, TRUTO_WEBHOOK_SECRET, DEMO_TENANT_ID, BUSINESS_NAME
+.gitignore          .env .data/ node_modules/ dist/ *.tsbuildinfo
+index.html          sets the theme class before the page draws
+vite.config.ts      React, Tailwind, alias @ → ./src, proxy /api and /webhooks to 127.0.0.1:3001
+vitest.config.ts    jsdom, src/**/*.test.{ts,tsx}
+server/
+  main.mjs          npm start: serves dist/ and the API on 127.0.0.1:PORT
+  app.mjs           createApp({ config, fetchImpl, sleep, now, log, distDir }): every route
+  config.mjs        reads .env
+  truto.mjs         the Truto client: Bearer, JSON, paging, 429 retry, errors
+  hubspot.mjs       contacts and reminder notes
+  quickbooks.mjs    customers and invoices
+  collections.mjs   the join and the numbers
+  mcp.mjs           MCP servers
+  webhooks.mjs      signature check and account events
+  store.mjs         .data/accounts.json (mode 0600)
+  underTheHood.mjs  the last 25 requests, secrets hidden
+shared/             code the server and the pages share: ageing, reminder, trend, insight, format
+scripts/
+  serve.mjs         API on 3001 and Vite on 3000, both on 127.0.0.1
+  dev.mjs           npm run dev: loads .env, then serve.mjs
+  demo.mjs          npm run demo: the stand-in Truto, then serve.mjs
+src/
+  main.tsx, App.tsx, providers.tsx, index.css
+  components/       shell, command menu, shortcut sheet, under the hood, copy button, ui/
+  lib/              api, hooks, nav, shortcuts, theme, remind, columns
+  pages/            Overview, Collections, CustomerSheet, Agent, Connections, NotFound
+  __tests__/        page tests
+test/
+  fake-truto.mjs    the stand-in for the Truto API
+  seed.mjs          Northwind Dental's sample HubSpot and QuickBooks data
+  *.test.mjs        server tests (node --test)
+```
+
+Scripts in `package.json`:
+
+- `dev`: `node scripts/dev.mjs`
+- `demo`: `node scripts/demo.mjs`
+- `build`: `tsc --noEmit && vite build`
+- `start`: `node --env-file=.env server/main.mjs`
+- `test`: `node --test test/*.test.mjs && vitest run`
+- `lint`: `eslint src`
+
+### Settings (`server/config.mjs`)
+
+| Name | Default | Notes |
+|---|---|---|
+| `TRUTO_API_TOKEN` | none, required | Else stop with: "TRUTO_API_TOKEN is not set. Copy .env.example to .env and paste your Truto API token into it (Truto dashboard → Settings → API tokens)." |
+| `TRUTO_API_URL` | `https://api.truto.one` | Trailing slashes removed. |
+| `DEMO_TENANT_ID` | `<YOUR_TENANT_ID>` | |
+| `BUSINESS_NAME` | `<YOUR_COMPANY>` | |
+| `TRUTO_WEBHOOK_SECRET` | empty | Empty refuses every webhook. Warn once at start. |
+| `DATA_FILE` | `.data/accounts.json` | |
+| `PORT` | `3000` | |
+
+## 5. Every Truto call
+
+Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token>` and `Accept: application/json`, and `Content-Type: application/json` when it has a body. A write sends `Idempotency-Key` where this table says so.
+
+**Lists** answer `{ result: [...], next_cursor }`. Follow `next_cursor` with the same query until it is null or empty, or until the list reaches its cap. Send `limit=100` on Proxy lists.
+
+| Call | Query | Body | What the app reads |
+|---|---|---|---|
+| `GET /integrated-account` | `tenant_id` | none | `id`, `status`, `integration.name` |
+| `POST /link-token` | none | `{ tenant_id }` to connect, or `{ integrated_account_id }` to reconnect. Never both: Truto refuses that with 400. | `link_token` |
+| `GET /proxy/contacts` | `integrated_account_id`, `limit=100`, `properties=email,firstname,lastname,company,phone,jobtitle`, `associations=notes` | none | `id`, those properties, `associations.notes.results[].id` |
+| `GET /proxy/notes/{note_id}` | `integrated_account_id`, `properties=hs_note_body,hs_timestamp` | none | `id`, `properties.hs_note_body`, `properties.hs_timestamp` |
+| `POST /proxy/notes` | `integrated_account_id` | see below | `id`, `properties` |
+| `GET /proxy/customers` | `integrated_account_id`, `limit=100` | none | `Id`, `DisplayName`, `CompanyName`, `PrimaryEmailAddr.Address`, `PrimaryPhone.FreeFormNumber` |
+| `GET /proxy/invoices` | `integrated_account_id`, `limit=100` | none | `Id`, `DocNumber`, `Line`, `Balance`, `TotalAmt`, `TxnDate`, `DueDate`, `MetaData.LastUpdatedTime`, `CurrencyRef.value`, `CustomerRef.value` |
+| `GET /integrated-account/{integrated_account_id}/mcp` | none | none | `id`, `name` |
+| `DELETE /integrated-account/{integrated_account_id}/mcp/{mcp_server_id}` | none | none | nothing |
+| `POST /integrated-account/{integrated_account_id}/mcp` | none | `{ name: "chasewell", config: { methods: ["read"] }, expires_at }` | `url` (shown once, never stored or logged) |
+
+Details:
+
+- **Caps.** Contacts, customers and invoices each stop at 1,000 records. When a list reaches the cap, the screens say "Showing the first 1,000 HubSpot contacts, so the totals may miss some."
+- **HubSpot asks.** HubSpot returns only email, first and last name unless the call names more properties, so name them all.
+- **Reminder notes.** Read notes only for contacts of customers who owe money. Take each contact's 5 newest note ids (a longer id is newer; among equal lengths, the larger string), read them 4 at a time, and keep only notes whose text starts with "Payment reminder sent on". Strip HTML from the note body before showing it.
+- **The note write** (`POST /proxy/notes`) body:
+
+  ```json
+  {
+    "properties": { "hs_timestamp": "<ISO time now>", "hs_note_body": "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75)" },
+    "associations": [{ "to": { "id": "<contact id>" }, "types": [{ "associationCategory": "HUBSPOT_DEFINED", "associationTypeId": 202 }] }]
+  }
+  ```
+
+  For several invoices: "Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75) and #1016 (120.00)". Amounts are plain numbers with 2 decimals.
+- **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a failed try add `-r1`, `-r2`, … to the key, or the next click gets the old error.
+- **The 429 retry.** Use the same key on a retry with `-retry1`, `-retry2` added (section 6).
+- **MCP servers.** Before you create, list the account's servers and delete each one named `chasewell`, so Create twice replaces them and they never pile up against the plan's limit (3 per account on the Free plan). `expires_at` is 7 days from now, as ISO time. Leave servers with other names alone.
+- **Invoices.** `DueDate` falls back to `TxnDate`. `CurrencyRef.value` falls back to `USD`. An invoice is open when `Balance` > 0.
+- **What an invoice was for.** Read the `Line` items of type `SalesItemLineDetail`, `GroupLineDetail` and `DescriptionOnly`. One or two items: "a and b". More: "a, b and 3 more". Cut each item at 60 characters.
+
+## 6. Errors, and what the screen shows
+
+The server answers the browser with `{ error, code }`. The page shows `error` as written.
+
+| Truto answers | What the server does | What the screen shows |
+|---|---|---|
+| 401 | No retry. Answers 502 with `code: "truto_error"` and `truto_status: 401`. | "Truto answered 401 to GET /integrated-account: …". Tell the person to check the token in `.env`. |
+| 402 with `truto_error_code` (for example `unified_add_on_required`, `free_plan_connection_limit`) | No retry. 502, Truto's message. | Truto's message. It names the limit, and the link to upgrade or the billing page. Chasewell uses only the Proxy API and MCP, so `unified_add_on_required` appears only if you add unified calls. |
+| 429 with no `truto_error_code` | The connected app's own rate limit, passed on. Wait as `Retry-After` says (seconds or an HTTP date; 1 s when missing; at most 60 s), then retry. 3 tries in all. | Nothing, unless all 3 fail. Then Truto's message. |
+| 429 with `truto_error_code` (`free_plan_call_limit`, `plan_api_rate_limit`, `plan_daily_limit`) | A plan limit, not the app's. Do not retry: the limit holds until it resets. 502, Truto's message. | Truto's message, with the reset time or the upgrade link it holds. |
+| 403 or `MISSING_SCOPES` on the note write | 502 with `code: "missing_scope"`. | "Couldn't write the note to HubSpot. … HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for." |
+| Network error | 502. | "Chasewell's server is not reachable. Check that it is running." when the browser cannot reach the server. |
+
+Error messages read "Truto answered {status} to {METHOD} {path}: {Truto's message or error}". They never hold the token, a link token or an MCP URL.
+
+The app's own answers:
+
+- 409 `not_connected`: "Connect HubSpot and QuickBooks Online to see who owes you money." The page shows **Connect your apps** and a **Go to Connections** button.
+- 409 `needs_reconnect`: "Reconnect HubSpot to load your collections." The page shows **Reconnect your apps**. An account is "reconnect" when Truto says `needs_reauth`, or after an `authentication_error` or `stale` event.
+- 404 `not_found` on a reminder: "This customer no longer owes money, or is not in QuickBooks."
+- 409 `no_contact`: "This customer has no HubSpot contact with the same email, so there is nowhere to write the note."
+- 409 on Create MCP servers with nothing connected: "Connect an app first, on the Connections page."
+- 404 for an unknown link-token account: "That account is not one of this workspace's connections."
+
+## 7. The app's own routes
+
+| Route | Answer |
+|---|---|
+| `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time: Truto is the source of truth, webhooks keep the store current in between. |
+| `POST /api/link-token` | Body `{}` or `{ integrated_account_id }`. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
+| `GET /api/collections` | Section 8's data, with `Cache-Control: no-store`. |
+| `POST /api/customers/:id/reminders` | Writes the note. Uses the data from the last 10 minutes, else reads again. Answers `{ note, lastReminder }`. |
+| `POST /api/mcp` | Creates the servers for every active account. Answers `{ servers: [{ key, integration, url }], expiresAt, expiresInDays: 7, snippets: { claudeCode, cursor } }` with `Cache-Control: no-store`. |
+| `DELETE /api/mcp` | Deletes this app's servers. Answers `{ deleted }`. |
+| `GET /api/under-the-hood` | `{ requests: [...] }`, the last 25, newest first. |
+| any other `/api/*` | 404 `{ error: "Not found" }`. |
+| `POST /webhooks/truto` | Section 9. |
+
+**`/api` answers only on this computer.** Every `/api/*` request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (any port) gets 403 `{ error: "Chasewell answers /api only on this computer (127.0.0.1 or localhost).", code: "not_local" }`. A tunnel must reach only `/webhooks/truto`.
+
+The servers listen on `127.0.0.1`, never `0.0.0.0`.
+
+MCP snippets:
+
+- Claude Code: one line per server, `claude mcp add --transport http chasewell-hubspot <url>`.
+- Cursor: `{ "mcpServers": { "chasewell-hubspot": { "url": "<url>" } } }`, 2-space JSON.
+
+## 8. Data rules
+
+- **Join by email.** A QuickBooks customer matches the HubSpot contact with the same email, case-insensitive. When two QuickBooks customers share an email, leave both out and list them in `leftOut`, only if they owe money. The screens say: "Left out: A and B. These customers share an email with another QuickBooks customer, so Chasewell can't tell which HubSpot contact is theirs. Give each customer its own email in QuickBooks to include them."
+- **Days overdue** count whole days in UTC from the due date to today.
+- **Ageing buckets:** "Not yet due" (weight 0), "1–30 days" (1), "31–60 days" (1.5), "60+ days" (2).
+- **Chase first:** the 5 customers with the highest score (the sum of balance × weight), then the most days overdue.
+- **Tone:** up to 30 days overdue "Friendly", up to 60 "Firm", else "Final notice".
+- **Reminder email subjects:** "A friendly reminder: {amount} to {company}", "Overdue: {amount} to {company}", "Final notice: {amount} overdue to {company}". The body has a greeting, an opening (the final one states the oldest invoice's real age), the invoice lines, "Total due", the ask, a close, then `<YOUR_COMPANY>` and "Accounts team".
+- **Trend:** 8 points a week apart, today last. An invoice counts its total before its `LastUpdatedTime` and its balance from then. A future-dated invoice counts from today. The change is today against 30 days ago, or none.
+- **Insight line:** "3 customers hold 58% of what's overdue." then "Start with {name}, last reminded 12 days ago." or "never reminded". When everyone overdue was reminded today: "Everyone overdue was reminded today." When nothing is overdue: "Nothing is overdue yet."
+- **Money** in en-US currency format. **Dates** as "11 Dec 2026", in UTC.
+
+## 9. Webhooks
+
+- Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`.
+- Drop a repeat delivery of the same event `id` (keep the last 500 ids).
+- `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant.
+- The store is `.data/accounts.json`, written with mode 0600. It keeps `{ id, integration, label, status, updated_at }` per account, and nothing secret.
+
+## 10. Screens
+
+Dark theme by default. Theme choices: Dark, Light, Match the system, kept in `localStorage` under `chasewell-theme`. `index.html` sets the class before the page draws, so it never flashes.
+
+### Theme tokens (`src/index.css`)
+
+Font: Inter Variable, with `tabular-nums` for money. Radii: 4, 6, 8, 12 px.
+
+| Token | Light | Dark |
+|---|---|---|
+| background | `#fbfbfa` | `#0b0c0e` |
+| card | `#ffffff` | `#111215` |
+| popover | `#ffffff` | `#17181c` |
+| secondary | `#f4f4f2` | `#17181c` |
+| hover | `#eeeeec` | `#1e2025` |
+| foreground | `#17181c` | `#ededef` |
+| muted-foreground | `#5f636b` | `#a1a4ab` |
+| primary | `#007a55` | `#34e2a8` |
+| accent | `#daf3e7` | `#0f251d` |
+| destructive | `#be2132` | `#f66c6d` |
+| border | `rgba(23,24,28,.08)` | `rgba(255,255,255,.07)` |
+
+The four ageing colours go from a calm brown to a strong orange (light: `#a68d76`, `#aa6831`, `#9d4100`, `#6a2107`). Check every text colour against its background at 4.5:1 or more, in both themes, with a test.
+
+### Layout
+
+- **1280 px and up:** a fixed 232 px sidebar (logo, theme switch, **Jump to…** with ⌘K, the four pages, then **Under the hood** and the workspace at the bottom). The content sits on a raised card, at most 1,120 px wide.
+- **Below 1024 px:** a 48 px top bar with the logo, search and a menu button. The menu opens the sidebar as a sheet.
+- **800 px:** Collections drops its optional columns (last reminded, oldest due, open invoices) one by one as they stop fitting. Nothing scrolls sideways.
+- **375 px:** one column. Buttons with an icon show only the icon (with an accessible name). Touch targets are at least 40 px high. The customer sheet fills the screen.
+
+### Each screen and its states
+
+| Screen | Loading | Empty | Error |
+|---|---|---|---|
+| Overview | Skeletons in the shape of the numbers | "No one owes you money." / "Every invoice is paid." | "Couldn't load your collections." with the message and **Try again**; or **Connect your apps** / **Reconnect your apps** with **Go to Connections** |
+| Collections | Skeleton rows | Same as Overview; a search with no match says so | Same as Overview |
+| Customer sheet | | "No reminders yet." in the history | A failed reminder shows a toast with the server's message |
+| AI agent | Skeletons | "Connect an app first." with **Go to Connections** | Toasts "Couldn't create the MCP servers" / "Couldn't delete the MCP servers" with the message |
+| Connections | Skeletons | Each app shows **Connect** | A toast with the message. Closing Truto Link is not an error. |
+
+- **Mark as reminded** shows the new note in the history at once, and "Reminded today" on the row. Select several rows with X or the checkboxes to mark them all; a toast "Reminders noted" lists the result.
+- **AI agent:** "Read only · HubSpot, QuickBooks Online · Expires in 7 days". After **Create MCP servers**: "Each link is shown once. Expires on {date}." and tabs for Claude Code and Cursor, each with a copy button. **Delete MCP servers** asks first: "Delete Chasewell's MCP servers? Agents using them stop working."
+- **Connections:** a drawing of Chasewell → Truto → each app; a solid line with moving dots when Active, dashed when not. A list with each app, its status (Active, Reconnect, Not connected) and **Connect** or **Reconnect**. While an app needs reconnecting, every other page shows a banner with **Reconnect**.
+- **Under the hood** (U): a drawer at the bottom, 40% of the screen high. For the current page's routes, it shows each request and its Truto calls: method, path, query, account, status, time, whether it was a retry or idempotent, the record count and one sample record. Hide every value whose key looks secret (token, secret, password, key, signature, authorization, cookie, credential, url, code, refresh, bearer) and every value that looks like an MCP URL, a `trtmcp_` or `trtlnk_` token, or a bearer header.
+
+### Keyboard shortcuts
+
+One list drives the handlers, the tooltips and the shortcut sheet (?), so no shortcut is shown that does not work. Single keys do nothing while typing or while a dialog owns the keyboard.
+
+| Keys | Action |
+|---|---|
+| ⌘K or Ctrl K | Command menu: pages, customers, actions on the open customer, Create MCP servers, theme, Under the hood, shortcuts |
+| ? | Show every shortcut |
+| J / K | Next / previous customer |
+| Enter | Open the customer |
+| X | Select the customer |
+| / | Search customers |
+| R | Mark as reminded |
+| C | Copy the reminder email |
+| G then O, C, A or N | Go to Overview, Collections, AI agent, Connections |
+| U | Under the hood |
+| T | Switch theme |
+| Esc | Close |
+
+### Motion
+
+Small and quick: pages fade up 6 px in 160 ms, numbers roll (NumberFlow), lines draw on Connections. Under `prefers-reduced-motion: reduce`, nothing moves: turn off every animation and transition in CSS, and run no GSAP animation.
+
+## 11. Build order, demo mode and tests
+
+1. The Truto client and `test/fake-truto.mjs`, with tests.
+2. The server routes, with tests against the stand-in.
+3. `scripts/demo.mjs` and the sample data, so `npm run demo` works with no account.
+4. The pages, with page tests.
+5. Webhooks and Under the hood.
+
+### The stand-in for Truto (`test/fake-truto.mjs`)
+
+A real HTTP server on `127.0.0.1` with a random port. It records every call. It refuses what the real Truto API refuses, and each refusal has a test:
+
+- 401 without `Authorization: Bearer <the test token>`.
+- `POST /link-token`: 400 with both `tenant_id` and `integrated_account_id`; 400 with neither; 404 for an unknown account.
+- Proxy calls: 400 without `integrated_account_id`; 404 for an unknown account; 400 "Method X is not defined for resource Y" for a resource or method the account lacks.
+- `POST /integrated-account/{id}/mcp`: 400 without `name`; 400 when `expires_at` is less than 60 seconds ahead; the per-account limit (3) with "Maximum of 3 tokens allowed per integrated account".
+- HubSpot note write: 403 `MISSING_SCOPES` without `crm.objects.contacts.write`; 400 without `hs_timestamp`; 400 for an association type other than 202; 400 for an unknown contact.
+- The same `Idempotency-Key` on the same path and account answers the first answer again, errors included.
+- 429 once on chosen paths, with `Retry-After`, to test the retry. A 429 with `truto_error_code` to test that plan limits are not retried.
+- 404 "Not Found" for anything else.
+
+Demo mode starts the stand-in with the sample data and the server with `demo: true`. The sidebar then says "· demo". Connect buttons open the real Truto Link, so they do not work in the demo.
+
+### Tests to write
+
+- Server: each route above, each error row of section 6, paging until `next_cursor` is null, the caps, the idempotency keys, the `/api` Host check, the webhook signature (good, bad, missing secret, not JSON, repeat), and that no answer or log holds the token or an MCP URL.
+- Pages: each screen's states, the shortcuts, bulk remind, Under the hood hiding secrets, and colour contrast in both themes.
+
+## 12. Security
+
+- The API token lives only in `.env` and the server's memory. Never send it to the browser, a log, Under the hood, an error message or git.
+- MCP URLs work like passwords. Show them once, with `Cache-Control: no-store`. Never store or log them; log at most `https://api.truto.one/mcp/trtmcp_…1a2b`.
+- Escape every value from HubSpot or QuickBooks before you show it. React does this; never use `dangerouslySetInnerHTML` on app data.
+- `.env`, `.data/` and `dist/` are in `.gitignore`.
+- Bind every server to `127.0.0.1`.
+
+## 13. Done when
+
+Check each with the person's real Truto account:
+
+- [ ] `npm test`, `npm run build` and `npm run lint` pass.
+- [ ] `npm run demo` opens on `http://127.0.0.1:3000` with sample data and "· demo" in the sidebar.
+- [ ] With `.env` set, `npm run dev` starts, and **Connections** shows HubSpot and QuickBooks as not connected.
+- [ ] **Connect** opens Truto Link for each app. After connecting, each shows **Active**.
+- [ ] **Overview** shows the totals, ageing, trend and Chase first from the person's own data.
+- [ ] **Collections** lists every customer who owes money. J, K, Enter, / and X work.
+- [ ] **Mark as reminded** writes one note on the HubSpot contact. A double click still writes one note. The note shows in the history and in HubSpot.
+- [ ] **Copy the reminder email** copies a subject and body signed with `<YOUR_COMPANY>`.
+- [ ] **Create MCP servers** shows the Claude Code and Cursor setup. Clicking it again replaces the servers; it does not add more. `claude mcp add …` works, and the agent can read but not write.
+- [ ] **Delete MCP servers** removes them.
+- [ ] With the webhook set up, disconnecting an app in Truto shows **Reconnect** without a reload of Truto data.
+- [ ] A request to `/api/accounts` through the tunnel gets 403.
+- [ ] A wrong token in `.env` shows "Truto answered 401" on the page.
+- [ ] At 375 px and 800 px wide, nothing scrolls sideways, in both themes.
+- [ ] `git status` shows no `.env` and no `.data/`.
