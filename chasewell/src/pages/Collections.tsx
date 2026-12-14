@@ -16,6 +16,7 @@ import { Check, Chip, Input, Skeleton, Tooltip } from '@/components/ui/misc'
 import { Dialog } from '@/components/ui/sheet'
 import type { BucketKey, Customer } from '@/lib/api'
 import { Flip, gsap, MOTION_OK } from '@/lib/gsap'
+import { columnsFor } from '@/lib/columns'
 import { useCollections, useMediaQuery } from '@/lib/hooks'
 import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type BulkSummary } from '@/lib/remind'
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
@@ -38,6 +39,12 @@ const BUCKET_CHIPS: { key: BucketKey; label: string }[] = [
   { key: 'late_31_60', label: '31–60 days' },
   { key: 'late_60_plus', label: '60+ days' },
 ]
+
+// The filters for an age from the address; anything but a known bucket shows everyone.
+export function filtersFromAge(age: string | null): Filters {
+  const bucket = BUCKET_CHIPS.find((b) => b.key === age)
+  return bucket ? { ...NO_FILTERS, buckets: [bucket.key] } : NO_FILTERS
+}
 
 export function matchesFilters(c: Customer, f: Filters, query: string) {
   if (f.buckets.length && !f.buckets.includes(bucketOfDays(c.daysOverdue))) return false
@@ -344,7 +351,8 @@ export function Collections() {
   const collections = useCollections()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = React.useState('')
-  const [filters, setFilters] = React.useState<Filters>(NO_FILTERS)
+  // Overview's ageing bar links here with ?age=<bucket>: that chip starts on.
+  const [filters, setFilters] = React.useState<Filters>(() => filtersFromAge(params.get('age')))
   const [sorting, setSorting] = React.useState<SortingState>([{ id: 'owed', desc: true }])
   const [focused, setFocused] = React.useState<string | null>(null)
   const [selection, setSelection] = React.useState<Set<string>>(new Set())
@@ -358,10 +366,21 @@ export function Collections() {
   const data = collections.data
   const rows = React.useMemo(() => (data?.customers || []).filter((c) => matchesFilters(c, filters, query)), [data, filters, query])
 
+  // The table's own width decides which optional columns show (see columnsFor).
+  const [tableWidth, setTableWidth] = React.useState<number | null>(null)
+  const measure = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    setTableWidth(el.clientWidth || null)
+    const observer = new ResizeObserver(([entry]) => setTableWidth(Math.round(entry.contentRect.width) || null))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  const columnVisibility = columnsFor(tableWidth, window.innerWidth)
+
   const table = useReactTable({
     data: rows,
     columns: COLUMNS,
-    state: { sorting },
+    state: { sorting, columnVisibility },
     onSortingChange: setSorting,
     getRowId: (c) => c.id,
     getCoreRowModel: getCoreRowModel(),
@@ -553,8 +572,8 @@ export function Collections() {
                   ))}
                 </ul>
               ) : (
-                <div className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
-                  <table className="w-full min-w-[760px] table-fixed text-[13px]">
+                <div ref={measure} className="-mx-2 overflow-x-auto" role="region" aria-label="Customers">
+                  <table className="w-full table-fixed text-[13px]">
                     <colgroup>
                       <col style={{ width: WIDTHS.select }} />
                       {table.getVisibleLeafColumns().map((column) => (
@@ -624,8 +643,9 @@ export function Collections() {
                             onFocus={() => setFocused(c.id)}
                             onKeyDown={(e) => e.key === ' ' && (e.preventDefault(), open(c.id))}
                             className={cn(
-                              'group cursor-default border-b outline-none transition-colors duration-100 hover:bg-hover',
-                              isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary)]',
+                              // Hover: a half-strength accent edge. Keyboard focus (J/K): the full edge and a soft lift.
+                              'group cursor-default border-b outline-none transition-[background-color,box-shadow] duration-100 hover:bg-hover hover:shadow-[inset_2px_0_0_color-mix(in_srgb,var(--primary)_50%,transparent)]',
+                              isFocused && 'bg-hover shadow-[inset_2px_0_0_var(--primary),0_4px_12px_-6px_rgba(0,0,0,0.35)] hover:shadow-[inset_2px_0_0_var(--primary),0_4px_12px_-6px_rgba(0,0,0,0.35)]',
                               selection.has(c.id) && 'bg-accent/60',
                             )}
                           >
