@@ -6,7 +6,8 @@ const percent = (part, whole) => Math.round((part / whole) * 100)
 
 // { lead, start, customerId } or null when nobody owes money.
 // lead: "3 customers hold 62% of what's overdue."
-// start: "Start with Summit Smiles Dental Group, last reminded 12 days ago."
+// start: "Start with Summit Smiles Dental Group, last reminded 12 days ago.",
+// or "Everyone overdue was reminded today." with customerId null.
 export function insightOf({ customers, chaseFirst, summary, today }) {
   if (!customers?.length) return null
   const overdue = summary.overdue
@@ -27,8 +28,15 @@ export function insightOf({ customers, chaseFirst, summary, today }) {
     count === 1
       ? `${byOverdue[0].name} holds ${percent(byOverdue[0].overdue, overdue)}% of what's overdue.`
       : `${count} customers hold ${percent(held, overdue)}% of what's overdue.`
-  const first = customers.find((c) => c.id === chaseFirst?.[0]) || byOverdue[0]
-  const days = first.lastReminder ? daysBetween(first.lastReminder, today) : null
-  const when = days === null ? 'never reminded' : days === 0 ? 'reminded today' : `last reminded ${days} ${days === 1 ? 'day' : 'days'} ago`
+  // Chase first's order, then the other overdue customers in the same order
+  // (score, then days overdue), skipping anyone already reminded today.
+  const byId = new Map(customers.map((c) => [c.id, c]))
+  const listed = (chaseFirst || []).map((id) => byId.get(id)).filter(Boolean)
+  const rest = byOverdue.filter((c) => !listed.includes(c)).sort((a, b) => (b.score ?? b.overdue) - (a.score ?? a.overdue) || b.daysOverdue - a.daysOverdue)
+  const daysSince = (c) => (c.lastReminder ? daysBetween(c.lastReminder, today) : null)
+  const first = [...listed, ...rest].find((c) => daysSince(c) !== 0)
+  if (!first) return { lead, start: 'Everyone overdue was reminded today.', customerId: null }
+  const days = daysSince(first)
+  const when = days === null ? 'never reminded' : `last reminded ${days} ${days === 1 ? 'day' : 'days'} ago`
   return { lead, start: `Start with ${first.name}, ${when}.`, customerId: first.id }
 }

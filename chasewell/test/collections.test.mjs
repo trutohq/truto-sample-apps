@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { bucketOf, chaseScore, daysOverdue, utcToday } from '../shared/ageing.mjs'
 import { formatDate, formatMoney } from '../shared/format.mjs'
 import { isReminderNote, reminderEmail, reminderNoteText, toneOf } from '../shared/reminder.mjs'
-import { buildCollections, chaseFirst, joinByEmail } from '../server/collections.mjs'
+import { buildCollections, chaseFirst, joinByEmail, openInvoicesByCustomer } from '../server/collections.mjs'
 import { newestNoteIds, readHubSpotContact } from '../server/hubspot.mjs'
 import { insightOf } from '../shared/insight.mjs'
 import { invoiceSummary, readQuickBooksCustomer, readQuickBooksInvoice } from '../server/quickbooks.mjs'
@@ -162,6 +162,44 @@ describe('reminders', () => {
     assert.equal(reminderNoteText({ date: TODAY, invoices }), 'Payment reminder sent on 11 Dec 2026 for invoice #1009 (5120.00)')
   })
 
+  // The days are worked out here from the due date, apart from the app's own count.
+  const dueDaysAgo = (days) => new Date(Date.parse(`${TODAY}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
+  const openRows = (...days) =>
+    openInvoicesByCustomer(
+      days.map((d, i) => invoice(String(i + 1), '1', 100, dueDaysAgo(d))),
+      TODAY
+    ).get('1')
+  const finalEmail = (...days) => reminderEmail({ customer: { name: 'Barnett Design' }, invoices: openRows(...days), sender: 'Northwind Dental', tone: 'final' })
+
+  test('a final notice states the invoice\'s real days overdue, never "more than 60"', () => {
+    for (const days of [1, 14, 45, 75]) {
+      const email = finalEmail(days)
+      const unit = days === 1 ? 'day' : 'days'
+      assert.equal(email.tone, 'final')
+      assert.equal(email.suggested, days > 60 ? 'final' : days > 30 ? 'firm' : 'friendly', 'the suggested tone stays as it was')
+      assert.match(email.body, new RegExp(`\\nThis invoice from Northwind Dental is now ${days} ${unit} overdue and still unpaid:\\n`))
+      assert.match(email.body, new RegExp(`\\(due [^)]+, ${days} ${unit} overdue\\)`))
+      assert.doesNotMatch(email.body, /more than 60/)
+      assert.match(email.subject, /^Final notice: \$100\.00 overdue to Northwind Dental$/)
+    }
+  })
+
+  test('a final notice for several invoices names the oldest one\'s real age', () => {
+    for (const [days, oldest] of [[[1, 1], 1], [[14, 3], 14], [[2, 45, 20], 45], [[75, 10], 75]]) {
+      const email = finalEmail(...days)
+      assert.match(email.body, new RegExp(`\\nThese invoices from Northwind Dental are still unpaid\\. The oldest is now ${oldest} ${oldest === 1 ? 'day' : 'days'} overdue:\\n`))
+      assert.doesNotMatch(email.body, /more than 60/)
+    }
+  })
+
+  test('a final notice before anything is overdue claims no age', () => {
+    const one = finalEmail(-5)
+    assert.match(one.body, /\nThis invoice from Northwind Dental is still unpaid:\n/)
+    assert.match(one.subject, /^Final notice: \$100\.00 due to Northwind Dental$/)
+    assert.doesNotMatch(`${one.subject}\n${one.body}`, /overdue/)
+    assert.match(finalEmail(0, -3).body, /\nThese invoices from Northwind Dental are still unpaid:\n/)
+  })
+
   test('newest note ids first, as whole numbers', () => {
     assert.deepEqual(newestNoteIds(['9', '100', '12', '99999999999'], 3), ['99999999999', '100', '12'])
   })
@@ -180,6 +218,25 @@ describe('the insight line', () => {
     assert.equal(of([c('1', 400), c('2', 300), c('3', 200), c('4', 100)], ['2']).start, 'Start with C2, never reminded.')
     assert.equal(of([c('1', 100), c('2', 100), c('3', 100)], ['1']).lead, '2 customers hold 67% of what\'s overdue.')
     assert.equal(of([c('1', 100), c('2', 150)], ['2']).lead, 'C2 holds 60% of what\'s overdue.')
+  })
+
+  test('skips customers reminded today, in Chase first order, then the other overdue customers', () => {
+    const today = `${TODAY}T09:15:00.000Z`
+    const scored = (id, overdue, score, lastReminder = null) => ({ ...c(id, overdue, lastReminder), score })
+    // Chase first is 1 then 2; 1 was reminded today.
+    const i = of([scored('1', 500, 900, today), scored('2', 300, 450, '2026-12-01T10:00:00Z'), scored('3', 100, 100)], ['1', '2'])
+    assert.equal(i.start, 'Start with C2, last reminded 10 days ago.')
+    assert.equal(i.customerId, '2')
+    // Everyone in Chase first was reminded today: the next overdue customer by score comes next, not the one who owes most.
+    const past = of([scored('1', 500, 900, today), scored('2', 400, 400), scored('3', 300, 600, '2026-12-10T08:00:00Z'), scored('4', 0, 0)], ['1'])
+    assert.equal(past.start, 'Start with C3, last reminded 1 day ago.')
+  })
+
+  test('says so when everyone overdue was reminded today', () => {
+    const today = `${TODAY}T16:00:00.000Z`
+    const i = of([c('1', 500, today), c('2', 300, `${TODAY}T08:00:00.000Z`), c('3', 0)], ['1', '2'])
+    assert.equal(i.start, 'Everyone overdue was reminded today.')
+    assert.equal(i.customerId, null)
   })
 
   test('says so when nothing is overdue, and is empty with no customers', () => {
