@@ -59,6 +59,18 @@ describe('the AI agent\'s example question', () => {
     expect(await screen.findByText('What does Summit Smiles owe, and for what?')).toBeTruthy()
   })
 
+  test('keeps its place with a loading row while the books load', async () => {
+    stubApi()
+    let finish!: (data: Collections) => void
+    vi.spyOn(api, 'collections').mockImplementation(() => new Promise<Collections>((resolve) => (finish = resolve)))
+    renderApp('/agent')
+    expect(await screen.findByTestId('question-loading')).toBeTruthy()
+    expect(screen.queryByText(/What does .* owe/)).toBeNull()
+    finish(collectionsFixture())
+    expect(await screen.findByText('What does Summit Smiles owe, and for what?')).toBeTruthy()
+    expect(screen.queryByTestId('question-loading')).toBeNull()
+  })
+
   test('follows a live account\'s own data', () => {
     const data = collectionsFixture()
     data.customers = data.customers.map((c, i) => ({ ...c, name: ['Halvorsen Freight', 'Kim & Ortega Law', 'Greenleaf Cafe', 'Barnett Design'][i] }))

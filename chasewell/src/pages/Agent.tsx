@@ -149,6 +149,13 @@ export function Agent() {
                   <span className="min-w-0 flex-1">{q}</span>
                 </li>
               ))}
+              {/* Holds the customer question's place while the books load, so the list does not jump. */}
+              {collections.isLoading && (
+                <li data-testid="question-loading" className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px]">
+                  <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <Skeleton className="my-0.5 h-4 w-56 max-w-full" />
+                </li>
+              )}
             </ul>
           </section>
         </div>
