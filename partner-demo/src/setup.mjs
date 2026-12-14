@@ -9,4 +9,8 @@ export const SETUP_MD = await readFile(new URL('../SETUP.md', import.meta.url), 
 // Raw HTML in the Markdown is shown as text, never run.
 const marked = new Marked({ gfm: true, renderer: { html: ({ text }) => esc(text) } })
 
-export const SETUP_HTML = marked.parse(SETUP_MD)
+export function renderSetup(markdown) {
+  return marked.parse(markdown)
+}
+
+export const SETUP_HTML = renderSetup(SETUP_MD)

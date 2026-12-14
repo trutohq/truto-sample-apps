@@ -12,8 +12,10 @@ const components: Components = {
     <ul className={className?.includes('contains-task-list') ? 'my-3 space-y-1.5 pl-0' : 'my-3 list-disc space-y-1.5 pl-5'}>{children}</ul>
   ),
   ol: ({ children }) => <ol className="my-3 list-decimal space-y-1.5 pl-5">{children}</ol>,
-  li: ({ children, className }) => <li className={className?.includes('task-list-item') ? 'flex list-none items-start gap-2 [&>input]:mt-1' : 'pl-1'}>{children}</li>,
-  input: ({ type, checked }) => (type === 'checkbox' ? <input type="checkbox" checked={checked} readOnly disabled aria-hidden className="size-3.5 shrink-0 accent-primary" /> : null),
+  // A task item stays a block, so its text flows as one sentence; the checkbox hangs in the left padding.
+  li: ({ children, className }) => <li className={className?.includes('task-list-item') ? 'relative list-none pl-6' : 'pl-1'}>{children}</li>,
+  input: ({ type, checked }) =>
+    type === 'checkbox' ? <input type="checkbox" checked={checked} readOnly disabled aria-hidden className="absolute top-1.5 left-0 size-3.5 accent-primary" /> : null,
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noreferrer noopener" className="font-medium text-primary underline-offset-4 hover:underline">
       {children}

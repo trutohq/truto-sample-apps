@@ -58,8 +58,8 @@ function layout(title, body, { script } = {}) {
   .prompt table { display: block; overflow-x: auto; font-size: 14px; }
   .prompt code { font: 13px ui-monospace, monospace; background: #f3f3f3; padding: 1px 4px; border-radius: 4px; }
   .prompt pre code { background: none; padding: 0; }
-  .prompt input[type=checkbox] { margin: 0 8px 0 0; }
-  .prompt li:has(> input[type=checkbox]) { list-style: none; margin-left: -20px; }
+  .prompt li:has(> input[type=checkbox]) { list-style: none; position: relative; margin: 0 0 6px -20px; padding-left: 24px; }
+  .prompt li > input[type=checkbox] { position: absolute; left: 0; top: 4px; margin: 0; }
   @media (max-width: 480px) { .prompt { padding: 4px 16px 16px; } }
 </style>
 </head>
@@ -132,7 +132,7 @@ export function setupPage({ markdown, html }) {
   return layout(
     'Make this for yourself',
     `<h1>Make this for yourself</h1>
-<p class="muted">Paste it into your coding agent in an empty folder, with your Truto API key ready.</p>
+<p class="muted">Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.</p>
 <div class="actions">
   <button type="button" id="copy-prompt" hidden>Copy prompt</button>
   <a class="button" href="/SETUP.md" download="SETUP.md">Download SETUP.md</a>

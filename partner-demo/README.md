@@ -96,7 +96,7 @@ The demo uses two connections, a few dozen API calls each time you open **Custom
 
 ## Make this for yourself
 
-[`SETUP.md`](SETUP.md) is a prompt that rebuilds this app on your own Truto account: every page, every Truto call, the errors to handle and a checklist to finish on. Paste it into your coding agent (Claude Code, Cursor or another) in an empty folder, with your Truto API key ready. The agent asks for your company name, your API key and a tenant id, then builds and tests the app step by step.
+[`SETUP.md`](SETUP.md) is a prompt that rebuilds this app on your own Truto account: every page, every Truto call, the errors to handle and a checklist to finish on. Paste it into your coding agent (Claude Code, Cursor or another) in an empty folder, with your Truto API key ready. The agent asks for your company name and a tenant id, and has you paste your API key into `.env` yourself, then builds and tests the app step by step.
 
 In the app, click **Make this for yourself** in the header. The page shows the prompt, with **Copy prompt** and **Download SETUP.md**.
 

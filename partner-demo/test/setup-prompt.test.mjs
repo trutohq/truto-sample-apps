@@ -148,7 +148,7 @@ test('the setup page shows the prompt, with its script, Copy and Download', asyn
   assert.match(html, /<a href="\/setup" aria-current="page">Make this for yourself<\/a>/)
   assert.match(html, /<button type="button" id="copy-prompt" hidden>Copy prompt<\/button>/)
   assert.match(html, /<a class="button" href="\/SETUP.md" download="SETUP.md">Download SETUP.md<\/a>/)
-  assert.ok(html.includes('Paste it into your coding agent in an empty folder, with your Truto API key ready.'))
+  assert.ok(html.includes('Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.'))
   // Every section of SETUP.md is a heading on the page.
   for (const line of SETUP.split('\n').filter((l) => l.startsWith('## '))) assert.ok(html.includes(`<h2>${esc(line.slice(3))}</h2>`), line)
   // The copy-by-hand box holds the whole prompt, escaped.
@@ -159,7 +159,7 @@ test('the setup page shows the prompt, with its script, Copy and Download', asyn
   const js = await app.request('/setup.js')
   assert.equal(js.status, 200)
   assert.equal(js.headers.get('content-type'), 'text/javascript; charset=utf-8')
-  assert.match(await js.text(), /navigator\.clipboard\.writeText/)
+  assert.equal(await js.text(), await readFile(new URL('../public/setup.js', import.meta.url), 'utf8'))
 
   const md = await app.request('/SETUP.md')
   assert.equal(md.status, 200)
@@ -167,11 +167,60 @@ test('the setup page shows the prompt, with its script, Copy and Download', asyn
   assert.equal(await md.text(), SETUP)
 })
 
+// Stand-ins for the page's elements: just what wireCopy touches.
+function fakePage() {
+  const el = (props = {}) => {
+    const handlers = {}
+    return {
+      hidden: true,
+      textContent: '',
+      value: '',
+      calls: [],
+      addEventListener: (name, fn) => (handlers[name] = fn),
+      fire: (name) => handlers[name](),
+      focus() { this.calls.push('focus') },
+      select() { this.calls.push('select') },
+      ...props,
+    }
+  }
+  return { button: el({ textContent: 'Copy prompt' }), fallback: el(), box: el({ value: SETUP }), keys: el() }
+}
+
+test('Copy prompt writes the whole prompt to the clipboard and says Copied', async () => {
+  const { wireCopy } = await import('../public/setup.js')
+  const page = fakePage()
+  const written = []
+  const copy = wireCopy(page, { clipboard: { writeText: async (t) => void written.push(t) }, platform: 'Linux x86_64' })
+  assert.equal(page.button.hidden, false)
+  assert.equal(page.keys.textContent, 'Ctrl C')
+  await copy()
+  assert.deepEqual(written, [SETUP])
+  assert.equal(page.button.textContent, 'Copied')
+  assert.equal(page.fallback.hidden, true)
+  assert.deepEqual(page.box.calls, [])
+})
+
+test('when the browser blocks the clipboard, the prompt shows selected with the keys to press', async () => {
+  const { wireCopy } = await import('../public/setup.js')
+  const page = fakePage()
+  const blocked = Object.assign(new Error('Write permission denied.'), { name: 'NotAllowedError' })
+  const copy = wireCopy(page, { clipboard: { writeText: async () => { throw blocked } }, platform: 'MacIntel' })
+  assert.equal(page.keys.textContent, '⌘ C')
+  await copy()
+  assert.equal(page.fallback.hidden, false)
+  assert.deepEqual(page.box.calls, ['focus', 'select'])
+  assert.equal(page.button.textContent, 'Copy prompt')
+  // Focusing the box again selects it all again.
+  page.box.fire('focus')
+  assert.deepEqual(page.box.calls, ['focus', 'select', 'select'])
+})
+
 test('the setup page shows raw HTML in the prompt as text', async () => {
-  const { Marked } = await import('marked')
-  const marked = new Marked({ gfm: true, renderer: { html: ({ text }) => esc(text) } })
-  assert.doesNotMatch(marked.parse('Hi <script>alert(1)</script>\n\n<img src=x onerror=alert(1)>'), /<script|<img/)
+  const { renderSetup } = await import('../src/setup.mjs')
+  const html = renderSetup('Hi <script>alert(1)</script>\n\n<img src=x onerror=alert(1)>')
+  assert.doesNotMatch(html, /<script|<img/)
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   // The page itself has no script but its own.
-  const html = await (await app.request('/setup')).text()
-  assert.deepEqual(html.match(/<script[^>]*>/g), ['<script type="module" src="/setup.js">'])
+  const page = await (await app.request('/setup')).text()
+  assert.deepEqual(page.match(/<script[^>]*>/g), ['<script type="module" src="/setup.js">'])
 })

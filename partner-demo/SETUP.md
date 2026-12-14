@@ -187,7 +187,7 @@ MCP snippets, one key per server, `{integration}-{first 8 characters of the acco
 
 ### Look
 
-- Every page has a white header with `<YOUR_COMPANY>` in bold on the left and the nav on the right: **Connect apps**, **Customers**, **Agent access**. The current page's link has `aria-current="page"`, bold and underlined.
+- Every page has a white header with `<YOUR_COMPANY>` in bold on the left and the nav on the right: **Connect apps**, **Customers**, **Agent access**, and last **Make this for yourself** when you build the optional page in section 7. The current page's link has `aria-current="page"`, bold and underlined.
 - The page title is "{Page} · <YOUR_COMPANY>".
 - Content at most 860 px wide, 24 px padding. System font, 16 px, line height 1.5. Text `#1a1a1a` on `#fafafa`.
 - Buttons: black fill, white text, 6 px corners, at least 44 px high. Secondary buttons: white fill, black text and border. Visible focus ring (`2px solid #1a56db`).

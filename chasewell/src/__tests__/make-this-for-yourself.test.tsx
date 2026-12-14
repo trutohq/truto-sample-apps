@@ -12,13 +12,27 @@ describe('Make this for yourself', () => {
     renderApp('/make-this-for-yourself')
     // The page and its Markdown renderer load on first use, which takes longer than the default 1 s on a busy machine.
     expect(await screen.findByRole('heading', { level: 1, name: 'Make this for yourself' }, { timeout: 10_000 })).toBeTruthy()
-    expect(screen.getByText('Paste it into your coding agent in an empty folder, with your Truto API key ready.')).toBeTruthy()
+    expect(screen.getByText('Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.')).toBeTruthy()
     // Every section of SETUP.md is on the page, as a heading.
     const sections = SETUP.split('\n').filter((line) => line.startsWith('## ')).map((line) => line.slice(3).trim())
     expect(sections.length).toBeGreaterThan(5)
     for (const title of sections) expect(screen.getByRole('heading', { name: title })).toBeTruthy()
     // Raw HTML in the prompt is never run.
     expect(document.querySelector('main script, main iframe')).toBe(null)
+  })
+
+  test('each Done when item reads as one sentence, with its checkbox hanging to the left', async () => {
+    stubApi()
+    renderApp('/make-this-for-yourself')
+    await screen.findByRole('heading', { level: 1, name: 'Make this for yourself' }, { timeout: 10_000 })
+    const items = [...document.querySelectorAll('main li')].filter((li) => li.querySelector(':scope > input[type=checkbox]'))
+    expect(items.length).toBe(SETUP.split('\n').filter((line) => line.startsWith('- [ ] ')).length)
+    for (const li of items) {
+      // A flex or grid item would make each text run, code span and bold span its own column.
+      expect(li.className).not.toMatch(/\b(flex|grid|inline-flex)\b/)
+      expect(li.className).toMatch(/\bpl-6\b/)
+      expect(li.querySelector('input')!.className).toMatch(/\babsolute\b/)
+    }
   })
 
   test('Copy prompt puts the whole SETUP.md on the clipboard', async () => {

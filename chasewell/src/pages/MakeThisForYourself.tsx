@@ -43,8 +43,8 @@ export function MakeThisForYourself() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Make this for yourself" />
-      <p className="max-w-[60ch] text-[13px] leading-6 text-muted-foreground">
-        Paste it into your coding agent in an empty folder, with your Truto API key ready.
+      <p className="-mt-4 text-[13px] leading-6 text-muted-foreground sm:-mt-6">
+        Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <CopyButton text={setup} label="Copy prompt" copiedLabel="Copied" variant="default" size="default" onFailed={() => setCopyByHand(true)} />
