@@ -598,6 +598,33 @@ describe('mark as reminded', () => {
     assert.equal(reminderNotes(customer).length, 1)
   })
 
+  test('a note write that cannot reach Truto at all says Truto is not answering, and writes nothing', async () => {
+    // Node's fetch fails this way when nothing listens: the request never left.
+    let refused = 0
+    app = createApp({
+      config: { token: VALID_TOKEN, apiUrl: fake.url, tenantId: 'northwind-dental', businessName: 'Northwind Dental', webhookSecret: SECRET, dataFile },
+      fetchImpl: async (url, init) => {
+        if (init?.method === 'POST' && new URL(url).pathname === '/proxy/notes') {
+          refused++
+          throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) })
+        }
+        return fetch(url, init)
+      },
+      now: () => NOW,
+      sleep: async (ms) => sleeps.push(ms),
+      log: () => {},
+    })
+    const customer = await brightside()
+    const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.match(body.error, /Truto isn't answering right now/)
+    assert.match(body.details, /ECONNREFUSED/)
+    // Sent once more with the same key (it never left), then given up.
+    assert.equal(refused, 2)
+    assert.equal(reminderNotes(customer).length, 0)
+  })
+
   test('the stand-in keeps every answer under its key, errors included, as Truto does', async () => {
     await start({ rateLimitOnce: ['/proxy/notes'] })
     const send = () =>

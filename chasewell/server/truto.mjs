@@ -16,6 +16,8 @@ export class TrutoApiError extends Error {
         : `Truto answered ${status} to ${method} ${path}: ${detail}`
     )
     this.name = 'TrutoApiError'
+    // The network error behind it, so callers can tell whether the request left.
+    if (cause !== undefined) this.cause = cause
     this.status = status
     this.body = body
     this.network = status === null

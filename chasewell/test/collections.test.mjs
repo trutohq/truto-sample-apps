@@ -232,6 +232,18 @@ describe('the insight line', () => {
     assert.equal(past.start, 'Start with C3, last reminded 1 day ago.')
   })
 
+  test('starts with a customer whose history is known, and never calls an unreadable one "never reminded"', () => {
+    const unread = (id, overdue, lastReminder = null) => ({ ...c(id, overdue, lastReminder), historyUnavailable: true })
+    // C1 is first in Chase first, but its notes could not be read: start with C2.
+    const i = of([unread('1', 500), c('2', 300), c('3', 100)], ['1', '2'])
+    assert.equal(i.start, 'Start with C2, never reminded.')
+    assert.equal(i.customerId, '2')
+    // Only unreadable customers are left: name one, and say its history is unavailable.
+    const only = of([unread('1', 500, '2026-12-01T10:00:00Z'), c('2', 300, `${TODAY}T09:00:00.000Z`)], ['1', '2'])
+    assert.equal(only.start, 'Start with C1, reminder history unavailable.')
+    assert.equal(only.customerId, '1')
+  })
+
   test('says so when everyone overdue was reminded today', () => {
     const today = `${TODAY}T16:00:00.000Z`
     const i = of([c('1', 500, today), c('2', 300, `${TODAY}T08:00:00.000Z`), c('3', 0)], ['1', '2'])
