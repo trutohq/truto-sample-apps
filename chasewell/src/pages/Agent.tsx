@@ -11,11 +11,20 @@ import { Button } from '@/components/ui/button'
 import { Card, SectionTitle } from '@/components/ui/card'
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { ConfirmDialog } from '@/components/ui/sheet'
-import { api } from '@/lib/api'
-import { useAccounts } from '@/lib/hooks'
+import { api, type Collections } from '@/lib/api'
+import { useAccounts, useCollections } from '@/lib/hooks'
 import { formatDate } from '../../shared/format.mjs'
 
-const QUESTIONS = ['Who should I chase first this week?', 'Which invoices are more than 60 days overdue?', 'What does Summit Smiles Dental Group owe, and for what?']
+// The example questions, the last one about a customer in the current data:
+// the first in Chase first, else the one who owes most. Without data (loading,
+// an error, nobody owes money) only the general questions show.
+export function exampleQuestions(data: Collections | undefined) {
+  const questions = ['Who should I chase first this week?', 'Which invoices are more than 60 days overdue?']
+  const customers = data?.customers || []
+  const top = customers.find((c) => c.id === data?.chaseFirst?.[0]) || [...customers].sort((a, b) => b.owed - a.owed)[0]
+  if (top) questions.push(`What does ${top.name} owe, and for what?`)
+  return questions
+}
 
 function Snippet({ text }: { text: string }) {
   return (
@@ -31,6 +40,7 @@ function Snippet({ text }: { text: string }) {
 
 export function Agent() {
   const accounts = useAccounts()
+  const collections = useCollections()
   const location = useLocation()
   const navigate = useNavigate()
   const create = useMutation({ mutationFn: api.createMcp, onError: (e) => toast.error('Couldn\'t create the MCP servers', { description: e.message }) })
@@ -133,12 +143,19 @@ export function Agent() {
           <section>
             <SectionTitle title="Try asking" />
             <ul className="space-y-1.5">
-              {QUESTIONS.map((q) => (
+              {exampleQuestions(collections.data).map((q) => (
                 <li key={q} className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px]">
                   <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">{q}</span>
                 </li>
               ))}
+              {/* Holds the customer question's place while the books load, so the list does not jump. */}
+              {collections.isLoading && (
+                <li data-testid="question-loading" className="flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[13px]">
+                  <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <Skeleton className="my-0.5 h-4 w-56 max-w-full" />
+                </li>
+              )}
             </ul>
           </section>
         </div>

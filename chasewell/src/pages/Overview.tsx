@@ -78,10 +78,15 @@ function Insight({ data }: { data: Collections }) {
         </span>{' '}
         <span key={insight.start} data-intro="insight" className="text-muted-foreground">
           {insight.start}
-        </span>{' '}
-        <Link to={`/collections?customer=${encodeURIComponent(insight.customerId)}`} className="font-medium whitespace-nowrap text-primary hover:underline">
-          Open
-        </Link>
+        </span>
+        {insight.customerId && (
+          <>
+            {' '}
+            <Link to={`/collections?customer=${encodeURIComponent(insight.customerId)}`} className="font-medium whitespace-nowrap text-primary hover:underline">
+              Open
+            </Link>
+          </>
+        )}
       </span>
     </p>
   )
