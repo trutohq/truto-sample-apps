@@ -20,6 +20,7 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-mint: var(--mint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--secondary);
@@ -53,14 +54,16 @@
   --foreground: #17181c;
   --muted-foreground: #5f636b;
   --subtle: #80848c;
-  --primary: #047857;
+  --primary: #007a55;
   --primary-foreground: #ffffff;
-  --accent: #e5f5ee;
+  /* The brand mint for marks that are not text (the active page bar, the trend line): 3:1. */
+  --mint: #059669;
+  --accent: #daf3e7;
   --accent-foreground: #065f46;
   --destructive: #be2132;
   --border: rgba(23, 24, 28, 0.08);
   --border-strong: rgba(23, 24, 28, 0.16);
-  --ring: #047857;
+  --ring: #007a55;
   --age-0: #a68d76;
   --age-1: #aa6831;
   --age-2: #9d4100;
@@ -92,6 +95,7 @@
   --subtle: #7d818a;
   --primary: #34e2a8;
   --primary-foreground: #0b0c0e;
+  --mint: #34e2a8;
   --accent: #0f251d;
   --accent-foreground: #86efc4;
   --destructive: #f66c6d;

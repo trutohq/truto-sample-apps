@@ -56,6 +56,8 @@ for (const [theme, selector] of [
       expect(contrast(t['accent-foreground'], t.accent), 'active nav text').toBeGreaterThanOrEqual(4.5)
       // A focus ring is a control boundary: 3:1 against what it sits on.
       for (const surface of SURFACES) expect(contrast(t.ring, t[surface]), `focus ring on ${surface}`).toBeGreaterThanOrEqual(3)
+      // The mint marks (the active page bar, the trend line) are graphics: 3:1 on what they sit on.
+      for (const surface of [...SURFACES, 'accent']) expect(contrast(t.mint, t[surface]), `mint on ${surface}`).toBeGreaterThanOrEqual(3)
     })
 
     test('avatar initials read at 4.5:1 on their tint, on every surface they sit on', () => {

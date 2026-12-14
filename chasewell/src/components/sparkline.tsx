@@ -26,7 +26,7 @@ export function Sparkline({
   const span = max - min || 1
   const xy = points.map((p, i) => [(i / (points.length - 1)) * W, PAD + (1 - (p.amount - min) / span) * (H - PAD * 2)] as const)
   const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
-  const colour = falling ?'var(--primary)' : 'var(--muted-foreground)'
+  const colour = falling ? 'var(--mint)' : 'var(--muted-foreground)'
   const [lastX, lastY] = xy.at(-1)!
   return (
     <svg

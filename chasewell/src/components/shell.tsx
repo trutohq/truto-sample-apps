@@ -32,7 +32,11 @@ function Nav({ onNavigate, layoutId }: { onNavigate?: () => void; layoutId: stri
                 active ? 'text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
               )}
             >
-              {active && <motion.span layoutId={layoutId} className="glow absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', bounce: 0.12, duration: 0.35 }} />}
+              {active && (
+                <motion.span layoutId={layoutId} className="glow absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', bounce: 0.12, duration: 0.35 }}>
+                  <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-mint" />
+                </motion.span>
+              )}
               <Icon className={cn('relative size-4', active && 'text-primary')} />
               <span className="relative">{label}</span>
             </NavLink>

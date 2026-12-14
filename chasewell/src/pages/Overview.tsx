@@ -95,35 +95,40 @@ function Hero({ data }: { data: Collections }) {
   const label = changeLabel(change)
   const falling = change != null ? change < 0 : (points.at(-1)?.amount ?? 0) <= (points[0]?.amount ?? 0)
   return (
-    <section className="mb-10 grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-      <div className="relative">
-        {/* A soft glow behind the number, in dark mode only. */}
-        <span aria-hidden className="pointer-events-none absolute -top-12 -left-12 hidden h-48 w-96 rounded-full bg-[radial-gradient(closest-side,var(--glow),transparent)] blur-2xl dark:block" />
-        <p className="relative text-[13px] text-muted-foreground">Outstanding</p>
-        <div className="relative mt-1 flex items-end gap-4 sm:gap-6">
-          <p className="text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
-            <Counter value={outstanding} currency={data.currency} />
-          </p>
-          <Sparkline points={points} currency={data.currency} falling={falling} className="mb-1.5 h-8 w-20 shrink-0 sm:mb-2 sm:h-10 sm:w-32" />
+    // The stats sit beside the total only where both fit with a 7-figure total; narrower, they go under it.
+    <section data-hero className="@container mb-10">
+      <div className="grid gap-6 @min-[60rem]:grid-cols-[minmax(0,1fr)_auto] @min-[60rem]:items-end">
+        <div data-hero-total className="relative min-w-0">
+          {/* A soft glow behind the number, in dark mode only, clipped to the hero so it never tints the ageing bar. */}
+          <span aria-hidden className="pointer-events-none absolute -top-10 -left-10 hidden h-[calc(100%+2.5rem)] w-80 overflow-hidden dark:block">
+            <span className="absolute inset-x-0 top-0 h-40 bg-[radial-gradient(closest-side,var(--glow),transparent)]" />
+          </span>
+          <p className="relative text-[13px] text-muted-foreground">Outstanding</p>
+          <div className="relative mt-1 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <p className="text-[40px] leading-[1.05] font-semibold tracking-[-0.03em] sm:text-[56px]">
+              <Counter value={outstanding} currency={data.currency} />
+            </p>
+            <Sparkline points={points} currency={data.currency} falling={falling} className="mb-1.5 h-8 w-20 shrink-0 sm:mb-2 sm:h-10 sm:w-32" />
+          </div>
+          {label && <p className={cn('relative mt-1.5 text-xs font-medium', falling ? 'text-primary' : 'text-muted-foreground')}>{label}</p>}
         </div>
-        {label && <p className={cn('relative mt-1.5 text-xs font-medium', falling ? 'text-primary' : 'text-muted-foreground')}>{label}</p>}
+        <dl data-hero-stats className="flex gap-8 sm:gap-10">
+          <div>
+            <dt className="text-[13px] text-muted-foreground">Overdue</dt>
+            <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
+              <Counter value={overdue} currency={data.currency} />
+            </dd>
+            <dd className="text-xs text-muted-foreground">{outstanding ? Math.round((overdue / outstanding) * 100) : 0}% of the total</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] text-muted-foreground">Customers who owe you</dt>
+            <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
+              <Counter value={customers} />
+            </dd>
+            <dd className="text-xs text-muted-foreground">With an open balance</dd>
+          </div>
+        </dl>
       </div>
-      <dl className="flex gap-8 sm:gap-10">
-        <div>
-          <dt className="text-[13px] text-muted-foreground">Overdue</dt>
-          <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
-            <Counter value={overdue} currency={data.currency} />
-          </dd>
-          <dd className="text-xs text-muted-foreground">{outstanding ? Math.round((overdue / outstanding) * 100) : 0}% of the total</dd>
-        </div>
-        <div>
-          <dt className="text-[13px] text-muted-foreground">Customers who owe you</dt>
-          <dd className="mt-1 text-xl font-semibold tracking-[-0.015em]">
-            <Counter value={customers} />
-          </dd>
-          <dd className="text-xs text-muted-foreground">With an open balance</dd>
-        </div>
-      </dl>
     </section>
   )
 }
@@ -138,6 +143,10 @@ export function ageingSegments(data: Collections) {
   })
 }
 
+// The smallest share of the bar a legend item can sit under: at the narrowest
+// sm width it still holds an amount such as "$999,999.99".
+const MIN_ALIGNED_SHARE = 0.16
+
 const customerCount = (n: number) => `${n} ${n === 1 ? 'customer' : 'customers'}`
 
 // Ageing as one tall bar, sized by amount. Each segment opens Collections
@@ -145,6 +154,7 @@ const customerCount = (n: number) => `${n} ${n === 1 ? 'customer' : 'customers'}
 function Ageing({ data }: { data: Collections }) {
   const segments = ageingSegments(data)
   const total = segments.reduce((s, b) => s + b.amount, 0) || 1
+  const aligned = segments.every((b) => b.amount / total >= MIN_ALIGNED_SHARE)
   return (
     <section aria-labelledby="ageing" className="mb-10">
       <SectionTitle title={<span id="ageing">Ageing</span>} />
@@ -164,15 +174,21 @@ function Ageing({ data }: { data: Collections }) {
                 to={`/collections?age=${b.key}`}
                 data-intro="segment"
                 aria-label={`${b.label}: ${formatMoney(b.amount, data.currency)}, ${customerCount(b.customers)}`}
-                className="block h-full min-w-2 origin-left transition-[filter] duration-150 first:rounded-l-lg last:rounded-r-lg hover:brightness-110 focus-visible:outline-offset-2"
+                className="relative block h-full min-w-2 origin-left first:rounded-l-lg last:rounded-r-lg after:absolute after:inset-0 after:rounded-[inherit] after:bg-white/0 after:transition-colors after:duration-150 hover:after:bg-white/15 focus-visible:outline-offset-2"
                 style={{ background: BUCKET_COLOR[b.key], width: `${(b.amount / total) * 100}%` }}
               />
             </Tooltip>
           ))}
       </nav>
-      <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+      {/* From sm up, each legend item starts under its own segment and is sized the
+          same way, when every age is wide enough for its amount; else an even grid. */}
+      <ul data-ageing-legend={aligned ? 'aligned' : 'grid'} className={cn('mt-4 grid grid-cols-2 gap-x-6 gap-y-4', aligned ? 'sm:flex sm:gap-0.5' : 'sm:grid-cols-4')}>
         {segments.map((b) => (
-          <li key={b.key} className="min-w-0">
+          <li
+            key={b.key}
+            className={cn('min-w-0', aligned && 'sm:w-(--share) sm:pr-3')}
+            style={aligned ? ({ '--share': `${(b.amount / total) * 100}%` } as React.CSSProperties) : undefined}
+          >
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: BUCKET_COLOR[b.key] }} />
               {b.label}
