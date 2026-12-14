@@ -149,7 +149,8 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 | `GET /integrated-account` | `tenant_id` | none | `id`, `status`, `integration.name` |
 | `POST /link-token` | none | `{ tenant_id }` to connect, or `{ integrated_account_id }` to reconnect. Never both: Truto refuses that with 400. | `link_token` |
 | `GET /proxy/contacts` | `integrated_account_id`, `limit=100`, `properties=email,firstname,lastname,company,phone,jobtitle`, `associations=notes` | none | `id`, those properties, `associations.notes.results[].id` |
-| `GET /proxy/notes/{note_id}` | `integrated_account_id`, `properties=hs_note_body,hs_timestamp` | none | `id`, `properties.hs_note_body`, `properties.hs_timestamp` |
+| `POST /proxy/notes-batch-read` | `integrated_account_id` | `{ properties: ["hs_note_body", "hs_timestamp"], inputs: [{ id: "<note id>" }, …] }`, at most 100 inputs | `results[].id`, `results[].properties.hs_note_body`, `results[].properties.hs_timestamp`. HubSpot answers 200, or 207 with the ids it could not read in `errors`. |
+| `GET /proxy/notes/{note_id}` | `integrated_account_id`, `properties=hs_note_body,hs_timestamp` | none | `id`, `properties.hs_note_body`, `properties.hs_timestamp`. Only when Truto refuses the batch read itself (see Reminder notes). |
 | `POST /proxy/notes` | `integrated_account_id` | see below | `id`, `properties` |
 | `GET /proxy/customers` | `integrated_account_id`, `limit=100` | none | `Id`, `DisplayName`, `CompanyName`, `PrimaryEmailAddr.Address`, `PrimaryPhone.FreeFormNumber` |
 | `GET /proxy/invoices` | `integrated_account_id`, `limit=100` | none | `Id`, `DocNumber`, `Line`, `Balance`, `TotalAmt`, `TxnDate`, `DueDate`, `MetaData.LastUpdatedTime`, `CurrencyRef.value`, `CustomerRef.value` |
@@ -161,7 +162,8 @@ Details:
 
 - **Caps.** Contacts, customers and invoices each stop at 1,000 records. When a list reaches the cap, the screens say "Showing the first 1,000 HubSpot contacts, so the totals may miss some."
 - **HubSpot asks.** HubSpot returns only email, first and last name unless the call names more properties, so name them all.
-- **Reminder notes.** Read notes only for contacts of customers who owe money. Take each contact's 5 newest note ids (a longer id is newer; among equal lengths, the larger string), read them 4 at a time, and keep only notes whose text starts with "Payment reminder sent on". Strip HTML from the note body before showing it.
+- **Reminder notes.** Read notes only for contacts of customers who owe money. Take each contact's 5 newest note ids (a longer id is newer; among equal lengths, the larger string), read them with `POST /proxy/notes-batch-read`, 100 ids per call, and keep only notes whose text starts with "Payment reminder sent on". Strip HTML from the note body before showing it. Take `results` from the answer, or the answer itself when it is a list; any other shape counts as a failed batch. When Truto itself refuses the batch read (400 or 404 without `truto_is_remote_error`, for example an environment whose HubSpot has no `notes-batch-read`), read each note with `GET /proxy/notes/{note_id}`, 4 at a time.
+- **A note that fails to load never fails the page.** A failed batch, or an id missing from the answer, leaves those notes out and counts the customer. The collections answer `remindersMissing`, and the screens say "Couldn't load the reminder history for 3 customers." (or "for 1 customer"). A failed contacts, customers or invoices list still fails the page.
 - **The note write** (`POST /proxy/notes`) body:
 
   ```json
@@ -172,26 +174,35 @@ Details:
   ```
 
   For several invoices: "Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75) and #1016 (120.00)". Amounts are plain numbers with 2 decimals.
-- **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a failed try add `-r1`, `-r2`, … to the key, or the next click gets the old error.
-- **The 429 retry.** Use the same key on a retry with `-retry1`, `-retry2` added (section 6).
+- **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a click whose write failed, the next click adds `-r1`, then `-r2`, … to the key, or it gets the old error.
+- **The 429 retry inside one click.** Only a 429 without `truto_error_code` is retried with a new key: the key with `-retry1`, then `-retry2`, added (for example `chasewell-reminder-…-retry1`, or `chasewell-reminder-…-r1-retry1` on a later click). No other retry of a write changes the key (section 6).
 - **MCP servers.** Before you create, list the account's servers and delete each one named `chasewell`, so Create twice replaces them and they never pile up against the plan's limit (3 per account on the Free plan). `expires_at` is 7 days from now, as ISO time. Leave servers with other names alone.
 - **Invoices.** `DueDate` falls back to `TxnDate`. `CurrencyRef.value` falls back to `USD`. An invoice is open when `Balance` > 0.
 - **What an invoice was for.** Read the `Line` items of type `SalesItemLineDetail`, `GroupLineDetail` and `DescriptionOnly`. One or two items: "a and b". More: "a, b and 3 more". Cut each item at 60 characters.
 
 ## 6. Errors, and what the screen shows
 
-The server answers the browser with `{ error, code }`. The page shows `error` as written.
+The server answers the browser with `{ error, code, details }` (502 for a failed Truto call, with `truto_status`). `error` is one plain sentence: whose side the problem is on and what to do. `details` is the raw text, "Truto answered {status} to {METHOD} {path}: {detail}" (the JSON body's `message`, else its `error`, else the body as text), or "Could not reach Truto for {METHOD} {path}: {reason}". The page shows `error`, and `details` behind **Show details**. Neither ever holds the token, a link token or an MCP URL.
 
-| Truto answers | What the server does | What the screen shows |
+An error is the connected app's when Truto's body has `truto_is_remote_error: true`; `{App}` below is the app of the account the call was for (HubSpot, QuickBooks Online).
+
+| Truto answers | What the server does | What the screen shows (`code`) |
 |---|---|---|
-| 401 | No retry. Answers 502 with `code: "truto_error"` and `truto_status: 401`. | "Truto answered 401 to GET /integrated-account: …". Tell the person to check the token in `.env`. |
-| 402 with `truto_error_code` (for example `unified_add_on_required`, `free_plan_connection_limit`) | No retry. 502, Truto's message. | Truto's message. It names the limit, and the link to upgrade or the billing page. Chasewell uses only the Proxy API and MCP, so `unified_add_on_required` appears only if you add unified calls. |
-| 429 with no `truto_error_code` | The connected app's own rate limit, passed on. Wait as `Retry-After` says (seconds or an HTTP date; 1 s when missing; at most 60 s), then retry. 3 tries in all. | Nothing, unless all 3 fail. Then Truto's message. |
-| 429 with `truto_error_code` (`free_plan_call_limit`, `plan_api_rate_limit`, `plan_daily_limit`) | A plan limit, not the app's. Do not retry: the limit holds until it resets. 502, Truto's message. | Truto's message, with the reset time or the upgrade link it holds. |
-| 403 or `MISSING_SCOPES` on the note write | 502 with `code: "missing_scope"`. | "Couldn't write the note to HubSpot. … HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for." |
-| Network error | 502. | "Chasewell's server is not reachable. Check that it is running." when the browser cannot reach the server. |
+| 502, 503 or 504 with `truto_is_remote_error` (the app is down) | A read (GET, and the notes batch read) is tried again after 250 ms, then 750 ms: 3 tries in all. A write is not sent again, with any key: the write may have happened before the error, and Truto keeps the error under its key. | "{App} isn't answering right now. That's on {App}'s side, and your data is safe. Try again in a few minutes." (`app_down`) |
+| 500 with `truto_is_remote_error` | No retry. | The same sentence (`app_down`). |
+| 500, 502, 503 or 504 without `truto_is_remote_error` (Truto itself), for example Truto's generic `{ statusCode: 500, error: "Internal Server Error", message: "Internal server error", request_id }` | Reads with 502, 503 or 504 are tried again as above; a 500 is not. | "Truto isn't answering right now. Your data is safe. Try again in a minute." (`truto_down`) |
+| Network error (Truto not reached, or the connection closed) | A read is tried again as above. A write with an idempotency key is sent once more with the **same** key, so Truto answers with the first write's answer if that write went through. A write without a key is not sent again. | "Truto isn't answering right now. Your data is safe. Try again in a minute." (`truto_down`) |
+| 401 | No retry. | "Truto didn't accept Chasewell's API token. Check TRUTO_API_TOKEN in the .env file, then restart Chasewell." (`truto_token`) |
+| 401 with `truto_is_remote_error` (the app's sign-in ended) | No retry. | "{App} signed Chasewell out. Reconnect it on the Connections page, then try again." (`app_signed_out`) |
+| 402, or 429 with `truto_error_code` (`free_plan_call_limit`, `plan_api_rate_limit`, `plan_daily_limit`, `unified_add_on_required`, `free_plan_connection_limit`) | A plan limit. No retry: the limit holds until it resets. | "Your Truto plan's limit is reached. Check your plan and usage in the Truto dashboard, then try again." (`plan_limit`). Truto's own message, with the reset time or upgrade link, is in the details. |
+| 429 with no `truto_error_code` | A rate limit. Wait as `Retry-After` says (seconds or an HTTP date; 1 s when missing; at most 60 s), then retry, any method. 3 tries in all. | Nothing, unless all 3 fail. Then "{App} is getting too many calls right now. Wait a minute, then try again." (`app_busy`), or "Truto is getting too many calls right now. …" (`truto_busy`). |
+| 403 or `MISSING_SCOPES` on the note write | 502. | "Couldn't write the note to HubSpot. HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for." (`missing_scope`) |
+| Any other 4xx | No retry. | "{App} refused this request. Try again; if it keeps happening, the details say why." ("Truto refused …" when it is Truto's) (`truto_error`) |
+| A failed note read (one note, or a whole batch) | Never fails the page: section 5, Reminder notes. | The page, and "Couldn't load the reminder history for N customers." |
 
-Error messages read "Truto answered {status} to {METHOD} {path}: {detail}", where the detail is the JSON body's `message`, else its `error`, else the body as text. Keep the body's `truto_error_code` on the error to decide on a retry. They never hold the token, a link token or an MCP URL.
+A failed note write puts "Couldn't write the note to HubSpot." before the sentence. When the browser cannot reach Chasewell's own server, the page says "Chasewell's server is not reachable. Check that it is running."
+
+**Truto Link.** When the Connect window closes with an error other than `closed`, the page says, in a "Couldn't connect" toast: for `invalid_token` "The connect link expired. Try Connect again."; for `app_credentials_not_configured` "This app isn't set up in your Truto environment yet. Install it in the Truto dashboard, then try again."; for `connection_error`, `post_install_error`, `validation_error` and `rapid_form_error` "{App} didn't finish connecting. Try again; if it keeps happening, check the app's settings in the Truto dashboard."; for `blocked` "Your browser blocked the Connect window. Allow pop-ups for this page, then try again."; else "Connecting {App} didn't work. Try again." Truto's raw error goes to the browser console.
 
 The app's own answers:
 
@@ -208,7 +219,7 @@ The app's own answers:
 |---|---|
 | `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time: Truto is the source of truth, webhooks keep the store current in between. |
 | `POST /api/link-token` | Body `{}` or `{ integrated_account_id }`. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
-| `GET /api/collections` | Section 8's data, with `Cache-Control: no-store`. |
+| `GET /api/collections` | Section 8's data, with `remindersMissing` (customers whose reminder history did not load), and `Cache-Control: no-store`. Reads `GET /integrated-account` each time, and answers from the last read for 60 seconds while the accounts are the same, so moving between pages does not read every list again. `?fresh=1` (the **Refresh** button) always reads again, and so does the read after a webhook. The page shows the last data at once and reads again behind it. |
 | `POST /api/customers/:id/reminders` | `:id` is the QuickBooks customer's `Id`. Writes the note. Uses the data from the last 10 minutes, else reads again. Answers `{ note: { id, text, at }, lastReminder }`, where `lastReminder` is the newest reminder's ISO time. |
 | `POST /api/mcp` | Creates the servers for every active account. Answers `{ servers: [{ key, integration, url }], expiresAt, expiresInDays: 7, snippets: { claudeCode, cursor } }` with `Cache-Control: no-store`. |
 | `DELETE /api/mcp` | Deletes this app's servers. Answers `{ deleted }`. |

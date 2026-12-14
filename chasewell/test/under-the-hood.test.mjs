@@ -70,7 +70,7 @@ describe('under the hood', () => {
     assert.ok(invoices.sample.DocNumber)
     const contacts = request.calls.find((c) => c.path === '/proxy/contacts')
     assert.equal(contacts.account.app, 'HubSpot')
-    assert.ok(request.calls.some((c) => c.path.startsWith('/proxy/notes/')))
+    assert.ok(request.calls.some((c) => c.method === 'POST' && c.path === '/proxy/notes-batch-read'))
   })
 
   test('the route itself is not recorded, and a reminder is recorded under one generic route', async () => {
@@ -93,7 +93,7 @@ describe('under the hood', () => {
     assert.deepEqual(invoices.map((c) => [c.status, c.retry]), [[429, false], [200, true]])
 
     fake.state.accounts.find((a) => a.id === QUICKBOOKS_ACCOUNT_ID).proxy = [{ resource: 'customers', methods: ['list', 'get'] }]
-    const failed = await call('GET', '/api/collections')
+    const failed = await call('GET', '/api/collections?fresh=1')
     assert.equal(failed.status, 502)
     const [request] = await drawer()
     assert.equal(request.status, 502)
@@ -103,12 +103,13 @@ describe('under the hood', () => {
     assert.match(JSON.stringify(refused.sample), /Method list is not defined/)
   })
 
-  test('records a network error', async () => {
+  test('records a network error, and each try of a read after it', async () => {
     await start({ change: (url) => { if (url.pathname === '/proxy/customers') throw new TypeError('fetch failed') } })
-    assert.equal((await call('GET', '/api/collections')).status, 500)
-    const failed = (await drawer())[0].calls.find((c) => c.path === '/proxy/customers')
-    assert.equal(failed.status, 'network error')
-    assert.equal(failed.ok, false)
+    const answer = await call('GET', '/api/collections')
+    assert.equal(answer.status, 502)
+    assert.equal(answer.body.code, 'truto_down')
+    const failed = (await drawer())[0].calls.filter((c) => c.path === '/proxy/customers')
+    assert.deepEqual(failed.map((c) => [c.status, c.ok, c.retry]), [['network error', false, false], ['network error', false, true], ['network error', false, true]])
   })
 
   test('never holds a secret: link tokens, MCP URLs, nested OAuth tokens, or an error that echoes one', async () => {

@@ -12,6 +12,7 @@ import { MAX_RECORDS, readContacts, readHubSpotContact, readReminderNotes, write
 import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
+import { plainError } from './plainError.mjs'
 import { createTrutoClient, TrutoApiError } from './truto.mjs'
 import { createCallLog } from './underTheHood.mjs'
 import { handleEvent, verifySignature } from './webhooks.mjs'
@@ -24,12 +25,17 @@ export const APPS = [
 
 // A user-facing error with an HTTP status and, for the browser, a code.
 class AppError extends Error {
-  constructor(status, message, code) {
+  constructor(status, message, code, details) {
     super(message)
     this.status = status
     this.code = code
+    // Raw text behind "Show details", when there is any.
+    this.details = details
   }
 }
+
+// How long GET /api/collections answers from the last read (without ?fresh=1).
+export const COLLECTIONS_FRESH_MS = 60_000
 
 // What the browser sees of an account's status.
 const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
@@ -82,14 +88,17 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // Reminder keys whose note write failed, and how many times, so the next try uses a new key.
   const failedReminders = new Map()
 
+  // Errors in plain words (server/plainError.mjs), with Truto's own text in `details`.
   app.onError((error, c) => {
-    if (error instanceof AppError) return c.json({ error: error.message, code: error.code }, error.status)
+    if (error instanceof AppError) {
+      return c.json({ error: error.message, code: error.code, ...(error.details ? { details: error.details } : {}) }, error.status)
+    }
     if (error instanceof TrutoApiError) {
       log(`Truto error: ${error.message}`)
-      return c.json({ error: error.message, code: 'truto_error', truto_status: error.status }, 502)
+      return c.json({ ...plainError(error, appOfAccount.get(error.accountId)), truto_status: error.status }, 502)
     }
     log(`Unexpected error: ${error.stack || error.message}`)
-    return c.json({ error: `Something went wrong: ${error.message}` }, 500)
+    return c.json(plainError(error), 500)
   })
 
   // Truto is the source of truth for the tenant's accounts; webhooks keep the store current in between.
@@ -115,8 +124,16 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     return { crm: byApp.hubspot, accounting: byApp.quickbooks }
   }
 
-  async function loadCollections() {
+  // The collections are kept for COLLECTIONS_FRESH_MS, so moving between
+  // pages does not read every list again. The account list is still read each
+  // time (one call): a reconnect or a new account reads everything again.
+  // `fresh` (the Refresh button) always reads again.
+  async function loadCollections({ fresh = true } = {}) {
     const { crm, accounting } = requireConnected(await tenantAccounts())
+    const accountsKey = `${crm.id}|${accounting.id}`
+    if (!fresh && snapshot && snapshot.accountsKey === accountsKey && now() - snapshot.at < COLLECTIONS_FRESH_MS) {
+      return snapshot.collections
+    }
     const [contacts, customers, invoices] = await Promise.all([
       readContacts(truto, crm.id).then((list) => list.map(readHubSpotContact)),
       readCustomers(truto, accounting.id).then((list) => list.map(readQuickBooksCustomer)),
@@ -136,9 +153,16 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     // Read reminder notes only for the contacts of customers who owe money.
     const owing = new Set(invoices.filter((i) => i.balance > 0).map((i) => i.customerId))
     const owingContacts = joined.customers.filter((j) => j.contact && owing.has(j.customer.id)).map((j) => j.contact)
-    const remindersByContact = await readReminderNotes(truto, crm.id, owingContacts)
-    const collections = { ...buildCollections({ joined, invoices, remindersByContact, today }), capped, maxRecords: MAX_RECORDS }
-    snapshot = { at: now(), crm, collections }
+    const reminders = await readReminderNotes(truto, crm.id, owingContacts, { log })
+    // Customers whose reminder history is incomplete: the screens say how many.
+    const remindersMissing = joined.customers.filter((j) => j.contact && owing.has(j.customer.id) && reminders.missing.has(j.contact.id)).length
+    const collections = {
+      ...buildCollections({ joined, invoices, remindersByContact: reminders.notes, today }),
+      capped,
+      maxRecords: MAX_RECORDS,
+      remindersMissing,
+    }
+    snapshot = { at: now(), crm, accountsKey, collections }
     return collections
   }
 
@@ -170,7 +194,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   })
 
   app.get('/api/collections', async (c) => {
-    const collections = await loadCollections()
+    const collections = await loadCollections({ fresh: c.req.query('fresh') === '1' })
     c.header('Cache-Control', 'no-store')
     return c.json({ ...collections, today: utcToday(now()), business: config.businessName })
   })
@@ -213,10 +237,16 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       if ((failedReminders.get(baseKey) || 0) === failures) failedReminders.set(baseKey, failures + 1)
       if (error instanceof TrutoApiError) {
         const missingScope = error.status === 403 || /MISSING_SCOPES/.test(JSON.stringify(error.body || ''))
-        const hint = missingScope
-          ? ' HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for.'
-          : ''
-        throw new AppError(502, `Couldn't write the note to HubSpot. ${error.message}.${hint}`, missingScope ? 'missing_scope' : 'truto_error')
+        if (missingScope) {
+          throw new AppError(
+            502,
+            'Couldn\'t write the note to HubSpot. HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for.',
+            'missing_scope',
+            error.message
+          )
+        }
+        const plain = plainError(error, 'HubSpot')
+        throw new AppError(502, `Couldn't write the note to HubSpot. ${plain.error}`, plain.code, plain.details)
       }
       throw error
     }
@@ -255,6 +285,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       return c.json({ error: 'The body is not JSON' }, 400)
     }
     const result = await handleEvent(event, { store, tenantId: config.tenantId })
+    // An account changed: the next collections read goes to the apps again.
+    snapshot = null
     return c.json({ result })
   })
 

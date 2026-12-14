@@ -41,8 +41,89 @@ test('an error keeps the status and the API\'s message', async () => {
 })
 
 test('a non-JSON error body is shown as text', async () => {
-  const { impl } = fakeFetch([{ status: 502, body: 'Bad gateway' }])
-  await assert.rejects(client(impl).get('/x'), /502 to GET \/x: Bad gateway/)
+  const { impl } = fakeFetch([{ status: 400, body: 'Bad request' }])
+  await assert.rejects(client(impl).get('/x'), /400 to GET \/x: Bad request/)
+})
+
+test('a read is tried again after a 502, 503 or 504, with short waits, then gives up after 3 tries', async () => {
+  for (const status of [502, 503, 504]) {
+    const waits = []
+    const { impl, calls } = fakeFetch([{ status, body: 'down' }, { status, body: 'down' }, { status, body: 'Bad gateway' }])
+    await assert.rejects(client(impl, async (ms) => waits.push(ms)).get('/x'), new RegExp(`${status} to GET /x: Bad gateway`))
+    assert.deepEqual(waits, [250, 750])
+    assert.equal(calls.length, 3)
+  }
+  const { impl, calls } = fakeFetch([{ status: 503, body: '' }, { body: { ok: true } }])
+  assert.deepEqual(await client(impl).get('/x'), { ok: true })
+  assert.equal(calls.length, 2)
+})
+
+test('a read sent as POST is tried again after an outage only when it says it is safe to repeat', async () => {
+  const { impl, calls } = fakeFetch([{ status: 503, body: '' }, { body: { results: [] } }])
+  await client(impl).post('/proxy/notes-batch-read', { inputs: [] }, { safeToRepeat: true })
+  assert.equal(calls.length, 2)
+  const plain = fakeFetch([{ status: 503, body: 'down' }])
+  await assert.rejects(client(plain.impl).post('/proxy/notes', {}), /503 to POST/)
+  assert.equal(plain.calls.length, 1)
+})
+
+test('a write with an idempotency key is never sent again after a 502, 503 or 504, with any key', async () => {
+  // The note may be written before the outage, and Truto keeps the error under
+  // its key: a retry with a new key could write a second note.
+  for (const status of [502, 503, 504]) {
+    const { impl, calls } = fakeFetch([{ status, body: { statusCode: status, message: 'down' } }, { status: 201, body: { id: 'second' } }])
+    await assert.rejects(client(impl).post('/proxy/notes', { a: 1 }, { idempotencyKey: 'k-1' }), (error) => error.status === status)
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('a write with an idempotency key is sent once more after a network error, with the same key', async () => {
+  let tries = 0
+  const keys = []
+  const impl = async (url, init) => {
+    keys.push(init.headers['Idempotency-Key'])
+    if (++tries === 1) throw new TypeError('fetch failed')
+    return new Response(JSON.stringify({ id: '1' }), { status: 201 })
+  }
+  assert.deepEqual(await client(impl).post('/proxy/notes', {}, { idempotencyKey: 'k-1' }), { id: '1' })
+  assert.deepEqual(keys, ['k-1', 'k-1'])
+
+  // A second network error is not tried again; a write without a key never is.
+  const always = async (url, init) => {
+    keys.push(init.headers['Idempotency-Key'])
+    throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } })
+  }
+  keys.length = 0
+  await assert.rejects(client(always).post('/proxy/notes', {}, { idempotencyKey: 'k-2' }), (error) => error.network && /Could not reach Truto for POST \/proxy\/notes: ECONNREFUSED/.test(error.message))
+  assert.deepEqual(keys, ['k-2', 'k-2'])
+  keys.length = 0
+  await assert.rejects(client(always).post('/proxy/notes', {}), (error) => error.network)
+  assert.deepEqual(keys, [undefined])
+})
+
+test('a read is tried again after a network error, up to 3 tries', async () => {
+  let tries = 0
+  const impl = async () => {
+    if (++tries < 3) throw new TypeError('fetch failed')
+    return new Response('{"ok":true}', { status: 200 })
+  }
+  assert.deepEqual(await client(impl).get('/x'), { ok: true })
+  assert.equal(tries, 3)
+})
+
+test('a plan limit (429 with truto_error_code, or 402) is never tried again', async () => {
+  for (const answer of [{ status: 429, body: { statusCode: 429, message: 'limit', truto_error_code: 'free_plan_call_limit' } }, { status: 402, body: { statusCode: 402, message: 'pay' } }]) {
+    const { impl, calls } = fakeFetch([answer, { body: {} }])
+    await assert.rejects(client(impl).get('/x'), (error) => error.status === answer.status)
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('an error says whether the app or Truto refused, its plan-limit code and the account it was for', async () => {
+  const { impl } = fakeFetch([{ status: 401, body: { statusCode: 401, message: 'expired', truto_is_remote_error: true } }])
+  await assert.rejects(client(impl).get('/proxy/x', { integrated_account_id: 'acc' }), (error) => error.remote === true && error.accountId === 'acc' && error.code === null)
+  const limit = fakeFetch([{ status: 429, body: { truto_error_code: 'plan_daily_limit' } }])
+  await assert.rejects(client(limit.impl).get('/x'), (error) => error.remote === false && error.code === 'plan_daily_limit')
 })
 
 test('retries a 429 after Retry-After, and gives up after 3 tries', async () => {

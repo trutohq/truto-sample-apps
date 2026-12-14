@@ -1,21 +1,36 @@
-// A small client for the Truto API: Bearer token, JSON, paging, a retry on
-// 429, and errors that keep the API's own message.
+// A small client for the Truto API: Bearer token, JSON, paging, retries on a
+// 429 and on a short outage, and errors that keep the API's own message.
 
+// One failed Truto call. `status` is null when Truto could not be reached.
+// `remote` says the error is the connected app's, passed on by Truto
+// (`truto_is_remote_error: true`); `code` is Truto's `truto_error_code`.
 export class TrutoApiError extends Error {
-  constructor(status, method, path, body) {
+  constructor(status, method, path, body, { cause, accountId = null } = {}) {
     const detail =
       (body && typeof body === 'object' && (body.message || body.error)) ||
       (typeof body === 'string' && body) ||
       'no message'
-    super(`Truto answered ${status} to ${method} ${path}: ${detail}`)
+    super(
+      status === null
+        ? `Could not reach Truto for ${method} ${path}: ${cause?.cause?.code || cause?.message || 'network error'}`
+        : `Truto answered ${status} to ${method} ${path}: ${detail}`
+    )
     this.name = 'TrutoApiError'
     this.status = status
     this.body = body
+    this.network = status === null
+    // The integrated account the call was for, so the error can name its app.
+    this.accountId = accountId
+    this.remote = Boolean(body && typeof body === 'object' && body.truto_is_remote_error === true)
+    this.code = (body && typeof body === 'object' && body.truto_error_code) || null
   }
 }
 
 const MAX_ATTEMPTS = 3
 const MAX_WAIT_MS = 60_000
+// The waits before the 2nd and 3rd try after a 502, 503, 504 or a network error.
+export const RETRY_WAITS_MS = [250, 750]
+const OUTAGE = new Set([502, 503, 504])
 
 // Seconds or an HTTP date, as Retry-After allows; 1 second when missing.
 export function retryAfterMs(header, now = Date.now()) {
@@ -51,44 +66,77 @@ export function createTrutoClient({
   // even when it is an error, a 429 included, so each 429 retry sends its own
   // key (`<key>-retry1`, `<key>-retry2`). These keys are the same on every
   // call, so a second click that meets the same 429 gets the retry's answer.
-  async function request(method, path, { query, body, idempotencyKey } = {}) {
+  //
+  // When to try again:
+  // - 429 without a `truto_error_code`: a rate limit. Wait Retry-After, then
+  //   try again, any method (the app refused the call, so nothing was written).
+  // - 429 with a `truto_error_code`, and 402: a plan limit. Never.
+  // - 502, 503, 504: only a call that changes nothing (GET, or `safeToRepeat`
+  //   for a read sent as POST). A write may have happened before the error,
+  //   and Truto keeps the error under its key, so it is never sent again.
+  // - Network error: a call that changes nothing; a write with an
+  //   idempotency key once, with the same key, so Truto answers with the
+  //   first write's answer if that write went through.
+  async function request(method, path, { query, body, idempotencyKey, safeToRepeat = method === 'GET' } = {}) {
     const url = new URL(apiUrl + path)
     for (const [key, value] of Object.entries(query || {})) {
       if (value === undefined || value === null) continue
       url.searchParams.set(key, String(value))
     }
+    let rateRetries = 0
+    let outageRetries = 0
     for (let attempt = 1; ; attempt++) {
-      const key = idempotencyKey && (attempt === 1 ? idempotencyKey : `${idempotencyKey}-retry${attempt - 1}`)
+      const key = idempotencyKey && (rateRetries === 0 ? idempotencyKey : `${idempotencyKey}-retry${rateRetries}`)
       const started = performance.now()
       // What this attempt got back, for onCall: the status (null on a network error) and the answer.
       const seen = { status: null, answer: undefined }
+      const callInfo = () => ({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
       try {
-        const response = await fetchImpl(url, {
-          method,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/json',
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-            ...(key ? { 'Idempotency-Key': key } : {}),
-          },
-          body: body === undefined ? undefined : JSON.stringify(body),
-        })
+        let response
+        try {
+          response = await fetchImpl(url, {
+            method,
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/json',
+              ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+              ...(key ? { 'Idempotency-Key': key } : {}),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          })
+        } catch (cause) {
+          const canRepeat = safeToRepeat ? attempt < MAX_ATTEMPTS : Boolean(key) && outageRetries === 0
+          if (canRepeat) {
+            report(callInfo())
+            seen.reported = true
+            await sleep(RETRY_WAITS_MS[Math.min(outageRetries++, RETRY_WAITS_MS.length - 1)])
+            continue
+          }
+          throw new TrutoApiError(null, method, path, null, { cause, accountId: query?.integrated_account_id })
+        }
         seen.status = response.status
+        const parsed = parseBody(await response.text())
+        seen.answer = parsed
+        const planLimit = parsed && typeof parsed === 'object' && parsed.truto_error_code
         // Truto passes an app's rate limit on as 429 and does not retry Proxy
         // calls itself: wait as long as Retry-After says, then try again.
-        if (response.status === 429 && attempt < MAX_ATTEMPTS) {
-          seen.answer = parseBody(await response.text())
-          report({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
+        if (response.status === 429 && !planLimit && attempt < MAX_ATTEMPTS) {
+          report(callInfo())
           seen.reported = true
+          rateRetries++
           await sleep(retryAfterMs(response.headers.get('retry-after')))
           continue
         }
-        const parsed = parseBody(await response.text())
-        seen.answer = parsed
-        if (!response.ok) throw new TrutoApiError(response.status, method, path, parsed)
+        if (OUTAGE.has(response.status) && safeToRepeat && attempt < MAX_ATTEMPTS) {
+          report(callInfo())
+          seen.reported = true
+          await sleep(RETRY_WAITS_MS[Math.min(outageRetries++, RETRY_WAITS_MS.length - 1)])
+          continue
+        }
+        if (!response.ok) throw new TrutoApiError(response.status, method, path, parsed, { accountId: query?.integrated_account_id })
         return parsed
       } finally {
-        if (!seen.reported) report({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
+        if (!seen.reported) report(callInfo())
       }
     }
   }
