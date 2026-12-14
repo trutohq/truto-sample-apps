@@ -54,7 +54,7 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
         <Button
           variant={status === 'reconnect' ? 'default' : 'outline'}
           disabled={connect.isPending}
-          onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined })}
+          onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined, label: app.label })}
         >
           {pending && <Loader2 className="animate-spin" />}
           {status === 'reconnect' ? 'Reconnect' : 'Connect'}
@@ -75,10 +75,17 @@ function ConnectionMap({ apps }: { apps: AppConnection[] }) {
   useGSAP(
     () =>
       whenMotionAllowed(() => {
+        // Animate only what is drawn (no warning for a kind of line that is not
+        // there), and always to the full end state: a from() started again
+        // mid-way would take a half-faded node as its end, and leave it so.
+        const svg = scope.current
+        const all = (selector: string) => (svg ? Array.from(svg.querySelectorAll(selector)) : [])
+        const on = all('[data-line="on"]')
+        const off = all('[data-line="off"]')
         // A dashed line (not connected) fades in; DrawSVG would replace its dashes.
-        gsap.from('[data-line="on"]', { drawSVG: '0%', duration: 0.7, ease: 'power2.inOut', stagger: 0.12 })
-        gsap.from('[data-line="off"]', { opacity: 0, duration: 0.4 })
-        gsap.from('[data-node]', { opacity: 0, scale: 0.96, transformOrigin: '50% 50%', duration: 0.3, stagger: 0.08, ease: 'power2.out' })
+        if (on.length) gsap.fromTo(on, { drawSVG: '0%' }, { drawSVG: '100%', duration: 0.7, ease: 'power2.inOut', stagger: 0.12 })
+        if (off.length) gsap.fromTo(off, { opacity: 0 }, { opacity: 1, duration: 0.4 })
+        gsap.fromTo(all('[data-node]'), { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, transformOrigin: '50% 50%', duration: 0.3, stagger: 0.08, ease: 'power2.out' })
         for (const dot of gsap.utils.toArray<SVGCircleElement>('[data-dot]')) {
           gsap.to(dot, {
             onStart: () => void gsap.set(dot, { opacity: 1 }),

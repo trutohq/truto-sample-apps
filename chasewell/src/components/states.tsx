@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import { Link } from 'react-router'
 import { AlertTriangle, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,23 @@ import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
+
+// Customers whose reminder notes could not all be read. Shown above the
+// customers, so it is seen before anyone is reminded; their rows say
+// "History unavailable".
+export function MissingHistoryNote({ data, className }: { data: Collections; className?: string }) {
+  const missing = data.remindersMissing || 0
+  if (!missing) return null
+  return (
+    <p role="status" className={cn('flex items-start gap-2 text-xs text-foreground', className)}>
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+      <span>
+        Couldn't load the reminder history for {missing === 1 ? '1 customer' : `${missing.toLocaleString('en-US')} customers`}. Check their notes in HubSpot
+        before you remind {missing === 1 ? 'this customer' : 'them'}.
+      </span>
+    </p>
+  )
+}
 
 // What the numbers leave out: lists that stopped at the record cap, and
 // customers who owe money but share an email. Shown on Overview and Collections.
@@ -100,6 +117,25 @@ export function LoadError({ error, retry, what }: { error: unknown; retry: () =>
       <Button variant="outline" className="mt-5" onClick={retry}>
         <RefreshCw /> Try again
       </Button>
+      {error instanceof ApiError && error.details && <ErrorDetails details={error.details} />}
+    </div>
+  )
+}
+
+// The raw answer behind a plain message, for whoever needs to look into it.
+export function ErrorDetails({ details }: { details: string }) {
+  const [open, setOpen] = React.useState(false)
+  const id = React.useId()
+  return (
+    <div className="mt-3 flex max-w-md flex-col items-center">
+      <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)} className="text-muted-foreground">
+        {open ? 'Hide details' : 'Show details'}
+      </Button>
+      {open && (
+        <p id={id} className="mt-2 rounded-md border bg-secondary px-3 py-2 text-left font-mono text-xs [overflow-wrap:anywhere] text-muted-foreground">
+          {details}
+        </p>
+      )}
     </div>
   )
 }

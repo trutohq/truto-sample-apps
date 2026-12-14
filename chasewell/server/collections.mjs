@@ -41,7 +41,9 @@ const sum = (list, pick) => list.reduce((total, item) => total + pick(item), 0)
 
 // Everything the Overview and Collections screens show.
 // `joined` is joinByEmail's result; `remindersByContact` maps a contact id to its reminder notes, newest first.
-export function buildCollections({ joined, invoices, remindersByContact = new Map(), today }) {
+// `historyMissing` holds the contact ids whose notes could not all be read:
+// their rows say so (`historyUnavailable`), never "never reminded".
+export function buildCollections({ joined, invoices, remindersByContact = new Map(), historyMissing = new Set(), today }) {
   const openByCustomer = openInvoicesByCustomer(invoices, today)
   const rows = []
   for (const { customer, contact } of joined.customers) {
@@ -76,6 +78,7 @@ export function buildCollections({ joined, invoices, remindersByContact = new Ma
       score: chaseScore(open),
       reminders,
       lastReminder: reminders[0]?.at || null,
+      historyUnavailable: Boolean(contact && historyMissing.has(contact.id)),
     })
   }
   rows.sort((a, b) => b.owed - a.owed)

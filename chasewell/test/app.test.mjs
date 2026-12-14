@@ -64,11 +64,13 @@ describe('connections', () => {
     assert.deepEqual(body.apps.map((a) => a.account?.status ?? null), ['reconnect', null])
   })
 
-  test('a wrong API token answers 502 with Truto\'s 401 message', async () => {
+  test('a wrong API token answers 502 in plain words, with Truto\'s 401 message in the details', async () => {
     await start({ token: 'wrong' })
     const { status, body } = await get('/api/accounts')
     assert.equal(status, 502)
-    assert.match(body.error, /Truto answered 401/)
+    assert.equal(body.code, 'truto_token')
+    assert.match(body.error, /^Truto didn't accept Chasewell's API token\. Check TRUTO_API_TOKEN/)
+    assert.match(body.details, /Truto answered 401/)
   })
 
   test('makes a link token for the tenant on the server', async () => {
@@ -223,16 +225,20 @@ describe('collections', () => {
     data.notes.push({ id: '30000', properties: { hs_note_body: 'Payment reminder sent on 10 Dec 2026 for invoice #1015 (954.75)', hs_timestamp: '2026-12-10T09:00:00Z' }, associations: { contacts: { results: [{ id: maya.id }] } } })
     const { body } = await get('/api/collections')
     assert.equal(byName(body, 'Brightside Family Dentistry').lastReminder, '2026-12-10T09:00:00Z')
-    // It never lists every note in the portal.
+    // It never lists every note in the portal, and reads the newest ones in one batch read.
     assert.equal(callsTo('GET', '/proxy/notes').length, 0)
-    assert.ok(callsTo('GET', '/proxy/notes/30000').length === 1)
+    const batches = callsTo('POST', '/proxy/notes-batch-read')
+    assert.equal(batches.length, 1)
+    assert.ok(batches[0].body.inputs.some((input) => input.id === '30000'))
+    assert.equal(batches[0].query.integrated_account_id, HUBSPOT_ACCOUNT_ID)
+    assert.equal(fake.state.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/proxy/notes/')).length, 0)
   })
 
   test('says which lists stopped at the record cap, so the screens can say totals may be missing some', async () => {
     assert.deepEqual((await get('/api/collections')).body.capped, [])
     const quickbooks = fake.state.accounts.find((a) => a.id === QUICKBOOKS_ACCOUNT_ID)
     for (let i = 0; i < 1200; i++) quickbooks.data.invoices.push({ Id: String(50000 + i), DocNumber: `P${i}`, Balance: 0, TotalAmt: 10, DueDate: '2025-01-01', CustomerRef: { value: '1' } })
-    const { body } = await get('/api/collections')
+    const { body } = await get('/api/collections?fresh=1')
     assert.deepEqual(body.capped, ['QuickBooks invoices'])
     assert.equal(body.maxRecords, 1000)
   })
@@ -271,11 +277,188 @@ describe('collections', () => {
     assert.equal(body.code, 'needs_reconnect')
   })
 
-  test('shows Truto\'s message when a resource is not defined for the account', async () => {
+  test('keeps Truto\'s message in the details when a resource is not defined for the account', async () => {
     await start({ accounts: northwindSeed({ today: TODAY }).map((a, i) => (i === 1 ? { ...a, proxy: a.proxy.filter((r) => r.resource !== 'invoices') } : a)) })
     const { status, body } = await get('/api/collections')
     assert.equal(status, 502)
-    assert.match(body.error, /Truto answered 400 to GET \/proxy\/invoices: Method list is not defined/)
+    assert.equal(body.code, 'truto_error')
+    assert.match(body.error, /^Truto refused this request\./)
+    assert.match(body.details, /Truto answered 400 to GET \/proxy\/invoices: Method list is not defined/)
+  })
+})
+
+describe('when an app or Truto fails', () => {
+  // The id of one of Summit Smiles' reminder notes in the seed.
+  const summitNoteIds = () => {
+    const data = hubspot().data
+    const contact = data.contacts.find((c) => c.properties.email === 'billing@summitsmiles.example') || data.contacts.find((c) => /summit/i.test(c.properties.company || ''))
+    return data.notes.filter((n) => n.associations?.contacts?.results?.some((r) => r.id === contact.id)).map((n) => n.id)
+  }
+
+  test('one note HubSpot cannot read leaves it out, shows the page, and counts the customer', async () => {
+    // Summit Smiles' newest reminder note.
+    const failing = hubspot().data.notes.find((n) => summitNoteIds().includes(n.id) && n.properties.hs_note_body.startsWith('Payment') && n.properties.hs_timestamp.startsWith('2026-11-29')).id
+    await start({ failNotes: [failing] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.equal(body.remindersMissing, 1)
+    const summit = byName(body, 'Summit Smiles Dental Group')
+    assert.equal(summit.reminders.length, 1)
+    assert.equal(summit.lastReminder, '2026-11-01T15:30:00.000Z')
+    assert.equal(byName(body, 'Pinecrest Implant Center').reminders.length, 1)
+    // The page marks that customer, so it says "unavailable", not "Never", and stays out of bulk reminders.
+    assert.equal(summit.historyUnavailable, true)
+    assert.equal(byName(body, 'Pinecrest Implant Center').historyUnavailable, false)
+  })
+
+  test('every note read well counts no customer as missing', async () => {
+    const { body } = await get('/api/collections')
+    assert.equal(body.remindersMissing, 0)
+    assert.ok(body.customers.every((c) => c.historyUnavailable === false))
+  })
+
+  test('a failed batch read of notes shows the page and counts each owing customer with a contact', async () => {
+    await start({ faults: [{ path: '/proxy/notes-batch-read', status: 503, remote: true, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.ok(body.remindersMissing > 0)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').reminders.length, 0)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').historyUnavailable, true)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').lastReminder, null)
+    // A read sent as POST is tried again after an outage: 3 tries. A 500 is not.
+    assert.equal(callsTo('POST', '/proxy/notes-batch-read').length, 3)
+    await start({ faults: [{ path: '/proxy/notes-batch-read', status: 500, remote: true, times: Infinity }] })
+    assert.equal((await get('/api/collections')).status, 200)
+    assert.equal(callsTo('POST', '/proxy/notes-batch-read').length, 1)
+  })
+
+  test('a batch read Truto does not define for the account falls back to reading each note', async () => {
+    await start({ faults: [{ path: '/proxy/notes-batch-read', status: 404, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.equal(body.remindersMissing, 0)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').reminders.length, 2)
+    assert.ok(fake.state.calls.some((c) => c.method === 'GET' && c.path.startsWith('/proxy/notes/')))
+  })
+
+  test('a batch read in an unexpected shape counts its customers as missing, never as "no reminders"', async () => {
+    await start({ faults: [{ path: '/proxy/notes-batch-read', status: 200, body: { data: 'surprise' }, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.ok(body.remindersMissing > 0)
+    assert.equal(byName(body, 'Summit Smiles Dental Group').lastReminder, null)
+  })
+
+  test('a batch read answered as a bare list is read too', async () => {
+    // The stand-in's own results for Summit Smiles' notes, sent back without the `results` wrapper.
+    const res = await fetch(`${fake.url}/proxy/notes-batch-read?integrated_account_id=${HUBSPOT_ACCOUNT_ID}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${VALID_TOKEN}` },
+      body: JSON.stringify({ properties: ['hs_note_body', 'hs_timestamp'], inputs: summitNoteIds().map((id) => ({ id })) }),
+    })
+    const bare = (await res.json()).results
+    assert.ok(bare.length > 0)
+    await start({ faults: [{ path: '/proxy/notes-batch-read', status: 200, body: bare, times: Infinity }] })
+    const { body } = await get('/api/collections')
+    assert.equal(byName(body, 'Summit Smiles Dental Group').reminders.length, 2)
+  })
+
+  test('the stand-in refuses a batch read with no inputs, or more than 100, as HubSpot does', async () => {
+    const send = (inputs) =>
+      fetch(`${fake.url}/proxy/notes-batch-read?integrated_account_id=${HUBSPOT_ACCOUNT_ID}`, { method: 'POST', headers: { Authorization: `Bearer ${VALID_TOKEN}` }, body: JSON.stringify({ properties: [], inputs }) })
+    assert.equal((await send([])).status, 400)
+    const tooMany = await send(Array.from({ length: 101 }, (_, i) => ({ id: String(i) })))
+    assert.equal(tooMany.status, 400)
+    assert.match((await tooMany.json()).message, /exceeds the limit of 100/)
+    // An id it cannot read goes in `errors`, with a 207.
+    const partial = await send([{ id: summitNoteIds()[0] }, { id: '999999' }])
+    assert.equal(partial.status, 207)
+    const answer = await partial.json()
+    assert.equal(answer.results.length, 1)
+    assert.deepEqual(answer.errors[0].context.ids, ['999999'])
+  })
+
+  test('HubSpot contacts answering 503 once are read again, and the page loads', async () => {
+    await start({ faults: [{ path: '/proxy/contacts', status: 503, remote: true }] })
+    const { status } = await get('/api/collections')
+    assert.equal(status, 200)
+    assert.equal(callsTo('GET', '/proxy/contacts').length, 2)
+    assert.deepEqual(sleeps, [250])
+  })
+
+  test('HubSpot contacts answering 503 each time fail the page in plain words, with the raw text in the details', async () => {
+    await start({ faults: [{ path: '/proxy/contacts', status: 503, remote: true, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 502)
+    assert.equal(body.code, 'app_down')
+    assert.equal(body.error, "HubSpot isn't answering right now. That's on HubSpot's side, and your data is safe. Try again in a few minutes.")
+    assert.match(body.details, /Truto answered 503 to GET \/proxy\/contacts/)
+    assert.equal(callsTo('GET', '/proxy/contacts').length, 3)
+  })
+
+  test('QuickBooks invoices answering 502 each time name QuickBooks', async () => {
+    await start({ faults: [{ path: '/proxy/invoices', status: 502, remote: true, times: Infinity }] })
+    const { body } = await get('/api/collections')
+    assert.match(body.error, /^QuickBooks Online isn't answering right now\. That's on QuickBooks Online's side/)
+  })
+
+  test('Truto\'s own generic 500 (the 14 Dec error) says Truto is not answering', async () => {
+    const generic = { statusCode: 500, error: 'Internal Server Error', message: 'Internal server error', request_id: '00000000-0000-4000-8000-000000000000' }
+    await start({ faults: [{ path: '/integrated-account', status: 500, body: generic, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.equal(body.error, "Truto isn't answering right now. Your data is safe. Try again in a minute.")
+    assert.equal(body.details, 'Truto answered 500 to GET /integrated-account: Internal server error')
+  })
+
+  test('Truto closing the connection each time says Truto is not answering', async () => {
+    await start({ faults: [{ path: '/proxy/customers', drop: true, times: Infinity }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.match(body.details, /^Could not reach Truto for GET \/proxy\/customers/)
+  })
+
+  test('a plan limit says to check the plan, and is not tried again', async () => {
+    await start({ faults: [{ path: '/proxy/invoices', status: 429, body: { statusCode: 429, message: 'Free plan limit reached', truto_error_code: 'free_plan_call_limit' }, times: Infinity }] })
+    const { body } = await get('/api/collections')
+    assert.equal(body.code, 'plan_limit')
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 1)
+  })
+
+  test('the collections are kept for a minute, and Refresh (fresh=1) reads them again', async () => {
+    await get('/api/collections')
+    await get('/api/collections')
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 1)
+    // The account list is still read each time, so a reconnect is seen at once.
+    assert.equal(callsTo('GET', '/integrated-account').length, 2)
+    await get('/api/collections?fresh=1')
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 2)
+  })
+
+  test('the collections are read again after a minute, or after a webhook', async () => {
+    let clock = NOW
+    const timed = createApp({
+      config: { token: VALID_TOKEN, apiUrl: fake.url, tenantId: 'northwind-dental', businessName: 'Northwind Dental', webhookSecret: SECRET, dataFile },
+      now: () => clock,
+      sleep: async () => {},
+      log: () => {},
+    })
+    const read = () => timed.request('/api/collections', { headers: LOCAL })
+    await read()
+    clock += 59_000
+    await read()
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 1)
+    clock += 2_000
+    await read()
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 2)
+
+    const body = JSON.stringify({ id: 'w1', event: 'integrated_account:active', payload: { id: '3da3', tenant_id: 'northwind-dental' }, environment_id: 'e', created_at: 'now', webhook_id: 'w' })
+    const v = createHmac('sha256', SECRET).update(body).digest('base64url')
+    assert.equal((await timed.request('/webhooks/truto', { method: 'POST', body, headers: { 'X-Truto-Signature': `format=sha256,v=${v}` } })).status, 200)
+    await read()
+    assert.equal(callsTo('GET', '/proxy/invoices').length, 3)
   })
 })
 
@@ -331,8 +514,8 @@ describe('mark as reminded', () => {
     const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
     assert.equal(status, 502)
     assert.equal(body.code, 'missing_scope')
-    assert.match(body.error, /^Couldn't write the note to HubSpot\. Truto answered 403 to POST \/proxy\/notes: This app hasn't been granted all required scopes/)
-    assert.match(body.error, /Reconnect HubSpot/)
+    assert.equal(body.error, "Couldn't write the note to HubSpot. HubSpot did not allow Chasewell to add notes. Reconnect HubSpot and approve all the access it asks for.")
+    assert.match(body.details, /Truto answered 403 to POST \/proxy\/notes: This app hasn't been granted all required scopes/)
     assert.equal((await brightside()).lastReminder, null)
   })
 
@@ -365,6 +548,81 @@ describe('mark as reminded', () => {
     const second = await post(`/api/customers/${customer.id}/reminders`)
     assert.equal(second.body.note.id, first.body.note.id)
     assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a note write that meets a 503 or 504 is not sent again with a new key, and says so in plain words', async () => {
+    for (const status of [503, 504]) {
+      await start({ faults: [{ path: '/proxy/notes', status, remote: true }] })
+      const customer = await brightside()
+      const { status: answered, body } = await post(`/api/customers/${customer.id}/reminders`)
+      assert.equal(answered, 502)
+      assert.equal(body.code, 'app_down')
+      assert.equal(body.error, "Couldn't write the note to HubSpot. HubSpot isn't answering right now. That's on HubSpot's side, and your data is safe. Try again in a few minutes.")
+      assert.match(body.details, new RegExp(`Truto answered ${status} to POST /proxy/notes`))
+      assert.deepEqual(sleeps, [])
+      assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+      assert.equal(reminderNotes(customer).length, 0)
+    }
+  })
+
+  test('a note write whose connection drops after Truto wrote it is not sent again, and the next click keeps one note', async () => {
+    await start({ faults: [{ path: '/proxy/notes', dropAfterWrite: true }] })
+    const customer = await brightside()
+    const first = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(first.status, 502)
+    assert.equal(first.body.code, 'unconfirmed')
+    assert.match(first.body.error, /Couldn't confirm the note reached HubSpot/)
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 1)
+
+    // Truto's handler ends and stores the answer; the next click sends the same key.
+    fake.state.finishLate()
+    const second = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(second.status, 200)
+    const keys = callsTo('POST', '/proxy/notes').map((c) => c.headers['idempotency-key'])
+    assert.equal(keys.length, 2)
+    assert.equal(keys[1], keys[0])
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a note write whose connection drops before an answer is not sent again by itself', async () => {
+    await start({ faults: [{ path: '/proxy/notes', drop: true }] })
+    const customer = await brightside()
+    const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(status, 502)
+    assert.equal(body.code, 'unconfirmed')
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 0)
+    // Nothing was stored under the key, so the next click writes the note.
+    assert.equal((await post(`/api/customers/${customer.id}/reminders`)).status, 200)
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a note write that cannot reach Truto at all says Truto is not answering, and writes nothing', async () => {
+    // Node's fetch fails this way when nothing listens: the request never left.
+    let refused = 0
+    app = createApp({
+      config: { token: VALID_TOKEN, apiUrl: fake.url, tenantId: 'northwind-dental', businessName: 'Northwind Dental', webhookSecret: SECRET, dataFile },
+      fetchImpl: async (url, init) => {
+        if (init?.method === 'POST' && new URL(url).pathname === '/proxy/notes') {
+          refused++
+          throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1'), { code: 'ECONNREFUSED' }) })
+        }
+        return fetch(url, init)
+      },
+      now: () => NOW,
+      sleep: async (ms) => sleeps.push(ms),
+      log: () => {},
+    })
+    const customer = await brightside()
+    const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.match(body.error, /Truto isn't answering right now/)
+    assert.match(body.details, /ECONNREFUSED/)
+    // Sent once more with the same key (it never left), then given up.
+    assert.equal(refused, 2)
+    assert.equal(reminderNotes(customer).length, 0)
   })
 
   test('the stand-in keeps every answer under its key, errors included, as Truto does', async () => {
