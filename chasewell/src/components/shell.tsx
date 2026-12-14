@@ -32,7 +32,11 @@ function Nav({ onNavigate, layoutId }: { onNavigate?: () => void; layoutId: stri
                 active ? 'text-foreground' : 'text-muted-foreground hover:bg-hover hover:text-foreground'
               )}
             >
-              {active && <motion.span layoutId={layoutId} className="glow absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', bounce: 0.12, duration: 0.35 }} />}
+              {active && (
+                <motion.span layoutId={layoutId} className="glow absolute inset-0 rounded-md bg-accent" transition={{ type: 'spring', bounce: 0.12, duration: 0.35 }}>
+                  <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-mint" />
+                </motion.span>
+              )}
               <Icon className={cn('relative size-4', active && 'text-primary')} />
               <span className="relative">{label}</span>
             </NavLink>
@@ -229,7 +233,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* The content sits on a raised surface, inset from the canvas on wide screens. */}
       <div className={cn('min-h-dvh lg:py-2 lg:pr-2', hoodOpen && 'pb-[46dvh] lg:pb-[calc(40dvh+8px)]')}>
-        <div className="min-h-[calc(100dvh-16px)] lg:rounded-xl lg:border lg:bg-card">
+        <div className="min-h-[calc(100dvh-16px)] lg:card-edge lg:rounded-xl lg:border lg:bg-card">
           <ReconnectBanner />
           <main className="mx-auto w-full max-w-[1120px] px-4 py-5 sm:px-8 sm:py-8">{children}</main>
         </div>

@@ -55,7 +55,7 @@ export function invoiceSummary(lines) {
   return `${short(items[0])}, ${short(items[1])} and ${items.length - 2} more`
 }
 
-// { Id, DocNumber, TotalAmt, Balance, TxnDate, DueDate, CurrencyRef: { value }, CustomerRef: { value }, Line: [...] }
+// { Id, DocNumber, TotalAmt, Balance, TxnDate, DueDate, CurrencyRef: { value }, CustomerRef: { value }, Line: [...], MetaData: { LastUpdatedTime } }
 export function readQuickBooksInvoice(invoice) {
   return {
     id: String(invoice?.Id ?? ''),
@@ -65,6 +65,8 @@ export function readQuickBooksInvoice(invoice) {
     total: Number(invoice?.TotalAmt) || 0,
     issuedDate: invoice?.TxnDate || null,
     dueDate: invoice?.DueDate || invoice?.TxnDate || null,
+    // When the invoice last changed; the Overview's trend uses it as the day it was paid.
+    updatedAt: invoice?.MetaData?.LastUpdatedTime || null,
     currency: invoice?.CurrencyRef?.value || 'USD',
     customerId: invoice?.CustomerRef?.value != null ? String(invoice.CustomerRef.value) : null,
   }

@@ -20,6 +20,7 @@
   --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-mint: var(--mint);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--foreground);
   --color-muted: var(--secondary);
@@ -53,19 +54,31 @@
   --foreground: #17181c;
   --muted-foreground: #5f636b;
   --subtle: #80848c;
-  --primary: #007b6b;
+  --primary: #007a55;
   --primary-foreground: #ffffff;
-  --accent: #e6f4f1;
-  --accent-foreground: #005a4e;
+  /* The brand mint for marks that are not text (the active page bar, the trend line): 3:1. */
+  --mint: #059669;
+  --accent: #daf3e7;
+  --accent-foreground: #065f46;
   --destructive: #be2132;
   --border: rgba(23, 24, 28, 0.08);
   --border-strong: rgba(23, 24, 28, 0.16);
-  --ring: #007b6b;
+  --ring: #007a55;
   --age-0: #a68d76;
   --age-1: #aa6831;
   --age-2: #9d4100;
   --age-3: #6a2107;
-  --glow: rgba(0, 123, 107, 0.12);
+  /* Initials on a 16% tint of the same colour; picked by a hash of the name. */
+  --avatar-0: #1a559a;
+  --avatar-1: #523d9f;
+  --avatar-2: #972b62;
+  --avatar-3: #8f3e0b;
+  --avatar-4: #665200;
+  --avatar-5: #0c6241;
+  --avatar-6: #0b5a65;
+  --avatar-7: #5f503b;
+  --glow: rgba(4, 120, 87, 0.12);
+  --card-edge: 0 1px 2px rgba(16, 17, 20, 0.04);
   --shadow-pop: 0 12px 32px rgba(16, 17, 20, 0.1), 0 1px 2px rgba(16, 17, 20, 0.06), 0 0 0 1px rgba(16, 17, 20, 0.06);
   color-scheme: light;
 }
@@ -80,20 +93,31 @@
   --foreground: #ededef;
   --muted-foreground: #a1a4ab;
   --subtle: #7d818a;
-  --primary: #52d0b3;
+  --primary: #34e2a8;
   --primary-foreground: #0b0c0e;
-  --accent: #13241f;
-  --accent-foreground: #7fe0c9;
+  --mint: #34e2a8;
+  --accent: #0f251d;
+  --accent-foreground: #86efc4;
   --destructive: #f66c6d;
   --border: rgba(255, 255, 255, 0.07);
   --border-strong: rgba(255, 255, 255, 0.13);
-  --ring: #52d0b3;
+  --ring: #34e2a8;
   --age-0: #7b6452;
   --age-1: #b47f51;
   --age-2: #f58b4b;
   --age-3: #ffe161;
-  --glow: rgba(82, 208, 179, 0.16);
-  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --avatar-0: #7cb8ff;
+  --avatar-1: #b4a0ff;
+  --avatar-2: #ff94c6;
+  --avatar-3: #ffab7a;
+  --avatar-4: #e3cb62;
+  --avatar-5: #74dba8;
+  --avatar-6: #67d3df;
+  --avatar-7: #c9b89f;
+  --glow: rgba(52, 226, 168, 0.2);
+  /* A faint light along a card's top edge: light from above. */
+  --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   color-scheme: dark;
 }
 
@@ -138,6 +162,25 @@
 
 @utility shadow-pop {
   box-shadow: var(--shadow-pop);
+}
+
+@utility card-edge {
+  box-shadow: var(--card-edge);
+}
+
+/* A very faint grain on the dark canvas, so large dark areas are not flat. */
+.dark body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.dark #root {
+  position: relative;
+  z-index: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
