@@ -6,13 +6,13 @@ import { BUCKET_COLOR, DaysLabel } from '@/components/age'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { PageHeader, RefreshButton } from '@/components/shell'
-import { DataNotes, EmptyState, LoadError, NothingOwed } from '@/components/states'
+import { DataNotes, EmptyState, LoadError, MissingHistoryNote, NothingOwed } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card, SectionTitle } from '@/components/ui/card'
 import { Skeleton, Tooltip } from '@/components/ui/misc'
 import type { Collections, Customer } from '@/lib/api'
 import { gsap, SplitText, useGSAP, whenMotionAllowed } from '@/lib/gsap'
-import { useCollections } from '@/lib/hooks'
+import { useCollections, useRefreshCollections } from '@/lib/hooks'
 import { cannotRemind, useRemind } from '@/lib/remind'
 import { withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
@@ -363,6 +363,7 @@ function OverviewSkeleton() {
 
 export function Overview() {
   const collections = useCollections()
+  const refresh = useRefreshCollections()
   const data = collections.data
   const { setActiveCustomerId } = useUi()
   const scope = React.useRef<HTMLDivElement>(null)
@@ -374,12 +375,12 @@ export function Overview() {
   }, [data, setActiveCustomerId])
   return (
     <>
-      <PageHeader title="Overview" actions={data && <RefreshButton refetch={() => collections.refetch()} fetching={collections.isFetching} />} />
+      <PageHeader title="Overview" actions={data && <RefreshButton refetch={refresh} fetching={collections.isFetching} />} />
       {collections.isPending ? (
         <OverviewSkeleton />
       ) : collections.isError ? (
         <Card>
-          <LoadError error={collections.error} retry={() => collections.refetch()} what="your collections" />
+          <LoadError error={collections.error} retry={refresh} what="your collections" />
         </Card>
       ) : data!.customers.length === 0 ? (
         <Card>
@@ -387,6 +388,7 @@ export function Overview() {
         </Card>
       ) : (
         <div ref={scope}>
+          <MissingHistoryNote data={data!} className="mb-4" />
           <Insight data={data!} />
           <Hero data={data!} />
           <Ageing data={data!} />

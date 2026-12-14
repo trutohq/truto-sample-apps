@@ -25,6 +25,17 @@ describe('remindMany', () => {
       ['3', 'No HubSpot contact'],
     ])
   })
+
+  test('skips a customer whose reminder history could not load', async () => {
+    const customers = collectionsFixture().customers.map((c) => (c.id === '1' ? { ...c, historyUnavailable: true } : c))
+    const order: string[] = []
+    const summary = await remindMany(customers, async (c): Promise<RemindResult> => {
+      order.push(c.id)
+      return { ok: true }
+    })
+    expect(order).toEqual(['2'])
+    expect(summary.skipped.find((s) => s.customer.id === '1')?.reason).toBe('Reminder history unavailable')
+  })
 })
 
 describe('Remind selected', () => {

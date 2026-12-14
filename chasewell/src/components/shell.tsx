@@ -192,7 +192,7 @@ function ReconnectBanner() {
         <span className="text-muted-foreground">Reconnect to load your collections again.</span>
       </p>
       {broken.map((a) => (
-        <Button key={a.integration} size="sm" variant="outline" disabled={connect.isPending} onClick={() => connect.mutate({ integration: a.integration, accountId: a.account!.id })}>
+        <Button key={a.integration} size="sm" variant="outline" disabled={connect.isPending} onClick={() => connect.mutate({ integration: a.integration, accountId: a.account!.id, label: a.label })}>
           Reconnect{broken.length > 1 ? ` ${a.label}` : ''}
         </Button>
       ))}
