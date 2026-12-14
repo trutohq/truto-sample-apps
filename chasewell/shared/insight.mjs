@@ -34,9 +34,17 @@ export function insightOf({ customers, chaseFirst, summary, today }) {
   const listed = (chaseFirst || []).map((id) => byId.get(id)).filter(Boolean)
   const rest = byOverdue.filter((c) => !listed.includes(c)).sort((a, b) => (b.score ?? b.overdue) - (a.score ?? a.overdue) || b.daysOverdue - a.daysOverdue)
   const daysSince = (c) => (c.lastReminder ? daysBetween(c.lastReminder, today) : null)
-  const first = [...listed, ...rest].find((c) => daysSince(c) !== 0)
+  const candidates = [...listed, ...rest].filter((c) => daysSince(c) !== 0)
+  // A customer whose reminder notes could not all be read may have been
+  // reminded already: start with one whose history is known, and name the
+  // others only when nobody else is left, saying the history is unavailable.
+  const first = candidates.find((c) => !c.historyUnavailable) || candidates[0]
   if (!first) return { lead, start: 'Everyone overdue was reminded today.', customerId: null }
   const days = daysSince(first)
-  const when = days === null ? 'never reminded' : `last reminded ${days} ${days === 1 ? 'day' : 'days'} ago`
+  const when = first.historyUnavailable
+    ? 'reminder history unavailable'
+    : days === null
+      ? 'never reminded'
+      : `last reminded ${days} ${days === 1 ? 'day' : 'days'} ago`
   return { lead, start: `Start with ${first.name}, ${when}.`, customerId: first.id }
 }

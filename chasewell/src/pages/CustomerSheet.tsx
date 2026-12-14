@@ -184,7 +184,10 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
             </Section>
             <Reminder key={c.id} customer={c} business={business} />
             <Section title="Reminder history">
-              {c.reminders.length === 0 ? (
+              {c.historyUnavailable && (
+                <p className="mb-3 text-[13px] text-muted-foreground">Couldn't load this customer's reminder notes from HubSpot, so this history may be incomplete.</p>
+              )}
+              {c.historyUnavailable && c.reminders.length === 0 ? null : c.reminders.length === 0 ? (
                 <p className="text-[13px] text-muted-foreground">No reminders yet.</p>
               ) : (
                 <ol className="space-y-3">

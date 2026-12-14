@@ -121,6 +121,13 @@
   color-scheme: dark;
 }
 
+/* Truto Link's window (the Link SDK's iframe) is drawn for a light page. In a
+   dark page the browser gives the frame a dark scheme the Link page does not
+   match, and the window can't be seen. Keep it light in every theme. */
+iframe#truto-link-iframe {
+  color-scheme: light;
+}
+
 @layer base {
   * {
     border-color: var(--border);

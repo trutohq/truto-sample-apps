@@ -185,6 +185,7 @@ export function northwindSeed({ today }) {
       proxy: [
         { resource: 'contacts', methods: ['list', 'get', 'create'] },
         { resource: 'notes', methods: ['list', 'get', 'create'] },
+        { resource: 'notes-batch-read', methods: ['create'] },
       ],
       data: { contacts, notes },
     },

@@ -14,11 +14,46 @@ export async function startFakeTruto({
   pageSize = 100,
   now = () => Date.now(),
   rateLimitOnce = [],
+  // Failures on purpose, for the tests: [{ path, status, remote, times, drop, dropAfterWrite, body }].
+  // `times` answers (default 1; Infinity for a lasting outage). `remote: true`
+  // marks the error as the connected app's, as Truto does
+  // (truto src/app.ts onError: `truto_is_remote_error`). `drop: true` closes
+  // the connection without an answer (a network error). `body` replaces the
+  // answer, for example Truto's own plain 500.
+  faults = [],
+  // HubSpot note ids that fail: GET /proxy/notes/{id} answers HubSpot's 500,
+  // and a batch read lists them in `errors` with a 207.
+  failNotes = [],
   port = 0,
 } = {}) {
-  const state = { accounts: accounts || northwindSeed({ today }), servers: [], calls: [], nextId: 1, idempotent: new Map() }
+  const state = {
+    accounts: accounts || northwindSeed({ today }),
+    servers: [],
+    calls: [],
+    nextId: 1,
+    idempotent: new Map(),
+    lateAnswers: [],
+    finishLate: () => {
+      for (const [memo, stored] of state.lateAnswers.splice(0)) state.idempotent.set(memo, stored)
+    },
+  }
   // Paths that answer 429 once, as an app's rate limit passed on by Truto.
   const limited = new Set(rateLimitOnce)
+  const pending = faults.map((f) => ({ times: 1, ...f }))
+  const failingNotes = new Set(failNotes.map(String))
+  // The next fault for this path, used up by one answer.
+  const takeFault = (path) => {
+    const fault = pending.find((f) => f.path === path && f.times > 0)
+    if (fault) fault.times--
+    return fault
+  }
+  const faultBody = (fault) =>
+    fault.body || {
+      statusCode: fault.status,
+      error: errorName(fault.status),
+      message: fault.remote ? `The connected app answered ${fault.status}` : `Truto answered ${fault.status}`,
+      ...(fault.remote ? { truto_is_remote_error: true } : {}),
+    }
 
   const send = (res, status, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json', ...headers })
@@ -48,8 +83,13 @@ export async function startFakeTruto({
     state.calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, headers: req.headers })
 
     const rateLimited = { statusCode: 429, error: 'Too Many Requests', message: 'Rate limited' }
-    // Proxy calls meet the rate limit after the Idempotency-Key check, below.
+    // Proxy calls meet the rate limit and faults after the Idempotency-Key check, below.
     if (!url.pathname.startsWith('/proxy/') && limited.delete(url.pathname)) return send(res, 429, rateLimited, { 'Retry-After': '1' })
+    if (!url.pathname.startsWith('/proxy/')) {
+      const fault = takeFault(url.pathname)
+      if (fault?.drop) return req.socket.destroy()
+      if (fault) return send(res, fault.status, faultBody(fault))
+    }
 
     // Every call needs `Authorization: Bearer <API token>` (openapi.yml BearerAuth).
     if (req.headers.authorization !== `Bearer ${VALID_TOKEN}`) return refuse(res, 401, 'Unauthorized')
@@ -117,12 +157,28 @@ export async function startFakeTruto({
         const first = state.idempotent.get(memo)
         return send(res, first.status, first.body)
       }
+      // `dropAfterWrite`: the app is called and writes, but the connection to
+      // the caller drops before the answer. Truto stores the answer under its
+      // key only once its handler returns, with no lock while it runs
+      // (useIntegratedAccountIdempotencyCache.ts), so a retry that comes in
+      // meanwhile finds nothing stored. The answer waits in state.lateAnswers
+      // until the test calls state.finishLate(), when Truto's handler ends.
+      let dropAnswer = false
       const answer = (status, payload, headers) => {
+        if (dropAnswer) {
+          if (memo) state.lateAnswers.push([memo, { status, body: payload }])
+          return req.socket.destroy()
+        }
         if (memo) state.idempotent.set(memo, { status, body: payload })
         return send(res, status, payload, headers)
       }
       // The app's rate limit, passed on by Truto, is an answer like any other.
       if (limited.delete(url.pathname)) return answer(429, rateLimited, { 'Retry-After': '1' })
+      // An outage is kept under the key too: a retry with the same key gets the same 5xx.
+      const fault = takeFault(url.pathname)
+      if (fault?.drop) return req.socket.destroy()
+      if (fault?.dropAfterWrite) dropAnswer = true
+      else if (fault) return answer(fault.status, faultBody(fault))
 
       const integration = account.integration.name
       if (integration === 'hubspot') return hubspot({ account, resourceName, recordId, method, url, body, answer })
@@ -163,7 +219,46 @@ export async function startFakeTruto({
       const listed = page(url, records)
       return answer(200, { ...listed, result: listed.result.map((r) => pick(r, defaults)) })
     }
+    // Batch read of notes (POST /crm/v3/objects/notes/batch/read, which Truto's
+    // HubSpot names notes-batch-read): { properties, inputs: [{ id }] }, at most
+    // 100 inputs. Ids it cannot read go in `errors` and the status is 207.
+    // (developers.hubspot.com/docs/api-reference/crm-notes-v3/batch/post-crm-v3-objects-notes-batch-read)
+    if (resourceName === 'notes-batch-read' && method === 'create') {
+      const inputs = body?.inputs
+      // HubSpot's refusals, which Truto passes on marked as the app's.
+      if (!Array.isArray(inputs) || inputs.length === 0) {
+        return answer(400, { status: 'error', message: 'Invalid input JSON: inputs is required', category: 'VALIDATION_ERROR', truto_is_remote_error: true })
+      }
+      if (inputs.length > 100) {
+        return answer(400, { status: 'error', message: `Batch input size (${inputs.length}) exceeds the limit of 100`, category: 'VALIDATION_ERROR', truto_is_remote_error: true })
+      }
+      const wanted = Array.isArray(body.properties) ? body.properties : []
+      const results = []
+      const missing = []
+      for (const { id } of inputs) {
+        const note = data.notes.find((n) => n.id === String(id))
+        if (!note || failingNotes.has(String(id))) {
+          missing.push(String(id))
+          continue
+        }
+        const properties = Object.fromEntries(wanted.filter((p) => p in note.properties).map((p) => [p, note.properties[p]]))
+        results.push({ id: note.id, properties: { ...properties, hs_object_id: note.id }, createdAt: note.createdAt || '2026-01-01T00:00:00.000Z', archived: false })
+      }
+      const at = new Date(now()).toISOString()
+      if (!missing.length) return answer(200, { status: 'COMPLETE', results, startedAt: at, completedAt: at })
+      return answer(207, {
+        status: 'COMPLETE',
+        results,
+        numErrors: 1,
+        errors: [{ status: 'error', category: 'OBJECT_NOT_FOUND', message: 'Could not get some NOTE objects, they may be deleted or not exist.', context: { ids: missing } }],
+        startedAt: at,
+        completedAt: at,
+      })
+    }
     if (method === 'get') {
+      if (resourceName === 'notes' && failingNotes.has(recordId)) {
+        return answer(500, { statusCode: 500, error: 'Internal Server Error', message: 'internal error', truto_is_remote_error: true })
+      }
       const found = records.find((r) => r.id === recordId)
       if (!found) return answer(404, { status: 'error', message: 'Object not found.  objectId are usually numeric.', category: 'OBJECT_NOT_FOUND' })
       return answer(200, pick(found, defaults))
@@ -218,5 +313,17 @@ function publicServer({ token, ...rest }) {
 }
 
 function errorName(status) {
-  return { 400: 'Bad Request', 401: 'Unauthorized', 404: 'Not Found' }[status] || 'Error'
+  return (
+    {
+      400: 'Bad Request',
+      401: 'Unauthorized',
+      402: 'Payment Required',
+      404: 'Not Found',
+      429: 'Too Many Requests',
+      500: 'Internal Server Error',
+      502: 'Bad Gateway',
+      503: 'Service Unavailable',
+      504: 'Gateway Timeout',
+    }[status] || 'Error'
+  )
 }
