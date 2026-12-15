@@ -1,5 +1,6 @@
 {
-  // Deploy with `npm run deploy`, after `npx wrangler@4 secret put DEMO_API_KEY`.
+  // Truto's own copy deploys from main through .github/workflows/deploy-demo-crm-hr.yml.
+  // To deploy your own copy: `npx wrangler@4 secret put DEMO_API_KEY`, then `npm run deploy`.
   // Add a custom domain under "routes" if you want one; the workers.dev address works without it.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "demo-crm-hr-api",
