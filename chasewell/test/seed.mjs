@@ -104,7 +104,25 @@ function invoiceLines(number, total) {
   return [...lines, { Amount: total, DetailType: 'SubTotalLineDetail', SubTotalLineDetail: {} }]
 }
 
-export function northwindSeed({ today }) {
+// Opt-in currencies for the multicurrency tests and screenshots: customer
+// name -> { currency, rate, scale }. As QuickBooks does in a company with
+// multicurrency on, every invoice carries ExchangeRate (home-currency units
+// for one unit of its currency; 1 for the home currency) and, for a foreign
+// one, HomeTotalAmt and HomeBalance in the home currency. `rate: null` leaves
+// the rate and home amounts out. `scale` multiplies the book's amounts (yen).
+export const MULTI_CURRENCY = {
+  'Cedar Grove Orthodontics': { currency: 'EUR', rate: 1.08 },
+  'Silverline Dental Studio': { currency: 'JPY', rate: 0.0067, scale: 150 },
+  'Bayview Cosmetic Dentistry': { currency: 'EUR', rate: 1.08 },
+}
+
+const CURRENCY_NAME = { USD: 'United States Dollar', EUR: 'Euro', JPY: 'Japanese Yen', GBP: 'British Pound Sterling', KWD: 'Kuwaiti Dinar' }
+const round2 = (n) => Math.round(n * 100) / 100
+
+// `currencies`: true for MULTI_CURRENCY, or a map as above. `homeCurrency`
+// is the business's own currency (USD unless given).
+export function northwindSeed({ today, currencies, homeCurrency = 'USD' }) {
+  const foreign = currencies === true ? MULTI_CURRENCY : currencies || null
   const customers = []
   const invoices = []
   const contacts = []
@@ -122,8 +140,16 @@ export function northwindSeed({ today }) {
       ...(customer.email ? { PrimaryEmailAddr: { Address: customer.email } } : {}),
       ...(customer.phone ? { PrimaryPhone: { FreeFormNumber: customer.phone } } : {}),
     })
-    for (const [number, amount, late, paidDaysAgo] of list) {
+    const money = foreign?.[customer.name] || null
+    for (const [number, bookAmount, late, paidDaysAgo] of list) {
       const paid = paidDaysAgo !== undefined
+      const currency = money?.currency || homeCurrency
+      const amount = money?.scale ? Math.round(bookAmount * money.scale) : bookAmount
+      const rated = !foreign ? {} : !money ? { ExchangeRate: 1 } : money.rate == null ? {} : {
+        ExchangeRate: money.rate,
+        HomeTotalAmt: round2(amount * money.rate),
+        HomeBalance: paid ? 0 : round2(amount * money.rate),
+      }
       invoices.push({
         Id: String(100 + Number(number) - 1000),
         DocNumber: number,
@@ -135,7 +161,8 @@ export function northwindSeed({ today }) {
           CreateTime: `${shift(today, -late - 30)}T09:00:00-08:00`,
           LastUpdatedTime: `${shift(today, paid ? -paidDaysAgo : -late - 30)}T09:00:00-08:00`,
         },
-        CurrencyRef: { value: 'USD', name: 'United States Dollar' },
+        CurrencyRef: { value: currency, name: CURRENCY_NAME[currency] || currency },
+        ...rated,
         CustomerRef: { value: id, name: customer.name },
         Line: invoiceLines(number, amount),
       })

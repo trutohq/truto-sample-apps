@@ -11,7 +11,7 @@ export function Sparkline({
   className,
 }: {
   points: { date: string; amount: number }[]
-  currency: string
+  currency: string | null
   // The same reading as the change line next to it.
   falling: boolean
   className?: string

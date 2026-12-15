@@ -1,5 +1,5 @@
 // The reminder email and the HubSpot note that records it.
-import { formatDate, formatMoney, plainAmount } from './format.mjs'
+import { formatBalances, formatDate, formatMoney, plainAmount, roundMoney } from './format.mjs'
 
 // The tone follows the oldest overdue invoice: friendly up to 30 days late,
 // firm from 31 to 60 days, a final notice after 60.
@@ -40,9 +40,9 @@ export function reminderEmail({ customer, invoices, sender, tone: chosen }) {
   const maxDays = Math.max(0, ...invoices.map((i) => i.daysOverdue))
   const suggested = toneOf(maxDays)
   const tone = TONES.includes(chosen) ? chosen : suggested
-  const total = invoices.reduce((sum, i) => sum + i.balance, 0)
-  const currency = invoices[0]?.currency || 'USD'
-  const amount = formatMoney(total, currency)
+  // The total due in each currency the invoices are in, never one sum of
+  // amounts in different currencies: "€1,000.00 and $200.00".
+  const amount = totalDue(invoices)
   const greeting = `Hi ${customer.firstName || customer.name},`
   const lines = invoices.map(invoiceLine).join('\n')
   const one = invoices.length === 1
@@ -75,12 +75,19 @@ export function reminderEmail({ customer, invoices, sender, tone: chosen }) {
   return { tone, suggested, subject: text.subject, body }
 }
 
+export function totalDue(invoices) {
+  const totals = new Map()
+  for (const i of invoices) totals.set(i.currency || 'USD', (totals.get(i.currency || 'USD') || 0) + i.balance)
+  return formatBalances([...totals].map(([currency, owed]) => ({ currency, owed: roundMoney(owed, currency) })))
+}
+
 export const REMINDER_PREFIX = 'Payment reminder sent on'
 
 // The note written on the HubSpot contact by "Mark as reminded":
-// "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75)"
+// "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75 USD)":
+// each amount with its currency's code and decimals (yen: "(1200 JPY)").
 export function reminderNoteText({ date, invoices }) {
-  const list = invoices.map((i) => `#${i.number} (${plainAmount(i.balance)})`).join(', ')
+  const list = invoices.map((i) => `#${i.number} (${plainAmount(i.balance, i.currency)} ${i.currency || 'USD'})`).join(', ')
   return `${REMINDER_PREFIX} ${formatDate(date)} for ${invoices.length === 1 ? 'invoice' : 'invoices'} ${list}`
 }
 

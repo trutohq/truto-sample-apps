@@ -4,8 +4,9 @@ import { AlertTriangle, FileText, Info, PartyPopper, PlugZap, RefreshCw } from '
 import { Button } from '@/components/ui/button'
 import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { formatBalances, listText } from '../../shared/format.mjs'
 
-const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
+const list = listText
 
 // Customers whose reminder notes could not all be read. Shown above the
 // customers, so it is seen before anyone is reminded; their rows say
@@ -28,7 +29,8 @@ export function MissingHistoryNote({ data, className }: { data: Collections; cla
 // customers who owe money but share an email. Shown on Overview and Collections.
 export function DataNotes({ data, className }: { data: Collections; className?: string }) {
   const leftOut = data.leftOut.flatMap((g) => g.customers)
-  if (!data.capped.length && !leftOut.length) return null
+  const unconverted = unconvertedNote(data)
+  if (!data.capped.length && !leftOut.length && !unconverted) return null
   return (
     <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
       {data.capped.length > 0 && (
@@ -48,8 +50,35 @@ export function DataNotes({ data, className }: { data: Collections; className?: 
           </span>
         </p>
       )}
+      {unconverted && (
+        <p className="flex max-w-3xl items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{unconverted}</span>
+        </p>
+      )}
     </div>
   )
+}
+
+// "Not in the totals: Riverside Dental Care (£1,325.50). Add an exchange
+// rate to the invoice in QuickBooks to include it." Names each customer
+// whose open invoices QuickBooks gives no rate for, with what they leave
+// out. Null when every open invoice is in the totals.
+export function unconvertedNote(data: Pick<Collections, 'unconverted' | 'customers'>) {
+  if (!data.unconverted?.length) return null
+  const left = data.customers
+    .map((c) => ({ name: c.name, invoices: c.invoices.filter((i) => i.homeBalance === null) }))
+    .filter((c) => c.invoices.length)
+  const invoices = left.reduce((n, c) => n + c.invoices.length, 0)
+  const named = left.map((c) => `${c.name} (${formatBalances(balancesOf(c.invoices))})`)
+  const one = invoices === 1
+  return `Not in the totals: ${list(named)}. Add an exchange rate to ${one ? 'the invoice' : 'the invoices'} in QuickBooks to include ${one ? 'it' : 'them'}.`
+}
+
+function balancesOf(invoices: { balance: number; currency: string }[]) {
+  const by = new Map<string, number>()
+  for (const i of invoices) by.set(i.currency, (by.get(i.currency) || 0) + i.balance)
+  return [...by].map(([currency, owed]) => ({ currency, owed }))
 }
 
 // The empty state of Overview and Collections. When everyone who owes money

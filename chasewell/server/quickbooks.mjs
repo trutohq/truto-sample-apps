@@ -56,6 +56,12 @@ export function invoiceSummary(lines) {
 }
 
 // { Id, DocNumber, TotalAmt, Balance, TxnDate, DueDate, CurrencyRef: { value }, CustomerRef: { value }, Line: [...], MetaData: { LastUpdatedTime } }
+const finiteNumber = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value))
+const positiveNumber = (value) => {
+  const n = finiteNumber(value)
+  return n > 0 ? n : null
+}
+
 export function readQuickBooksInvoice(invoice) {
   return {
     id: String(invoice?.Id ?? ''),
@@ -67,7 +73,14 @@ export function readQuickBooksInvoice(invoice) {
     dueDate: invoice?.DueDate || invoice?.TxnDate || null,
     // When the invoice last changed; the Overview's trend uses it as the day it was paid.
     updatedAt: invoice?.MetaData?.LastUpdatedTime || null,
+    // The currency of every amount on the invoice (Intuit: CurrencyRef).
     currency: invoice?.CurrencyRef?.value || 'USD',
+    // With multicurrency on, QuickBooks keeps the rate (home-currency units
+    // for one unit of the invoice's currency) and the invoice's balance and
+    // total in the home currency. A single-currency company has none of them.
+    exchangeRate: positiveNumber(invoice?.ExchangeRate),
+    homeBalance: finiteNumber(invoice?.HomeBalance),
+    homeTotal: finiteNumber(invoice?.HomeTotalAmt),
     customerId: invoice?.CustomerRef?.value != null ? String(invoice.CustomerRef.value) : null,
   }
 }

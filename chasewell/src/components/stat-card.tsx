@@ -1,8 +1,8 @@
 import * as React from 'react'
 import NumberFlow from '@number-flow/react'
-import { formatMoney } from '../../shared/format.mjs'
+import { currencyDigits, formatMoney } from '../../shared/format.mjs'
 
-// A number that counts up from 0 when it first shows. Money keeps its cents,
+// A number that counts up from 0 when it first shows. Money keeps its currency's decimals,
 // as everywhere else in the app; a screen reader gets the formatted value.
 // NumberFlow follows prefers-reduced-motion by itself.
 export function CountUp({ value, currency, cents = true }: { value: number; currency?: string; cents?: boolean }) {
@@ -11,7 +11,7 @@ export function CountUp({ value, currency, cents = true }: { value: number; curr
     const id = requestAnimationFrame(() => setShown(value))
     return () => cancelAnimationFrame(id)
   }, [value])
-  const digits = cents ? 2 : 0
+  const digits = cents ? currencyDigits(currency) : 0
   return (
     <>
       <span className="sr-only">{currency ? formatMoney(value, currency) : String(value)}</span>
