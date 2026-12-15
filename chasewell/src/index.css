@@ -123,9 +123,14 @@
 
 /* Truto Link's window (the Link SDK's iframe) is drawn for a light page. In a
    dark page the browser gives the frame a dark scheme the Link page does not
-   match, and the window can't be seen. Keep it light in every theme. */
+   match, and the window can't be seen. Keep it light in every theme.
+   The SDK gives the frame no z-index, so the page's own layers (#root in the
+   dark theme) sat on top of it and Connect looked as if it never loaded. It
+   goes above the page; only the toasts sit higher, so a message shown while
+   the window is open can still be read. */
 iframe#truto-link-iframe {
   color-scheme: light;
+  z-index: 2147483646;
 }
 
 @layer base {

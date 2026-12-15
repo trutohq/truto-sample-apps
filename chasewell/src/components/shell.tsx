@@ -9,7 +9,7 @@ import { UnderTheHood } from '@/components/under-the-hood'
 import { Button, Kbd } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/misc'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { useAccounts, useConnect } from '@/lib/hooks'
+import { useAccounts, useConnect, useConnecting } from '@/lib/hooks'
 import { NAV, SETUP_PAGE } from '@/lib/nav'
 import { modKey, useSequenceStarter, useShortcut, withShortcut } from '@/lib/shortcuts'
 import { useTheme, type ThemeChoice } from '@/lib/theme'
@@ -178,6 +178,7 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
 function ReconnectBanner() {
   const { data } = useAccounts()
   const connect = useConnect()
+  const connecting = useConnecting()
   const { pathname } = useLocation()
   const broken = data?.apps.filter((a) => a.account?.status === 'reconnect') || []
   // Connections shows its own Reconnect button on the app's row.
@@ -192,7 +193,7 @@ function ReconnectBanner() {
         <span className="text-muted-foreground">Reconnect to load your collections again.</span>
       </p>
       {broken.map((a) => (
-        <Button key={a.integration} size="sm" variant="outline" disabled={connect.isPending} onClick={() => connect.mutate({ integration: a.integration, accountId: a.account!.id, label: a.label })}>
+        <Button key={a.integration} size="sm" variant="outline" disabled={connecting} onClick={() => connect.mutate({ integration: a.integration, accountId: a.account!.id, label: a.label })}>
           Reconnect{broken.length > 1 ? ` ${a.label}` : ''}
         </Button>
       ))}

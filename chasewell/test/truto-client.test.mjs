@@ -152,6 +152,20 @@ test('retries a 429 after Retry-After, and gives up after 3 tries', async () => 
   assert.equal(calls.length, 3)
 })
 
+test('a call with no answer within the time limit fails once, even a read, and is marked timed out', async () => {
+  let calls = 0
+  // Never answers; ends only when the client's signal gives up.
+  const hanging = (url, init) => {
+    calls++
+    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+  }
+  const waits = []
+  const slow = createTrutoClient({ token: 't', apiUrl: 'https://api.example', fetchImpl: hanging, sleep: async (ms) => waits.push(ms), timeoutMs: 200 })
+  await assert.rejects(slow.get('/x'), (error) => error instanceof TrutoApiError && error.network && error.timedOut && /GET \/x: no answer within 0.2 s$/.test(error.message))
+  assert.equal(calls, 1)
+  assert.deepEqual(waits, [])
+})
+
 test('reads Retry-After as seconds or a date, within a minute', () => {
   assert.equal(retryAfterMs('5'), 5000)
   assert.equal(retryAfterMs(null), 1000)

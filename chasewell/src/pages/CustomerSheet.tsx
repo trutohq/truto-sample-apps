@@ -80,7 +80,7 @@ function Reminder({ customer, business }: { customer: Customer; business: string
         {TONES.map((tone) => (
           <Chip key={tone} active={email.tone === tone} onClick={() => setTone(customer.id, tone as Tone)}>
             {tone === 'final' ? 'Final' : TONE_LABEL[tone as Tone]}
-            {email.suggested === tone && <span className={cn('text-[11px]', email.tone === tone ? 'text-accent-foreground/80' : 'text-muted-foreground')}>· Suggested</span>}
+            {email.suggested === tone && <span className={cn('text-[11px]', email.tone === tone ? 'text-accent-foreground' : 'text-muted-foreground')}>· Suggested</span>}
           </Chip>
         ))}
       </div>
@@ -143,6 +143,16 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
         onOpenAutoFocus={(e) => {
           e.preventDefault()
           ;(e.currentTarget as HTMLElement)?.focus()
+        }}
+        // On close, the keyboard goes back to the row of the customer shown
+        // last (J and K may have moved on from the one first opened).
+        onCloseAutoFocus={(e) => {
+          if (!c) return
+          const row = document.querySelector<HTMLElement>(`[data-row="${CSS.escape(c.id)}"]`)
+          const target = row && (row.tabIndex >= 0 ? row : row.querySelector<HTMLElement>('button'))
+          if (!target) return
+          e.preventDefault()
+          target.focus()
         }}
         tabIndex={-1}
       >

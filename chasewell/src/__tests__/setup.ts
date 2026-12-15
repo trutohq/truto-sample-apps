@@ -16,6 +16,12 @@ if (typeof window !== 'undefined') {
     unobserve() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver
+  // Connect first checks that Truto Link's page can be reached. The tests stay
+  // off the network: that check gets an empty answer, as a no-cors request
+  // does from a live host. A test that wants it to fail spies on fetch.
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input instanceof Request ? input.url : input).startsWith('https://app.truto.one/') ? Promise.resolve(new Response(null)) : realFetch(input, init)
 }
 
 afterEach(() => {

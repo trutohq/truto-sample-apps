@@ -80,6 +80,8 @@ export interface Collections {
   maxRecords: number
   // Customers whose reminder history could not be read this time; their data shows without it.
   remindersMissing?: number
+  // Every invoice read, paid ones too: 0 means nothing is billed yet.
+  invoicesRead?: number
 }
 
 export interface McpResult {

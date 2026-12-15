@@ -13,6 +13,13 @@ test('the app down (5xx passed on by Truto) names the app and says the data is s
     assert.match(plain.details, new RegExp(`Truto answered ${status} to GET /proxy/contacts: Service Unavailable`))
   }
   assert.match(plainError(failed(503, { truto_is_remote_error: true }), 'QuickBooks Online').error, /^QuickBooks Online isn't answering right now\. That's on QuickBooks Online's side/)
+  // With no app name, the sentence still reads right mid-way.
+  assert.match(plainError(failed(503, { truto_is_remote_error: true })).error, /^The connected app isn't answering right now\. That's on the connected app's side,/)
+})
+
+test('an error on an account route knows its account from the path', () => {
+  assert.equal(new TrutoApiError(500, 'POST', '/integrated-account/abc-1/mcp', {}).accountId, 'abc-1')
+  assert.equal(new TrutoApiError(500, 'GET', '/integrated-account', {}).accountId, null)
 })
 
 test('Truto\'s own generic 500 (the 14 Dec error) says Truto is not answering', () => {

@@ -24,6 +24,16 @@ export function readContacts(truto, accountId) {
   )
 }
 
+// One contact, with the ids of its notes, read again now.
+export async function readContact(truto, accountId, contactId) {
+  const contact = await truto.get(`/proxy/contacts/${encodeURIComponent(contactId)}`, {
+    integrated_account_id: accountId,
+    properties: CONTACT_PROPERTIES,
+    associations: 'notes',
+  })
+  return readHubSpotContact(contact)
+}
+
 // { id, properties: {...}, associations: { notes: { results: [{ id, type }] } } }
 export function readHubSpotContact(contact) {
   const p = contact?.properties || {}
