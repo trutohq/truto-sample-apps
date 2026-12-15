@@ -13,7 +13,7 @@ import { cannotRemind, emailText, useRemind } from '@/lib/remind'
 import { SHORTCUTS, type ShortcutName } from '@/lib/shortcuts'
 import { useTheme } from '@/lib/theme'
 import { useUi } from '@/lib/ui'
-import { formatMoney } from '../../shared/format.mjs'
+import { formatBalances } from '../../shared/format.mjs'
 
 function Keys({ name }: { name: ShortcutName }) {
   return (
@@ -146,7 +146,7 @@ export function CommandMenu() {
                 <Avatar name={c.name} className="size-5" />
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 <DaysLabel days={c.daysOverdue} className="max-sm:hidden" />
-                <span className="tabular w-24 text-right text-muted-foreground">{formatMoney(c.owed, c.currency)}</span>
+                <span className="tabular min-w-24 text-right text-muted-foreground">{formatBalances(c.balances)}</span>
               </Command.Item>
             ))}
           </Command.Group>

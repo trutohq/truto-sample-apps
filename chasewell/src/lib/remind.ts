@@ -5,7 +5,7 @@ import { api, ApiError, type Collections, type Customer, type Tone } from './api
 import { useAccounts, useConnect } from './hooks'
 import { useUi } from './ui'
 import { utcToday } from '../../shared/ageing.mjs'
-import { formatMoney } from '../../shared/format.mjs'
+import { formatBalances, formatMoney } from '../../shared/format.mjs'
 import { isReminderNote, reminderEmail, reminderNoteText } from '../../shared/reminder.mjs'
 
 // True when the customer's newest reminder is from today (UTC, as the server counts days).
@@ -31,18 +31,20 @@ export function emailText(customer: Customer, business: string, tone?: Tone) {
 }
 
 // A reminder note as the screen shows it. The note keeps HubSpot's stored
-// form ("Payment reminder sent on 12 Dec 2026 for invoice #1018 (4050.00)");
+// form ("Payment reminder sent on 12 Dec 2026 for invoice #1018 (4050.00 USD)");
 // the history shows its invoices with money as everywhere else:
-// "For invoice #1018 ($4,050.00)". An invoice number is free text in
+// "For invoice #1018 ($4,050.00)". Each amount is in the currency the note
+// names; notes written before notes named one ("(4050.00)") are in
+// `currency`, the customer's own. An invoice number is free text in
 // QuickBooks ("INV 7"), so each piece is read up to its last "(amount)".
 // Text it cannot read whole is shown as it is.
-export function noteForScreen(text: string, currency = 'USD') {
+export function noteForScreen(text: string, currency: string | null = 'USD') {
   if (!isReminderNote(text)) return text
   const list = text.match(/ for invoices? (#.*)$/)?.[1]
   if (!list) return text
-  const invoices = list.split(/, (?=#)/).map((piece) => piece.match(/^#(.+) \((\d+(?:\.\d+)?)\)$/))
+  const invoices = list.split(/, (?=#)/).map((piece) => piece.match(/^#(.+) \((\d+(?:\.\d+)?)(?: ([A-Z]{3}))?\)$/))
   if (invoices.some((m) => !m)) return text
-  const shown = invoices.map((m) => `#${m![1]} (${formatMoney(Number(m![2]), currency)})`)
+  const shown = invoices.map((m) => `#${m![1]} (${formatMoney(Number(m![2]), m![3] || currency || 'USD')})`)
   return `For ${shown.length === 1 ? 'invoice' : 'invoices'} ${shown.join(', ')}`
 }
 
@@ -81,7 +83,7 @@ export function useRemind() {
         }))
         if (!quiet) {
           toast.success(`Reminder noted for ${customer.name}`, {
-            description: `On ${customer.contact?.name || 'the contact'} in HubSpot · ${formatMoney(customer.owed, customer.currency)}`,
+            description: `On ${customer.contact?.name || 'the contact'} in HubSpot · ${formatBalances(customer.balances)}`,
           })
         }
         return { ok: true }

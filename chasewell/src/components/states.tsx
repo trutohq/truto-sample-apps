@@ -4,8 +4,9 @@ import { AlertTriangle, FileText, Info, PartyPopper, PlugZap, RefreshCw } from '
 import { Button } from '@/components/ui/button'
 import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { formatMoney, listText } from '../../shared/format.mjs'
 
-const list = (items: string[]) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
+const list = listText
 
 // Customers whose reminder notes could not all be read. Shown above the
 // customers, so it is seen before anyone is reminded; their rows say
@@ -28,7 +29,8 @@ export function MissingHistoryNote({ data, className }: { data: Collections; cla
 // customers who owe money but share an email. Shown on Overview and Collections.
 export function DataNotes({ data, className }: { data: Collections; className?: string }) {
   const leftOut = data.leftOut.flatMap((g) => g.customers)
-  if (!data.capped.length && !leftOut.length) return null
+  const unconverted = unconvertedNote(data)
+  if (!data.capped.length && !leftOut.length && !unconverted) return null
   return (
     <div className={cn('space-y-2 text-xs text-muted-foreground', className)}>
       {data.capped.length > 0 && (
@@ -48,8 +50,24 @@ export function DataNotes({ data, className }: { data: Collections; className?: 
           </span>
         </p>
       )}
+      {unconverted && (
+        <p className="flex max-w-3xl items-start gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>{unconverted}</span>
+        </p>
+      )}
     </div>
   )
+}
+
+// "Not in the totals: ¥120,000 in 2 invoices. QuickBooks has no exchange
+// rate for them." Null when every open invoice is in the totals.
+export function unconvertedNote(data: Pick<Collections, 'unconverted'>) {
+  const groups = data.unconverted || []
+  if (!groups.length) return null
+  const invoices = groups.reduce((n, g) => n + g.invoices, 0)
+  const amounts = listText(groups.map((g) => formatMoney(g.outstanding, g.currency)))
+  return `Not in the totals: ${amounts} in ${invoices} ${invoices === 1 ? 'invoice' : 'invoices'}. QuickBooks has no exchange rate for ${invoices === 1 ? 'it' : 'them'}.`
 }
 
 // The empty state of Overview and Collections. When everyone who owes money

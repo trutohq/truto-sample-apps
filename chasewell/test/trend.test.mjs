@@ -84,7 +84,7 @@ describe('the trend on the demo data', () => {
     assert.equal(balanceOn(ahead, shiftDay(TODAY, -1), TODAY), 0, 'nothing before today')
 
     const customerId = invoices.find((i) => i.balance > 0 && result.customers.some((r) => r.id === i.customerId)).customerId
-    const billedAhead = { ...ahead, id: 'ahead-1', number: 'AHEAD-1', dueDate: shiftDay(TODAY, 38), customerId }
+    const billedAhead = { ...ahead, currency: 'USD', id: 'ahead-1', number: 'AHEAD-1', dueDate: shiftDay(TODAY, 38), customerId }
     const withAhead = buildCollections({ joined: joinByEmail({ contacts: [], customers }), invoices: [...invoices, billedAhead], today: TODAY })
     assert.equal(withAhead.summary.outstanding, result.summary.outstanding + 500)
     assert.equal(withAhead.trend.points.at(-1).amount, withAhead.summary.outstanding)

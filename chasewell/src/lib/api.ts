@@ -29,9 +29,29 @@ export interface Invoice {
   dueDate: string | null
   // QuickBooks' last update of the invoice (MetaData.LastUpdatedTime).
   updatedAt?: string | null
+  // The currency of the invoice's amounts.
   currency: string
+  // QuickBooks' exchange rate (home-currency units for one unit of `currency`), when multicurrency is on.
+  exchangeRate?: number | null
+  // The balance and total in the business's home currency; null when QuickBooks gives no rate.
+  homeBalance?: number | null
+  homeTotal?: number | null
   daysOverdue: number
   bucket: BucketKey
+}
+
+// What a customer owes in one currency.
+export interface Balance {
+  currency: string
+  owed: number
+  overdue: number
+}
+
+// Open invoices in one currency: their amount in that currency and how many.
+export interface CurrencyTotal {
+  currency: string
+  outstanding: number
+  invoices: number
 }
 
 export interface ReminderNote {
@@ -48,7 +68,10 @@ export interface Customer {
   phone: string | null
   contact: { id: string; name: string; firstName: string | null; email: string | null; phone: string | null; jobTitle: string | null } | null
   invoices: Invoice[]
+  // The customer's own currency, and what it owes in each currency it is billed in.
   currency: string
+  balances: Balance[]
+  // In the business's home currency: for sorting, shares and the totals.
   owed: number
   overdue: number
   openInvoices: number
@@ -65,12 +88,18 @@ export interface Customer {
 export interface Collections {
   today: string
   business: string
-  currency: string
+  // The business's home currency, which the totals, ageing and trend are in;
+  // null when QuickBooks does not say which it is (every invoice is at another rate).
+  currency: string | null
   summary: { outstanding: number; overdue: number; customers: number }
   ageing: { key: BucketKey; label: string; amount: number; invoices: number }[]
   // The outstanding balance a week apart over 8 weeks, today last, estimated
   // from invoice dates; `change` is today against 30 days ago (-0.12 is down 12%).
   trend?: { points: { date: string; amount: number }[]; change: number | null }
+  // Open invoices in other currencies that the totals include, converted at QuickBooks' rates.
+  otherCurrencies?: CurrencyTotal[]
+  // Open invoices the totals leave out: QuickBooks gives no exchange rate for them.
+  unconverted?: CurrencyTotal[]
   chaseFirst: string[]
   customers: Customer[]
   // Customers who owe money but share an email with another QuickBooks customer.

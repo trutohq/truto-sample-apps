@@ -144,8 +144,8 @@ describe('reminders', () => {
 
   test('the note text is the card\'s format and is read back as a reminder, also as HTML', () => {
     const text = reminderNoteText({ date: TODAY, invoices: [{ number: '1015', balance: 954.75 }] })
-    assert.equal(text, 'Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75)')
-    assert.equal(reminderNoteText({ date: TODAY, invoices: [{ number: '1', balance: 1 }, { number: '2', balance: 2.5 }] }), 'Payment reminder sent on 11 Dec 2026 for invoices #1 (1.00), #2 (2.50)')
+    assert.equal(text, 'Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75 USD)')
+    assert.equal(reminderNoteText({ date: TODAY, invoices: [{ number: '1', balance: 1 }, { number: '2', balance: 2.5 }] }), 'Payment reminder sent on 11 Dec 2026 for invoices #1 (1.00 USD), #2 (2.50 USD)')
     assert.ok(isReminderNote(text))
     assert.ok(isReminderNote(`<div><p>${text}</p></div>`))
     assert.ok(!isReminderNote('Called about a payment reminder'))
@@ -159,7 +159,7 @@ describe('reminders', () => {
     assert.match(emails[1].subject, /^Overdue: /)
     assert.match(emails[0].body, /Invoice #1009 for Zirconia crowns \(6 units\): \$5,120\.00 \(due 6 Sept? 2026, 96 days overdue\)/)
     // The note has no tone and no line summary, so its text (and the key built beside it) is the same for every tone.
-    assert.equal(reminderNoteText({ date: TODAY, invoices }), 'Payment reminder sent on 11 Dec 2026 for invoice #1009 (5120.00)')
+    assert.equal(reminderNoteText({ date: TODAY, invoices }), 'Payment reminder sent on 11 Dec 2026 for invoice #1009 (5120.00 USD)')
   })
 
   // The days are worked out here from the due date, apart from the app's own count.

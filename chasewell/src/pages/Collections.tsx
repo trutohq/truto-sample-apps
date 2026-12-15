@@ -22,7 +22,7 @@ import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type Bul
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
-import { formatDate, formatMoney } from '../../shared/format.mjs'
+import { formatBalances, formatDate } from '../../shared/format.mjs'
 import { CustomerSheet } from './CustomerSheet'
 
 // ── Filters ────────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ const COLUMNS: ColumnDef<Customer>[] = [
     id: 'owed',
     header: 'Owed',
     accessorFn: (c) => c.owed,
-    cell: ({ row: { original: c } }) => <span className="tabular font-medium">{formatMoney(c.owed, c.currency)}</span>,
+    cell: ({ row: { original: c } }) => <span className="tabular font-medium">{formatBalances(c.balances)}</span>,
     meta: { right: true },
   },
   {
@@ -614,7 +614,7 @@ export function Collections() {
                                   : 'Never reminded'}
                           </span>
                         </span>
-                        <span className="tabular text-[13px] font-medium">{formatMoney(c.owed, c.currency)}</span>
+                        <span className="tabular text-[13px] font-medium">{formatBalances(c.balances)}</span>
                       </button>
                     </li>
                   ))}

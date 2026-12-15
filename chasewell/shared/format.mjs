@@ -1,22 +1,55 @@
 // Money and dates, formatted the same way on the server and in the browser.
 
-export function formatMoney(amount, currency = 'USD', { cents = true } = {}) {
+// How many decimals a currency's amounts have: 2 for dollars and euros,
+// 0 for yen, 3 for Kuwaiti dinars (Intl's own currency data). 2 when the
+// currency is unknown or not given.
+export function currencyDigits(currency) {
+  if (!currency) return 2
   try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: cents ? 2 : 0,
-      maximumFractionDigits: cents ? 2 : 0,
-    }).format(amount)
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits
   } catch {
-    // An unknown currency code: show the number with the code.
-    return `${currency} ${Number(amount).toFixed(cents ? 2 : 0)}`
+    return 2
   }
 }
 
-// A plain amount with two decimals, as in a HubSpot note: 954.75
-export function plainAmount(amount) {
-  return Number(amount).toFixed(2)
+// An amount in its currency, with that currency's own decimals: $1,234.50,
+// ¥1,200. With no currency (QuickBooks did not say which one is the
+// business's own), a plain number: 1,234.50.
+/** @param {number} amount @param {string | null} [currency] @param {{ cents?: boolean }} [options] */
+export function formatMoney(amount, currency = 'USD', { cents = true } = {}) {
+  const digits = cents ? currencyDigits(currency) : 0
+  const options = { minimumFractionDigits: digits, maximumFractionDigits: digits }
+  if (!currency) return new Intl.NumberFormat('en-US', options).format(amount)
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency, ...options }).format(amount)
+  } catch {
+    // An unknown currency code: show the number with the code.
+    return `${currency} ${Number(amount).toFixed(digits)}`
+  }
+}
+
+// Amounts in several currencies, as one phrase: "€1,000.00 and $200.00".
+// `balances` is a list of { currency, [key]: amount }; zero amounts are left out.
+export function formatBalances(balances, key = 'owed') {
+  const parts = (balances || []).filter((b) => b[key] > 0).map((b) => formatMoney(b[key], b.currency))
+  if (!parts.length) return formatMoney(0, balances?.[0]?.currency || 'USD')
+  return listText(parts)
+}
+
+// "a", "a and b", "a, b and c".
+export function listText(parts) {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+}
+
+// A plain amount with its currency's decimals, as in a HubSpot note: 954.75, 1200
+export function plainAmount(amount, currency) {
+  return Number(amount).toFixed(currencyDigits(currency))
+}
+
+// Rounds an amount to its currency's decimals.
+export function roundMoney(amount, currency) {
+  const scale = 10 ** currencyDigits(currency)
+  return Math.round(amount * scale) / scale
 }
 
 // `YYYY-MM-DD` or an ISO time → "11 Dec 2026", read in UTC.

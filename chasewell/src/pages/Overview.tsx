@@ -19,21 +19,36 @@ import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
 import { changeLabel, Sparkline } from '@/components/sparkline'
 import { matchesFilters } from './Collections'
-import { formatMoney } from '../../shared/format.mjs'
+import { formatBalances, formatMoney, listText } from '../../shared/format.mjs'
 import { insightOf } from '../../shared/insight.mjs'
 
 const ease = [0.16, 1, 0.3, 1] as const
 
-const formatValue = (value: number, currency?: string) => (currency ? formatMoney(value, currency) : Math.round(value).toLocaleString('en-US'))
+// Money in `currency` (a plain number with decimals when the home currency is
+// unknown), or a count when `money` is false.
+const formatValue = (value: number, money: boolean, currency: string | null) => (money ? formatMoney(value, currency) : Math.round(value).toLocaleString('en-US'))
 
 // A number the intro counts up. Its text is set here, not by React's
 // children, so the intro can write to it and a new value always wins.
-function Counter({ value, currency }: { value: number; currency?: string }) {
+// `currency` makes it money; null is money in an unknown home currency.
+function Counter({ value, currency }: { value: number; currency?: string | null }) {
   const ref = React.useRef<HTMLSpanElement>(null)
+  const money = currency !== undefined
   React.useLayoutEffect(() => {
-    if (ref.current) ref.current.textContent = formatValue(value, currency)
-  }, [value, currency])
-  return <span ref={ref} data-count={value} data-currency={currency || ''} className="tabular" />
+    if (ref.current) ref.current.textContent = formatValue(value, money, currency ?? null)
+  }, [value, money, currency])
+  return <span ref={ref} data-count={value} data-money={money ? '1' : undefined} data-currency={currency || ''} className="tabular" />
+}
+
+// "Includes €3,200.00 and ¥120,000 in other currencies, at QuickBooks'
+// exchange rates." Null when every open invoice is in the home currency.
+export function otherCurrenciesLine(data: Pick<Collections, 'currency' | 'otherCurrencies'>) {
+  const others = data.otherCurrencies || []
+  if (!others.length) return null
+  const amounts = others.map((o) => formatMoney(o.outstanding, o.currency))
+  const shown = amounts.length > 3 ? [...amounts.slice(0, 2), `${amounts.length - 2} more currencies`] : amounts
+  if (!data.currency) return `In your home currency, at QuickBooks' exchange rates. Includes ${listText(shown)}.`
+  return `Includes ${listText(shown)} in other currencies, at QuickBooks' exchange rates.`
 }
 
 // The Overview intro, once per visit and under a second: the insight reveals
@@ -52,9 +67,10 @@ function useIntro(scope: React.RefObject<HTMLDivElement | null>, ready: boolean)
         tl.from(split.words, { opacity: 0, y: 4, filter: 'blur(3px)', duration: 0.3, stagger: 0.02 }, 0)
         for (const el of gsap.utils.toArray<HTMLElement>('[data-count]')) {
           const target = Number(el.dataset.count)
-          const currency = el.dataset.currency || undefined
+          const money = el.dataset.money === '1'
+          const currency = el.dataset.currency || null
           const n = { v: 0 }
-          tl.to(n, { v: target, duration: 0.8, ease: 'expo.out', onUpdate: () => void (el.textContent = formatValue(n.v, currency)), onComplete: () => void (el.textContent = formatValue(target, currency)) }, 0.05)
+          tl.to(n, { v: target, duration: 0.8, ease: 'expo.out', onUpdate: () => void (el.textContent = formatValue(n.v, money, currency)), onComplete: () => void (el.textContent = formatValue(target, money, currency)) }, 0.05)
         }
         tl.from('[data-intro="segment"]', { scaleX: 0, transformOrigin: 'left center', duration: 0.45, stagger: 0.07 }, 0.15)
         tl.from('[data-intro="row"]', { opacity: 0, y: 6, duration: 0.3, stagger: 0.05, clearProps: 'all' }, 0.2)
@@ -98,6 +114,7 @@ function Hero({ data }: { data: Collections }) {
   const points = data.trend?.points || []
   const change = data.trend?.change ?? null
   const label = changeLabel(change)
+  const others = otherCurrenciesLine(data)
   const falling = change != null ? change < 0 : (points.at(-1)?.amount ?? 0) <= (points[0]?.amount ?? 0)
   return (
     // The stats sit beside the total only where both fit with a 7-figure total; narrower, they go under it.
@@ -116,6 +133,7 @@ function Hero({ data }: { data: Collections }) {
             <Sparkline points={points} currency={data.currency} falling={falling} className="mb-1.5 h-8 w-20 shrink-0 sm:mb-2 sm:h-10 sm:w-32" />
           </div>
           {label && <p className={cn('relative mt-1.5 text-xs font-medium', falling ? 'text-primary' : 'text-muted-foreground')}>{label}</p>}
+          {others && <p className="relative mt-1 text-xs text-muted-foreground">{others}</p>}
         </div>
         <dl data-hero-stats className="flex gap-8 sm:gap-10">
           <div>
@@ -314,7 +332,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                 >
                   <span className="block truncate text-[13px] font-medium">{c.name}</span>
                   <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 whitespace-nowrap">
-                    <span className="tabular text-xs font-medium sm:hidden">{formatMoney(c.overdue, c.currency)}</span>
+                    <span className="tabular text-xs font-medium sm:hidden">{formatBalances(c.balances, 'overdue')}</span>
                     <DaysLabel days={c.daysOverdue} />
                     <span className="tabular hidden text-xs text-muted-foreground md:inline">· {Math.round(share * 100)}% of overdue</span>
                   </span>
@@ -329,7 +347,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                     />
                   </span>
                 </button>
-                <span className="tabular hidden w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatMoney(c.overdue, c.currency)}</span>
+                <span className="tabular hidden min-w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatBalances(c.balances, 'overdue')}</span>
                 <RemindButton customer={c} />
               </li>
             )

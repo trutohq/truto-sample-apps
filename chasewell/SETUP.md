@@ -153,7 +153,7 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 | `GET /proxy/notes/{note_id}` | `integrated_account_id`, `properties=hs_note_body,hs_timestamp` | none | `id`, `properties.hs_note_body`, `properties.hs_timestamp`. Only when Truto refuses the batch read itself (see Reminder notes). |
 | `POST /proxy/notes` | `integrated_account_id` | see below | `id`, `properties` |
 | `GET /proxy/customers` | `integrated_account_id`, `limit=100` | none | `Id`, `DisplayName`, `CompanyName`, `PrimaryEmailAddr.Address`, `PrimaryPhone.FreeFormNumber` |
-| `GET /proxy/invoices` | `integrated_account_id`, `limit=100` | none | `Id`, `DocNumber`, `Line`, `Balance`, `TotalAmt`, `TxnDate`, `DueDate`, `MetaData.LastUpdatedTime`, `CurrencyRef.value`, `CustomerRef.value` |
+| `GET /proxy/invoices` | `integrated_account_id`, `limit=100` | none | `Id`, `DocNumber`, `Line`, `Balance`, `TotalAmt`, `TxnDate`, `DueDate`, `MetaData.LastUpdatedTime`, `CurrencyRef.value`, `ExchangeRate`, `HomeBalance`, `HomeTotalAmt`, `CustomerRef.value` |
 | `GET /integrated-account/{integrated_account_id}/mcp` | none | none | `id`, `name` |
 | `DELETE /integrated-account/{integrated_account_id}/mcp/{mcp_server_id}` | none | none | nothing |
 | `POST /integrated-account/{integrated_account_id}/mcp` | none | `{ name: "chasewell", config: { methods: ["read"] }, expires_at }` | `url` (shown once, never stored or logged) |
@@ -168,16 +168,16 @@ Details:
 
   ```json
   {
-    "properties": { "hs_timestamp": "<ISO time now>", "hs_note_body": "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75)" },
+    "properties": { "hs_timestamp": "<ISO time now>", "hs_note_body": "Payment reminder sent on 11 Dec 2026 for invoice #1015 (954.75 USD)" },
     "associations": [{ "to": { "id": "<contact id>" }, "types": [{ "associationCategory": "HUBSPOT_DEFINED", "associationTypeId": 202 }] }]
   }
   ```
 
-  For several invoices: "Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75) and #1016 (120.00)". Amounts are plain numbers with 2 decimals.
+  For several invoices: "Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75 USD), #1016 (67500 JPY)". Each amount is a plain number with its currency's own decimals (none for yen), then the invoice's currency code. The history reads older notes without a code in the customer's currency.
 - **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a click whose write failed, the next click adds `-r1`, then `-r2`, … to the key, or it gets the old error.
 - **The 429 retry inside one click.** Only a 429 without `truto_error_code` is retried with a new key: the key with `-retry1`, then `-retry2`, added (for example `chasewell-reminder-…-retry1`, or `chasewell-reminder-…-r1-retry1` on a later click). No other retry of a write changes the key (section 6).
 - **MCP servers.** Before you create, list the account's servers and delete each one named `chasewell`, so Create twice replaces them and they never pile up against the plan's limit (3 per account on the Free plan). `expires_at` is 7 days from now, as ISO time. Leave servers with other names alone.
-- **Invoices.** `DueDate` falls back to `TxnDate`. `CurrencyRef.value` falls back to `USD`. An invoice is open when `Balance` > 0.
+- **Invoices.** `DueDate` falls back to `TxnDate`. `CurrencyRef.value` falls back to `USD`. An invoice is open when `Balance` > 0. `ExchangeRate`, `HomeBalance` and `HomeTotalAmt` are there only when QuickBooks has multicurrency on (see Money in section 8).
 - **What an invoice was for.** Read the `Line` items of type `SalesItemLineDetail`, `GroupLineDetail` and `DescriptionOnly`. One or two items: "a and b". More: "a, b and 3 more". Cut each item at 60 characters.
 
 ## 6. Errors, and what the screen shows
@@ -248,11 +248,13 @@ MCP snippets:
 - **Collections filters:** the 4 age buckets (pick any number; a customer matches when their bucket is one of them), Reminded or Not reminded (has a reminder note or not), and In HubSpot or Not in HubSpot (has a matching contact or not). Filters and the search combine with AND. `/collections?age=<bucket key>` (`current`, `late_1_30`, `late_31_60`, `late_60_plus`) opens the list filtered to that bucket; any other value shows everyone.
 - **Chase first:** the 5 customers with the highest score (the sum of balance × weight), then the most days overdue.
 - **Tone:** up to 30 days overdue "Friendly", up to 60 "Firm", else "Final notice".
-- **Reminder email subjects:** "A friendly reminder: {amount} to {company}", "Overdue: {amount} to {company}", "Final notice: {amount} overdue to {company}". The body has a greeting, an opening (the final one states the oldest invoice's real age), the invoice lines, "Total due", the ask, a close, then `<YOUR_COMPANY>` and "Accounts team".
+- **Reminder email subjects:** "A friendly reminder: {amount} to {company}", "Overdue: {amount} to {company}", "Final notice: {amount} overdue to {company}". {amount} and "Total due" are totalled per currency ("€1,000.00 and $200.00"), never as one sum. The body has a greeting, an opening (the final one states the oldest invoice's real age), the invoice lines, "Total due", the ask, a close, then `<YOUR_COMPANY>` and "Accounts team".
 - **Trend:** 8 points a week apart, today last. An invoice counts its total before its `LastUpdatedTime` and its balance from then. A future-dated invoice counts from today. The change is today against 30 days ago, or none. The trend is an estimate (the sparkline's title says "Estimated from invoice dates"): QuickBooks keeps no paid date, so the last update stands in for it. An invoice edited after it was paid (emailed again, a memo changed) counts as unpaid until the edit, so the past can look higher than it was. It needs no extra Truto call.
 - **Bulk remind** goes through the selected customers one at a time, in list order, and writes one note each. It skips a customer with no HubSpot contact ("No HubSpot contact") and a customer whose newest reminder is from today, in UTC ("Already reminded today"). It never writes a second note that day.
 - **Insight line:** "3 customers hold 58% of what's overdue.", where the count is the fewest customers, largest overdue first, who together hold at least half of it (one customer: "{name} holds 62% of what's overdue."). The start is the first in Chase first's order, then the other overdue customers, who was not reminded today: "Start with {name}, last reminded 12 days ago." or "never reminded". Customers whose reminder history did not load come last, and are named only when nobody else is left: "Start with {name}, reminder history unavailable." When everyone overdue was reminded today: "Everyone overdue was reminded today." When nothing is overdue: "Nothing is overdue yet."
-- **Money** in en-US currency format. **Dates** as "11 Dec 2026", in UTC.
+- **Money** in en-US currency format, each amount in its own currency, with that currency's own decimals (from `Intl.NumberFormat`: none for yen, 3 for Kuwaiti dinars). Never add amounts in different currencies together. **Dates** as "11 Dec 2026", in UTC.
+- **More than one currency.** The home currency is the currency of the invoices QuickBooks never converts: a currency none of whose invoices (paid ones included) has an `ExchangeRate` other than 1. When none is left, the home currency is unknown, and the totals show as plain numbers. Totals, the ageing bar, the trend, Chase first, the insight line and the order of customers use each invoice's home amount: the amount itself in the home currency, else `HomeBalance` (and `HomeTotalAmt` for the trend), else the amount × `ExchangeRate`. An invoice with neither is left out of the totals, and the screens say "Not in the totals: ¥67,500 in 1 invoice. QuickBooks has no exchange rate for it." A customer's own amounts, invoice lines, the reminder email and the note stay in the invoice's currency; a customer with invoices in two currencies shows "€1,000.00 and $200.00". Under Outstanding the Overview says "Includes €5,040.00 and ¥67,500 in other currencies, at QuickBooks' exchange rates."
+
 
 ## 9. Webhooks
 
