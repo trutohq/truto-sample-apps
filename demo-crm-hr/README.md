@@ -49,7 +49,7 @@ npm run deploy
 - `demo-crm.json` and `demo-crm.crm.mappings.json`: the CRM resources, mapped to the unified CRM model (accounts, contacts, opportunities, notes, users).
 - `demo-hr.json` and `demo-hr.hris.mappings.json`: the HR resources, mapped to the unified HRIS model (employees, groups, time off requests).
 
-Load them with the Truto CLI (`truto`), with an API token of your own environment:
+Load them with the Truto CLI (`truto`), with an API token of your own environment. The mapping files write to your environment, not to Truto's shared mappings. Before you apply one, install the unified model in your environment and set the file's `environment_unified_model_id` to its id (`truto env-unified-models list`).
 
 ```sh
 truto integrations apply truto/demo-crm.json
