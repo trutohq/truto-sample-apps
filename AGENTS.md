@@ -1,6 +1,6 @@
 # AGENTS.md: truto-sample-apps
 
-Sample apps that call the Truto API (https://api.truto.one). Each folder is a separate project with its own `package.json`, README and AGENTS.md. Read the sample's own AGENTS.md before you change it.
+Sample apps that call the Truto API (https://api.truto.one). Each folder is a separate project with its own `package.json` and README. Read the sample's own AGENTS.md before you change it, where it has one (`partner-demo/` and `chasewell/` have none: read their README, and `chasewell/SETUP.md`).
 
 ## Pick a sample
 

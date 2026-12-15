@@ -313,7 +313,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                   className="min-w-0 flex-1 text-left"
                 >
                   <span className="block truncate text-[13px] font-medium">{c.name}</span>
-                  <span className="mt-0.5 flex items-center gap-2 whitespace-nowrap">
+                  <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 whitespace-nowrap">
                     <span className="tabular text-xs font-medium sm:hidden">{formatMoney(c.overdue, c.currency)}</span>
                     <DaysLabel days={c.daysOverdue} />
                     <span className="tabular hidden text-xs text-muted-foreground md:inline">· {Math.round(share * 100)}% of overdue</span>

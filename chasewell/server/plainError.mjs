@@ -37,7 +37,7 @@ export function plainError(error, appName = null) {
   // The app is down or not answering: Truto marks its errors as the app's.
   if (error.remote && status >= 500) {
     return {
-      error: `${app} isn't answering right now. That's on ${app}'s side, and your data is safe. Try again in a few minutes.`,
+      error: `${app} isn't answering right now. That's on ${appName || 'the connected app'}'s side, and your data is safe. Try again in a few minutes.`,
       code: 'app_down',
       details,
     }

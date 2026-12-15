@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { flexRender, getCoreRowModel, getSortedRowModel, useReactTable, type ColumnDef, type SortingState } from '@tanstack/react-table'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
@@ -32,6 +32,8 @@ export interface Filters {
   reminded: 'yes' | 'no' | null
   hubspot: 'yes' | 'no' | null
 }
+// Above this many rows, a new order shows at once instead of gliding.
+export const FLIP_MAX_ROWS = 50
 const NO_FILTERS: Filters = { buckets: [], reminded: null, hubspot: null }
 const BUCKET_CHIPS: { key: BucketKey; label: string }[] = [
   { key: 'current', label: 'Not yet due' },
@@ -370,7 +372,13 @@ export function Collections() {
   const remind = useRemind()
   const { setActiveCustomerId, toneFor } = useUi()
   const data = collections.data
-  const rows = React.useMemo(() => (data?.customers || []).filter((c) => matchesFilters(c, filters, query)), [data, filters, query])
+  // The search box shows each letter at once; the list catches up when it can,
+  // so typing stays quick with thousands of customers.
+  const deferredQuery = React.useDeferredValue(query)
+  const rows = React.useMemo(
+    () => (data?.customers || []).filter((c) => matchesFilters(c, filters, deferredQuery)),
+    [data, filters, deferredQuery],
+  )
 
   // The table's own width decides which optional columns show (see columnsFor).
   const [tableWidth, setTableWidth] = React.useState<number | null>(null)
@@ -401,7 +409,13 @@ export function Collections() {
   const orderKey = ordered.map((c) => c.id).join(',')
   const lastOrder = React.useRef(orderKey)
   const flipState = React.useRef<Flip.FlipState | null>(null)
-  if (orderKey !== lastOrder.current && listRef.current && window.matchMedia(MOTION_OK).matches) {
+  // With many rows the glide costs more than it shows: they move at once.
+  if (
+    orderKey !== lastOrder.current &&
+    listRef.current &&
+    ordered.length <= FLIP_MAX_ROWS &&
+    window.matchMedia(MOTION_OK).matches
+  ) {
     flipState.current = Flip.getState(listRef.current.querySelectorAll('[data-row]'))
   }
   React.useLayoutEffect(() => {
@@ -419,8 +433,29 @@ export function Collections() {
 
   const selectedId = params.get('customer')
   const selected = data?.customers.find((c) => c.id === selectedId) || null
-  const open = React.useCallback((id: string) => setParams({ customer: id }), [setParams])
-  const close = () => setParams({})
+  // Opening a customer from the list adds one step to the browser's history,
+  // so Back closes the panel. Moving to the next customer with J or K
+  // replaces that step, and closing goes back over it: Back never reopens a
+  // panel you closed, nor walks through every customer you passed.
+  const navigate = useNavigate()
+  const openedHere = React.useRef(false)
+  React.useEffect(() => {
+    if (!selectedId) openedHere.current = false
+  }, [selectedId])
+  const open = React.useCallback(
+    (id: string) => {
+      const replace = Boolean(selectedId)
+      if (!replace) openedHere.current = true
+      setParams({ customer: id }, { replace })
+    },
+    [setParams, selectedId],
+  )
+  const close = () => {
+    if (openedHere.current) {
+      openedHere.current = false
+      navigate(-1)
+    } else setParams({}, { replace: true })
+  }
   const active = selected || ordered.find((c) => c.id === focused) || null
   const selectedCustomers = ordered.filter((c) => selection.has(c.id))
   const phoneSort = PHONE_SORTS.find((s) => s.sort.id === sorting[0]?.id && s.sort.desc === sorting[0]?.desc)?.value || ''
