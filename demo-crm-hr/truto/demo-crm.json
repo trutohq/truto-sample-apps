@@ -1,0 +1,911 @@
+{
+  "name": "demo-crm",
+  "label": "Demo CRM",
+  "category": "crm",
+  "config": {
+    "label": "Demo CRM",
+    "base_url": "{{base_url}}",
+    "credentials": {
+      "api_key": {
+        "format": "api_key",
+        "config": {
+          "fields": [
+            {
+              "name": "base_url",
+              "type": "text",
+              "label": "API address",
+              "help_text": "The address where the Demo CRM and HR API runs, such as https://demo-crm-hr-api.example.workers.dev",
+              "required": true
+            },
+            {
+              "name": "api_key",
+              "type": "password",
+              "label": "API key",
+              "required": true
+            }
+          ]
+        }
+      }
+    },
+    "authorization": {
+      "format": "bearer",
+      "config": {
+        "value": "{{api_key}}"
+      }
+    },
+    "headers": {
+      "Accept": "application/json"
+    },
+    "pagination": {
+      "format": "cursor",
+      "config": {
+        "cursor_path": "next_cursor",
+        "cursor_key": "cursor",
+        "limit_key": "limit",
+        "max_limit": 100
+      }
+    },
+    "actions": {
+      "post_install": {
+        "steps": [
+          {
+            "type": "request",
+            "config": {
+              "type": "proxy",
+              "resource": "users",
+              "method": "list",
+              "config": {
+                "query": {
+                  "limit": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "resources": {
+      "users": {
+        "list": {
+          "method": "get",
+          "path": "/crm/v1/users",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/crm/v1/users/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "companies": {
+        "list": {
+          "method": "get",
+          "path": "/crm/v1/companies",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/crm/v1/companies/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "contacts": {
+        "list": {
+          "method": "get",
+          "path": "/crm/v1/contacts",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/crm/v1/contacts/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "deals": {
+        "list": {
+          "method": "get",
+          "path": "/crm/v1/deals",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/crm/v1/deals/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "notes": {
+        "list": {
+          "method": "get",
+          "path": "/crm/v1/notes",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/crm/v1/notes/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      }
+    }
+  },
+  "documentation": [
+    {
+      "type": "description",
+      "resource": "users",
+      "method": "list",
+      "content": "List users, oldest id first. Filter by active. Returns each user's name, email, active, created_at and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "users",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "Only users whose active is this value. One of: true, false"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "users",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email",
+            "format": "email"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "The active"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "users",
+      "method": "get",
+      "content": "Get one user by its id. Required: id. Returns the user's name, email, active, created_at and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "users",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email",
+            "format": "email"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "The active"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "companies",
+      "method": "list",
+      "content": "List companies, oldest id first. Filter by q, industry, owner_id. Returns each company's name, domain, website, industry and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "companies",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Text in the name or domain"
+          },
+          "industry": {
+            "type": "string",
+            "description": "Only companies whose industry is this value"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "Only companies whose owner id is this value"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "companies",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain"
+          },
+          "website": {
+            "type": "string",
+            "description": "The website",
+            "format": "uri"
+          },
+          "industry": {
+            "type": "string",
+            "description": "The industry"
+          },
+          "employee_count": {
+            "type": "integer",
+            "description": "The employee count"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "city": {
+            "type": "string",
+            "description": "The city"
+          },
+          "country": {
+            "type": "string",
+            "description": "The country"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "companies",
+      "method": "get",
+      "content": "Get one company by its id. Required: id. Returns the company's name, domain, website, industry and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "companies",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "domain": {
+            "type": "string",
+            "description": "The domain"
+          },
+          "website": {
+            "type": "string",
+            "description": "The website",
+            "format": "uri"
+          },
+          "industry": {
+            "type": "string",
+            "description": "The industry"
+          },
+          "employee_count": {
+            "type": "integer",
+            "description": "The employee count"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "city": {
+            "type": "string",
+            "description": "The city"
+          },
+          "country": {
+            "type": "string",
+            "description": "The country"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "contacts",
+      "method": "list",
+      "content": "List contacts, oldest id first. Filter by q, company_id, email. Returns each contact's first_name, last_name, email, phone and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "contacts",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Text in the name or email"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "Only contacts whose company id is this value"
+          },
+          "email": {
+            "type": "string",
+            "description": "Only contacts whose email is this value"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "contacts",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "first_name": {
+            "type": "string",
+            "description": "The first name"
+          },
+          "last_name": {
+            "type": "string",
+            "description": "The last name"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "contacts",
+      "method": "get",
+      "content": "Get one contact by its id. Required: id. Returns the contact's first_name, last_name, email, phone and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "contacts",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "first_name": {
+            "type": "string",
+            "description": "The first name"
+          },
+          "last_name": {
+            "type": "string",
+            "description": "The last name"
+          },
+          "email": {
+            "type": "string",
+            "description": "The email",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "deals",
+      "method": "list",
+      "content": "List deals, oldest id first. Filter by company_id, stage, status. Returns each deal's name, amount, currency, stage and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "deals",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "description": "Only deals whose company id is this value"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "lead",
+              "qualified",
+              "proposal",
+              "negotiation",
+              "won",
+              "lost"
+            ],
+            "description": "Only deals whose stage is this value. One of: lead, qualified, proposal, negotiation, won, lost"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ],
+            "description": "Only deals whose status is this value. One of: open, won, lost"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "deals",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "The amount"
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency"
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage. One of: lead, qualified, proposal, negotiation, won, lost",
+            "enum": [
+              "lead",
+              "qualified",
+              "proposal",
+              "negotiation",
+              "won",
+              "lost"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "The status. One of: open, won, lost",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ]
+          },
+          "close_date": {
+            "type": "string",
+            "description": "The close date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The id of the contact. Can be null",
+            "nullable": true
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "deals",
+      "method": "get",
+      "content": "Get one deal by its id. Required: id. Returns the deal's name, amount, currency, stage and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "deals",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "amount": {
+            "type": "integer",
+            "description": "The amount"
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency"
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage. One of: lead, qualified, proposal, negotiation, won, lost",
+            "enum": [
+              "lead",
+              "qualified",
+              "proposal",
+              "negotiation",
+              "won",
+              "lost"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "The status. One of: open, won, lost",
+            "enum": [
+              "open",
+              "won",
+              "lost"
+            ]
+          },
+          "close_date": {
+            "type": "string",
+            "description": "The close date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The id of the contact. Can be null",
+            "nullable": true
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "notes",
+      "method": "list",
+      "content": "List notes, oldest id first. Filter by company_id, contact_id, deal_id. Returns each note's title, body, company_id, contact_id and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "notes",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "description": "Only notes whose company id is this value"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "Only notes whose contact id is this value"
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "Only notes whose deal id is this value"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "notes",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title"
+          },
+          "body": {
+            "type": "string",
+            "description": "The body"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The id of the contact. Can be null",
+            "nullable": true
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "The id of the deal. Can be null",
+            "nullable": true
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "notes",
+      "method": "get",
+      "content": "Get one note by its id. Required: id. Returns the note's title, body, company_id, contact_id and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "notes",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title"
+          },
+          "body": {
+            "type": "string",
+            "description": "The body"
+          },
+          "company_id": {
+            "type": "string",
+            "description": "The id of the company"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "The id of the contact. Can be null",
+            "nullable": true
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "The id of the deal. Can be null",
+            "nullable": true
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "The id of the owner"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  ]
+}

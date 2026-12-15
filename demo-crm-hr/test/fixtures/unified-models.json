@@ -1,0 +1,1020 @@
+{
+ "crm": {
+  "resources": {
+   "accounts": {
+    "properties": {
+     "addresses": {
+      "items": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "country": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "postal_code": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string"
+        },
+        "street_1": {
+         "type": "string"
+        },
+        "street_2": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "custom_fields": {
+      "type": "object"
+     },
+     "deleted": {
+      "type": "boolean"
+     },
+     "deleted_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "industry": {
+      "type": "string"
+     },
+     "last_activity_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "merged_into": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "number_of_employees": {
+      "type": "integer"
+     },
+     "owner": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "phone_numbers": {
+      "items": {
+       "properties": {
+        "extension": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "number": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "website": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "contacts": {
+    "properties": {
+     "account": {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "addresses": {
+      "items": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "country": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "postal_code": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string"
+        },
+        "street_1": {
+         "type": "string"
+        },
+        "street_2": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "custom_fields": {
+      "type": "object"
+     },
+     "deleted": {
+      "type": "boolean"
+     },
+     "deleted_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "email_addresses": {
+      "items": {
+       "properties": {
+        "email": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "etag": {
+      "type": "string"
+     },
+     "first_name": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "last_activity_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "last_name": {
+      "type": "string"
+     },
+     "merged_into": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "phone_numbers": {
+      "items": {
+       "properties": {
+        "extension": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "number": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "title": {
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "notes": {
+    "properties": {
+     "account": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "contact": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "content": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "lead": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "opportunity": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "owner": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "title": {
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "visibility": {
+      "enum": [
+       "public",
+       "private"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "opportunities": {
+    "properties": {
+     "account": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "amount": {
+      "type": "number"
+     },
+     "close_date": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "contact": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "currency": {
+      "type": "string"
+     },
+     "custom_fields": {
+      "type": "object"
+     },
+     "deleted": {
+      "type": "boolean"
+     },
+     "deleted_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "last_activity_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "merged_into": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "name": {
+      "type": "string"
+     },
+     "owner": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "stage": {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "status": {
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "users": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "email": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "is_active": {
+      "type": "boolean"
+     },
+     "name": {
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "urls": {
+      "items": {
+       "properties": {
+        "type": {
+         "type": "string"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "unified_model_id": "36536fbd-15ce-4464-bb6d-9fca0b61a789",
+  "version": 4029
+ },
+ "hris": {
+  "resources": {
+   "employees": {
+    "properties": {
+     "avatar": {
+      "type": "string"
+     },
+     "company": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "date_of_birth": {
+      "type": "string"
+     },
+     "emails": {
+      "items": {
+       "properties": {
+        "email": {
+         "type": "string"
+        },
+        "is_primary": {
+         "type": "boolean"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "employee_number": {
+      "type": "string"
+     },
+     "employment_status": {
+      "enum": [
+       "active",
+       "inactive",
+       "pending"
+      ],
+      "type": "string"
+     },
+     "employments": {
+      "items": {
+       "properties": {
+        "created_at": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "effective_date": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "employee": {
+         "properties": {
+          "id": {
+           "type": "string"
+          }
+         },
+         "type": "object"
+        },
+        "employment_type": {
+         "enum": [
+          "full_time",
+          "part_time",
+          "contract",
+          "internship",
+          "temporary",
+          "trainee",
+          "volunteer",
+          "per_diem"
+         ],
+         "type": "string"
+        },
+        "end_date": {
+         "format": "date-time",
+         "type": "string"
+        },
+        "end_reason": {
+         "type": "string"
+        },
+        "flsa_status": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "job_title": {
+         "type": "string"
+        },
+        "pay_currency": {
+         "type": "string"
+        },
+        "pay_frequency": {
+         "type": "string"
+        },
+        "pay_group": {
+         "type": "string"
+        },
+        "pay_period": {
+         "type": "string"
+        },
+        "pay_rate": {
+         "type": "number"
+        },
+        "updated_at": {
+         "format": "date-time",
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "etag": {
+      "type": "string"
+     },
+     "ethnicity": {
+      "type": "string"
+     },
+     "first_name": {
+      "type": "string"
+     },
+     "gender": {
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "home_location": {
+      "items": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "country": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "postal_code": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string"
+        },
+        "street_1": {
+         "type": "string"
+        },
+        "street_2": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "id": {
+      "type": "string"
+     },
+     "job_title": {
+      "type": "string"
+     },
+     "last_name": {
+      "type": "string"
+     },
+     "manager": {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "marital_status": {
+      "type": "string"
+     },
+     "middle_name": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "pay_group": {
+      "properties": {
+       "id": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "phones": {
+      "items": {
+       "properties": {
+        "extension": {
+         "type": "string"
+        },
+        "number": {
+         "type": "string"
+        },
+        "type": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "ssn": {
+      "type": "string"
+     },
+     "start_date": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "termination_date": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "termination_reason": {
+      "type": "string"
+     },
+     "termination_type": {
+      "enum": [
+       "voluntary",
+       "dismissed",
+       "redundancy",
+       "end_of_contract",
+       "retirement",
+       "mutual"
+      ],
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     },
+     "work_location": {
+      "properties": {
+       "city": {
+        "type": "string"
+       },
+       "country": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "postal_code": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string"
+       },
+       "street_1": {
+        "type": "string"
+       },
+       "street_2": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "groups": {
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "parent_group": {
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "team",
+       "department",
+       "group",
+       "cost_center",
+       "org_unit",
+       "office",
+       "division",
+       "business_unit",
+       "organization",
+       "org_location",
+       "pay_group",
+       "project_team",
+       "client_team",
+       "team",
+       "class"
+      ],
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "timeoff_requests": {
+    "properties": {
+     "amount": {
+      "type": "number"
+     },
+     "approver": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "employee": {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "employee_note": {
+      "type": "string"
+     },
+     "end_time": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "reason": {
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     },
+     "request_policy_type": {
+      "type": "string"
+     },
+     "session": {
+      "enum": [
+       "full",
+       "morning",
+       "afternoon"
+      ],
+      "type": "string"
+     },
+     "start_time": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     },
+     "timeoff_type": {
+      "type": "string"
+     },
+     "units": {
+      "enum": [
+       "hours",
+       "days",
+       "weeks",
+       "months"
+      ],
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "unified_model_id": "0477048a-f24b-4ad6-ad5b-5eaf15437d19",
+  "version": 838
+ }
+}

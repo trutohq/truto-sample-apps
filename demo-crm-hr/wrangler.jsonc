@@ -1,0 +1,10 @@
+{
+  // Deploy with `npm run deploy`, after `npx wrangler@4 secret put DEMO_API_KEY`.
+  // Add a custom domain under "routes" if you want one; the workers.dev address works without it.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "demo-crm-hr-api",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}

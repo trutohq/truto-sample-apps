@@ -1,0 +1,628 @@
+{
+  "name": "demo-hr",
+  "label": "Demo HR",
+  "category": "hris",
+  "config": {
+    "label": "Demo HR",
+    "base_url": "{{base_url}}",
+    "credentials": {
+      "api_key": {
+        "format": "api_key",
+        "config": {
+          "fields": [
+            {
+              "name": "base_url",
+              "type": "text",
+              "label": "API address",
+              "help_text": "The address where the Demo CRM and HR API runs, such as https://demo-crm-hr-api.example.workers.dev",
+              "required": true
+            },
+            {
+              "name": "api_key",
+              "type": "password",
+              "label": "API key",
+              "required": true
+            }
+          ]
+        }
+      }
+    },
+    "authorization": {
+      "format": "bearer",
+      "config": {
+        "value": "{{api_key}}"
+      }
+    },
+    "headers": {
+      "Accept": "application/json"
+    },
+    "pagination": {
+      "format": "cursor",
+      "config": {
+        "cursor_path": "next_cursor",
+        "cursor_key": "cursor",
+        "limit_key": "limit",
+        "max_limit": 100
+      }
+    },
+    "actions": {
+      "post_install": {
+        "steps": [
+          {
+            "type": "request",
+            "config": {
+              "type": "proxy",
+              "resource": "departments",
+              "method": "list",
+              "config": {
+                "query": {
+                  "limit": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "resources": {
+      "departments": {
+        "list": {
+          "method": "get",
+          "path": "/hr/v1/departments",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/hr/v1/departments/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "employees": {
+        "list": {
+          "method": "get",
+          "path": "/hr/v1/employees",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/hr/v1/employees/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      },
+      "time_off_requests": {
+        "list": {
+          "method": "get",
+          "path": "/hr/v1/time-off",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        },
+        "get": {
+          "method": "get",
+          "path": "/hr/v1/time-off/{{id}}",
+          "response_path": "data",
+          "mcp_annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false
+          }
+        }
+      }
+    }
+  },
+  "documentation": [
+    {
+      "type": "description",
+      "resource": "departments",
+      "method": "list",
+      "content": "List departments, oldest id first. Returns each department's name, description, parent_id, created_at and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "departments",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "departments",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description"
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The id of the parent. Can be null",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "departments",
+      "method": "get",
+      "content": "Get one department by its id. Required: id. Returns the department's name, description, parent_id, created_at and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "departments",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name"
+          },
+          "description": {
+            "type": "string",
+            "description": "The description"
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The id of the parent. Can be null",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "employees",
+      "method": "list",
+      "content": "List employees, oldest id first. Filter by q, department_id, employment_status. Returns each employee's employee_number, first_name, last_name, work_email and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "employees",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "description": "Text in the name or work email"
+          },
+          "department_id": {
+            "type": "string",
+            "description": "Only employees whose department id is this value"
+          },
+          "employment_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "on_leave",
+              "terminated"
+            ],
+            "description": "Only employees whose employment_status is this value. One of: active, on_leave, terminated"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "employees",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "employee_number": {
+            "type": "string",
+            "description": "The employee number"
+          },
+          "first_name": {
+            "type": "string",
+            "description": "The first name"
+          },
+          "last_name": {
+            "type": "string",
+            "description": "The last name"
+          },
+          "work_email": {
+            "type": "string",
+            "description": "The work email",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "job_title": {
+            "type": "string",
+            "description": "The job title"
+          },
+          "department_id": {
+            "type": "string",
+            "description": "The id of the department"
+          },
+          "manager_id": {
+            "type": "string",
+            "description": "The id of the manager. Can be null",
+            "nullable": true
+          },
+          "employment_status": {
+            "type": "string",
+            "description": "The employment status. One of: active, on_leave, terminated",
+            "enum": [
+              "active",
+              "on_leave",
+              "terminated"
+            ]
+          },
+          "employment_type": {
+            "type": "string",
+            "description": "The employment type. One of: full_time, part_time, contractor",
+            "enum": [
+              "full_time",
+              "part_time",
+              "contractor"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "termination_date": {
+            "type": "string",
+            "description": "The termination date, as YYYY-MM-DD. Can be null",
+            "format": "date",
+            "nullable": true
+          },
+          "work_location": {
+            "type": "string",
+            "description": "The work location"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "employees",
+      "method": "get",
+      "content": "Get one employee by its id. Required: id. Returns the employee's employee_number, first_name, last_name, work_email and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "employees",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "employee_number": {
+            "type": "string",
+            "description": "The employee number"
+          },
+          "first_name": {
+            "type": "string",
+            "description": "The first name"
+          },
+          "last_name": {
+            "type": "string",
+            "description": "The last name"
+          },
+          "work_email": {
+            "type": "string",
+            "description": "The work email",
+            "format": "email"
+          },
+          "phone": {
+            "type": "string",
+            "description": "The phone"
+          },
+          "job_title": {
+            "type": "string",
+            "description": "The job title"
+          },
+          "department_id": {
+            "type": "string",
+            "description": "The id of the department"
+          },
+          "manager_id": {
+            "type": "string",
+            "description": "The id of the manager. Can be null",
+            "nullable": true
+          },
+          "employment_status": {
+            "type": "string",
+            "description": "The employment status. One of: active, on_leave, terminated",
+            "enum": [
+              "active",
+              "on_leave",
+              "terminated"
+            ]
+          },
+          "employment_type": {
+            "type": "string",
+            "description": "The employment type. One of: full_time, part_time, contractor",
+            "enum": [
+              "full_time",
+              "part_time",
+              "contractor"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "termination_date": {
+            "type": "string",
+            "description": "The termination date, as YYYY-MM-DD. Can be null",
+            "format": "date",
+            "nullable": true
+          },
+          "work_location": {
+            "type": "string",
+            "description": "The work location"
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "time_off_requests",
+      "method": "list",
+      "content": "List time off requests, oldest id first. Filter by employee_id, status. Returns each time off request's employee_id, type, status, start_date and more."
+    },
+    {
+      "type": "query_schema",
+      "resource": "time_off_requests",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "description": "Only time off requests whose employee id is this value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "declined",
+              "cancelled"
+            ],
+            "description": "Only time off requests whose status is this value. One of: pending, approved, declined, cancelled"
+          }
+        }
+      }
+    },
+    {
+      "type": "response_schema",
+      "resource": "time_off_requests",
+      "method": "list",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "employee_id": {
+            "type": "string",
+            "description": "The id of the employee"
+          },
+          "type": {
+            "type": "string",
+            "description": "The type. One of: vacation, sick, personal, parental",
+            "enum": [
+              "vacation",
+              "sick",
+              "personal",
+              "parental"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "The status. One of: pending, approved, declined, cancelled",
+            "enum": [
+              "pending",
+              "approved",
+              "declined",
+              "cancelled"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "The end date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "days": {
+            "type": "integer",
+            "description": "The days"
+          },
+          "note": {
+            "type": "string",
+            "description": "The note. Can be null",
+            "nullable": true
+          },
+          "approver_id": {
+            "type": "string",
+            "description": "The id of the approver. Can be null",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "type": "description",
+      "resource": "time_off_requests",
+      "method": "get",
+      "content": "Get one time off request by its id. Required: id. Returns the time off request's employee_id, type, status, start_date and more."
+    },
+    {
+      "type": "response_schema",
+      "resource": "time_off_requests",
+      "method": "get",
+      "content": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The unique id"
+          },
+          "employee_id": {
+            "type": "string",
+            "description": "The id of the employee"
+          },
+          "type": {
+            "type": "string",
+            "description": "The type. One of: vacation, sick, personal, parental",
+            "enum": [
+              "vacation",
+              "sick",
+              "personal",
+              "parental"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "The status. One of: pending, approved, declined, cancelled",
+            "enum": [
+              "pending",
+              "approved",
+              "declined",
+              "cancelled"
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "description": "The start date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "end_date": {
+            "type": "string",
+            "description": "The end date, as YYYY-MM-DD",
+            "format": "date"
+          },
+          "days": {
+            "type": "integer",
+            "description": "The days"
+          },
+          "note": {
+            "type": "string",
+            "description": "The note. Can be null",
+            "nullable": true
+          },
+          "approver_id": {
+            "type": "string",
+            "description": "The id of the approver. Can be null",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "description": "The created at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "description": "The updated at, as an ISO 8601 UTC date-time",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  ]
+}
