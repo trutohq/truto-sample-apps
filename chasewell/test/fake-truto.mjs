@@ -38,6 +38,11 @@ export async function startFakeTruto({
       for (const [memo, stored] of state.lateAnswers.splice(0)) state.idempotent.set(memo, stored)
     },
   }
+  // The API token sees only its own environment's accounts (truto routers look
+  // accounts up with environment_id IN the token's environments). A stand-in
+  // account without environment_id is in the token's environment.
+  const inEnvironment = (account) => !account.environment_id || account.environment_id === ENV
+  const findAccount = (id) => state.accounts.find((a) => a.id === id && inEnvironment(a))
   // Paths that answer 429 once, as an app's rate limit passed on by Truto.
   const limited = new Set(rateLimitOnce)
   const pending = faults.map((f) => ({ times: 1, ...f }))
@@ -101,7 +106,7 @@ export async function startFakeTruto({
       // New connection: tenant_id. Reconnect: integrated_account_id and NOT tenant_id (openapi.yml /link-token).
       if (body?.integrated_account_id) {
         if (body.tenant_id) return refuse(res, 400, 'Do not send tenant_id when reauthorizing an integrated account')
-        if (!state.accounts.some((a) => a.id === body.integrated_account_id)) return refuse(res, 404, 'Integrated account not found')
+        if (!findAccount(body.integrated_account_id)) return refuse(res, 404, 'Integrated account not found')
       } else if (!body?.tenant_id) {
         return refuse(res, 400, 'tenant_id is required')
       }
@@ -110,13 +115,29 @@ export async function startFakeTruto({
 
     if (req.method === 'GET' && url.pathname === '/integrated-account') {
       const tenant = url.searchParams.get('tenant_id')
-      return send(res, 200, page(url, state.accounts.filter((a) => !tenant || a.tenant_id === tenant).map(publicAccount)))
+      return send(res, 200, page(url, state.accounts.filter((a) => inEnvironment(a) && (!tenant || a.tenant_id === tenant)).map(publicAccount)))
+    }
+
+    // Deleting an account (truto src/integrated-account/integratedAccountRouter.ts,
+    // DELETE /:id): looked up in the token's own environment only, so an unknown
+    // id and another environment's account both answer 404 "Integrated account
+    // not found". An API token is not limited to one tenant: Truto deletes any
+    // account in its environment, whatever its tenant_id, so this does too.
+    // The account's MCP servers go with it (mcp_token ON DELETE CASCADE).
+    // Answers 200 { id } (openapi.yml DeleteResponse).
+    const deletePath = url.pathname.match(/^\/integrated-account\/([^/]+)$/)
+    if (deletePath && req.method === 'DELETE') {
+      const account = findAccount(deletePath[1])
+      if (!account) return refuse(res, 404, 'Integrated account not found')
+      state.accounts = state.accounts.filter((a) => a !== account)
+      state.servers = state.servers.filter((s) => s.integrated_account_id !== account.id)
+      return send(res, 200, { id: account.id })
     }
 
     const accountPath = url.pathname.match(/^\/integrated-account\/([^/]+)\/mcp(?:\/([^/]+))?$/)
     if (accountPath) {
       const [, accountId, mcpId] = accountPath
-      const account = state.accounts.find((a) => a.id === accountId)
+      const account = findAccount(accountId)
       if (!account) return refuse(res, 404, 'Integrated account not found')
       if (req.method === 'GET' && !mcpId) {
         return send(res, 200, { result: state.servers.filter((s) => s.integrated_account_id === accountId).map(publicServer), next_cursor: null })
@@ -145,7 +166,7 @@ export async function startFakeTruto({
       const [, resourceName, recordId] = proxy
       const accountId = url.searchParams.get('integrated_account_id')
       if (!accountId) return refuse(res, 400, 'integrated_account_id is required')
-      const account = state.accounts.find((a) => a.id === accountId)
+      const account = findAccount(accountId)
       if (!account) return refuse(res, 404, 'Integrated account not found')
       const method = req.method === 'GET' ? (recordId ? 'get' : 'list') : req.method === 'POST' && !recordId ? 'create' : null
       const resource = account.proxy.find((r) => r.resource === resourceName && r.methods.includes(method))
@@ -314,6 +335,15 @@ export async function startFakeTruto({
   return {
     url: baseUrl,
     state,
+    // For `npm run demo`: puts the sample account of one app back, with fresh
+    // sample data, as if it had been connected again. Not a Truto call.
+    restore: (integration) => {
+      if (state.accounts.some((a) => a.integration?.name === integration)) return false
+      const seed = northwindSeed({ today }).find((a) => a.integration.name === integration)
+      if (!seed) return false
+      state.accounts.push(seed)
+      return true
+    },
     close: () =>
       new Promise((resolve) => {
         server.close(resolve)

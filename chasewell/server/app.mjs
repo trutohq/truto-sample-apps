@@ -218,6 +218,44 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     return c.json({ link_token })
   })
 
+  // Disconnect: deletes the integrated account through Truto, then forgets
+  // what Chasewell kept of it. Truto's API token can delete any tenant's
+  // account in its environment, so the tenant check here is the only thing
+  // that keeps one workspace from disconnecting another's.
+  app.delete('/api/accounts/:id', async (c) => {
+    const accountId = c.req.param('id')
+    const accounts = await tenantAccounts()
+    if (!accounts.some((a) => a.id === accountId)) throw new AppError(404, 'That account is not one of this workspace\'s connections.', 'not_found')
+    try {
+      await truto.delete(`/integrated-account/${encodeURIComponent(accountId)}`)
+    } catch (error) {
+      // Gone already (deleted elsewhere since the list was read): the account is disconnected.
+      if (!(error instanceof TrutoApiError && error.status === 404)) throw error
+    }
+    await store.remove(accountId)
+    appOfAccount.delete(accountId)
+    // The collections were read from this account: read them again next time.
+    snapshot = null
+    return c.json({ disconnected: accountId })
+  })
+
+  // `npm run demo` only: Connect puts the sample account back, as the demo
+  // has no real apps to sign in to. Any other workspace answers 404.
+  app.post('/api/demo/connect', async (c) => {
+    if (config.demo !== true || typeof config.restoreDemoAccount !== 'function') throw new AppError(404, 'Not found', 'not_found')
+    let body
+    try {
+      body = await c.req.json()
+    } catch {
+      throw new AppError(400, 'The request body is not JSON.', 'bad_request')
+    }
+    const chosen = APPS.find((a) => a.integration === body?.integration)
+    if (!chosen) throw new AppError(400, 'integration must be one of Chasewell\'s apps.', 'bad_request')
+    await config.restoreDemoAccount(chosen.integration)
+    snapshot = null
+    return c.json({ connected: chosen.integration })
+  })
+
   app.get('/api/collections', async (c) => {
     const collections = await loadCollections({ fresh: c.req.query('fresh') === '1' })
     c.header('Cache-Control', 'no-store')

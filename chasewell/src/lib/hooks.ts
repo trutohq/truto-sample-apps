@@ -1,7 +1,7 @@
 import { createElement, useSyncExternalStore } from 'react'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api } from './api'
+import { api, ApiError, type AccountsResponse } from './api'
 import { LINK_UNREACHABLE, connectErrorDetails, connectErrorMessage } from './connectError'
 
 // Truto Link's page. The SDK opens it in a full-screen frame and sends no
@@ -62,12 +62,44 @@ export function useRefreshCollections() {
 export const useUnderTheHood = (open: boolean) =>
   useQuery({ queryKey: ['under-the-hood'], queryFn: api.underTheHood, enabled: open, refetchInterval: open ? 1000 : false, staleTime: 0 })
 
+// An error toast with the plain words and, when there are any, a "Show details"
+// button that puts the raw words under them and keeps the toast open.
+function errorToast(title: string, message: string, details: string) {
+  const id = toast.error(title, {
+    description: message,
+    action: details
+      ? {
+          label: 'Show details',
+          onClick: (event) => {
+            event.preventDefault()
+            toast.error(title, {
+              id,
+              duration: Infinity,
+              action: undefined,
+              description: createElement(
+                'span',
+                null,
+                message,
+                createElement('span', { className: 'mt-2 block font-mono text-[12px] [overflow-wrap:anywhere]' }, details)
+              ),
+            })
+          },
+        }
+      : undefined,
+  })
+}
+
 // Opens Truto's Connect UI for an app. With an account id it reconnects that account.
+// Under `npm run demo` it puts the app's sample account back instead.
 export function useConnect() {
   const client = useQueryClient()
   return useMutation({
     mutationKey: CONNECT_KEY,
     mutationFn: async ({ integration, accountId, label }: { integration: string; accountId?: string; label: string }) => {
+      if (client.getQueryData<AccountsResponse>(['accounts'])?.workspace.demo) {
+        await api.demoConnect(integration)
+        return 'connected'
+      }
       try {
         // The Link SDK is large: load it on the first click, not with the page.
         const [{ link_token }, { default: authenticate }] = await Promise.all([
@@ -91,31 +123,30 @@ export function useConnect() {
       if (result !== 'closed') toast.success('Connected')
       client.invalidateQueries()
     },
+    onError: (error) =>
+      errorToast("Couldn't connect", error.message, error instanceof ConnectError ? error.details : error instanceof ApiError ? error.details || '' : ''),
+  })
+}
+
+// Every Disconnect button shares this key, so the rows can wait for one.
+const DISCONNECT_KEY = ['disconnect']
+export const useDisconnecting = () => useIsMutating({ mutationKey: DISCONNECT_KEY }) > 0
+
+// Deletes an app's connected account through Chasewell's server. The row then
+// shows Connect, for the same account or a different one.
+export function useDisconnect() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: DISCONNECT_KEY,
+    mutationFn: ({ accountId }: { integration: string; accountId: string; label: string }) => api.disconnect(accountId),
+    onSuccess: (_result, { label }) => {
+      toast.success(`Disconnected ${label}`)
+      client.invalidateQueries()
+    },
     onError: (error) => {
-      const details = error instanceof ConnectError ? error.details : ''
-      const id = toast.error("Couldn't connect", {
-        description: error.message,
-        // "Show details" puts the raw words under the plain ones and keeps the toast open.
-        action: details
-          ? {
-              label: 'Show details',
-              onClick: (event) => {
-                event.preventDefault()
-                toast.error("Couldn't connect", {
-                  id,
-                  duration: Infinity,
-                  action: undefined,
-                  description: createElement(
-                    'span',
-                    null,
-                    error.message,
-                    createElement('span', { className: 'mt-2 block font-mono text-[12px] [overflow-wrap:anywhere]' }, details)
-                  ),
-                })
-              },
-            }
-          : undefined,
-      })
+      errorToast("Couldn't disconnect", error.message, error instanceof ApiError ? error.details || '' : '')
+      // The account may have changed meanwhile (deleted elsewhere): show what is true now.
+      client.invalidateQueries({ queryKey: ['accounts'] })
     },
   })
 }

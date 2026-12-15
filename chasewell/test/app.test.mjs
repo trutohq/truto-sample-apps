@@ -48,6 +48,8 @@ const get = (path) => app.request(path, { headers: LOCAL }).then(json)
 const post = (path, body) =>
   app.request(path, { method: 'POST', headers: { ...LOCAL, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(json)
 const hubspot = () => fake.state.accounts.find((a) => a.id === HUBSPOT_ACCOUNT_ID)
+// A HubSpot account of another tenant, in the same Truto environment.
+const otherTenantsAccount = () => ({ ...northwindSeed({ today: TODAY })[0], id: 'someone-elses', tenant_id: 'other' })
 const byName = (collections, name) => collections.customers.find((c) => c.name === name)
 
 describe('connections', () => {
@@ -89,6 +91,160 @@ describe('connections', () => {
     const refused = await post('/api/link-token', { integrated_account_id: 'someone-elses' })
     assert.equal(refused.status, 404)
     assert.equal(callsTo('POST', '/link-token').length, 1)
+  })
+})
+
+describe('disconnect', () => {
+  const del = (path) => app.request(path, { method: 'DELETE', headers: LOCAL }).then(json)
+  const stored = async () => JSON.parse(await readFile(dataFile, 'utf8')).accounts
+
+  test('deletes the account through Truto, forgets it, and the app shows Connect again', async () => {
+    await get('/api/accounts')
+    assert.ok((await stored())[HUBSPOT_ACCOUNT_ID])
+    const { status, body } = await del(`/api/accounts/${HUBSPOT_ACCOUNT_ID}`)
+    assert.equal(status, 200)
+    assert.deepEqual(body, { disconnected: HUBSPOT_ACCOUNT_ID })
+    assert.equal(callsTo('DELETE', `/integrated-account/${HUBSPOT_ACCOUNT_ID}`).length, 1)
+    assert.equal(hubspot(), undefined)
+    assert.equal((await stored())[HUBSPOT_ACCOUNT_ID], undefined)
+    const after = await get('/api/accounts')
+    assert.deepEqual(after.body.apps.map((a) => a.account?.id ?? null), [null, QUICKBOOKS_ACCOUNT_ID])
+  })
+
+  test('refuses another tenant\'s account without asking Truto, which would delete it', async () => {
+    fake.state.accounts.push(otherTenantsAccount())
+    const { status, body } = await del('/api/accounts/someone-elses')
+    assert.equal(status, 404)
+    assert.equal(body.code, 'not_found')
+    assert.equal(body.error, 'That account is not one of this workspace\'s connections.')
+    assert.equal(fake.state.calls.filter((c) => c.method === 'DELETE').length, 0)
+    assert.ok(fake.state.accounts.some((a) => a.id === 'someone-elses'))
+  })
+
+  test('refuses an id that is no account, without asking Truto', async () => {
+    const { status, body } = await del('/api/accounts/no-such-account')
+    assert.equal(status, 404)
+    assert.equal(body.code, 'not_found')
+    assert.equal(fake.state.calls.filter((c) => c.method === 'DELETE').length, 0)
+  })
+
+  test('an account Truto no longer has (deleted elsewhere meanwhile) counts as disconnected', async () => {
+    await start({ faults: [{ path: `/integrated-account/${HUBSPOT_ACCOUNT_ID}`, method: 'DELETE', status: 404, body: { statusCode: 404, error: 'Not Found', message: 'Integrated account not found' } }] })
+    await get('/api/accounts')
+    const { status, body } = await del(`/api/accounts/${HUBSPOT_ACCOUNT_ID}`)
+    assert.equal(status, 200)
+    assert.deepEqual(body, { disconnected: HUBSPOT_ACCOUNT_ID })
+    assert.equal((await stored())[HUBSPOT_ACCOUNT_ID], undefined)
+  })
+
+  test('a Truto error says so in plain words, with Truto\'s words in the details, and keeps the account', async () => {
+    const generic = { statusCode: 500, error: 'Internal Server Error', message: 'Internal server error' }
+    await start({ faults: [{ path: `/integrated-account/${HUBSPOT_ACCOUNT_ID}`, method: 'DELETE', status: 500, body: generic, times: Infinity }] })
+    await get('/api/accounts')
+    const { status, body } = await del(`/api/accounts/${HUBSPOT_ACCOUNT_ID}`)
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.equal(body.error, "Truto isn't answering right now. Your data is safe. Try again in a minute.")
+    assert.equal(body.details, `Truto answered 500 to DELETE /integrated-account/${HUBSPOT_ACCOUNT_ID}: Internal server error`)
+    // A DELETE is never sent twice.
+    assert.equal(callsTo('DELETE', `/integrated-account/${HUBSPOT_ACCOUNT_ID}`).length, 1)
+    assert.ok(hubspot())
+    assert.ok((await stored())[HUBSPOT_ACCOUNT_ID])
+  })
+
+  test('the collections are read again, and from the new account once one is connected', async () => {
+    assert.equal((await get('/api/collections')).status, 200)
+    await del(`/api/accounts/${HUBSPOT_ACCOUNT_ID}`)
+    const gone = await get('/api/collections')
+    assert.equal(gone.status, 409)
+    assert.equal(gone.body.code, 'not_connected')
+    assert.match(gone.body.error, /^Connect HubSpot/)
+
+    // A different HubSpot account, connected through Truto's Connect UI.
+    const NEW_ID = '3da3f403-93a5-49e7-b04b-0a0a79f5e9a7'
+    const seed = northwindSeed({ today: TODAY })[0]
+    fake.state.accounts.push({ ...seed, id: NEW_ID })
+    fake.state.calls.length = 0
+    const back = await get('/api/collections')
+    assert.equal(back.status, 200)
+    const contactReads = callsTo('GET', '/proxy/contacts')
+    assert.ok(contactReads.length > 0)
+    assert.ok(contactReads.every((c) => c.query.integrated_account_id === NEW_ID))
+  })
+
+  test('the demo\'s Connect route answers 404 outside the demo', async () => {
+    const { status } = await post('/api/demo/connect', { integration: 'hubspot' })
+    assert.equal(status, 404)
+  })
+
+  test('in the demo, Connect puts the sample account back after a disconnect', async () => {
+    const demo = createApp({
+      config: {
+        token: VALID_TOKEN,
+        apiUrl: fake.url,
+        tenantId: 'northwind-dental',
+        businessName: 'Northwind Dental',
+        webhookSecret: SECRET,
+        dataFile,
+        demo: true,
+        restoreDemoAccount: (integration) => fake.restore(integration),
+      },
+      now: () => NOW,
+      log: () => {},
+    })
+    const ask = (method, path, body) =>
+      demo.request(path, { method, headers: { ...LOCAL, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then(json)
+    assert.equal((await ask('DELETE', `/api/accounts/${HUBSPOT_ACCOUNT_ID}`)).status, 200)
+    assert.equal(hubspot(), undefined)
+    assert.equal((await ask('POST', '/api/demo/connect', { integration: 'nope' })).status, 400)
+    const { status, body } = await ask('POST', '/api/demo/connect', { integration: 'hubspot' })
+    assert.equal(status, 200)
+    assert.deepEqual(body, { connected: 'hubspot' })
+    const accounts = await ask('GET', '/api/accounts')
+    assert.deepEqual(accounts.body.apps.map((a) => a.account?.status), ['active', 'active'])
+    assert.equal((await ask('GET', '/api/collections')).status, 200)
+  })
+})
+
+describe('the stand-in for Truto\'s DELETE /integrated-account/:id', () => {
+  const trutoDelete = (id) =>
+    fetch(`${fake.url}/integrated-account/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${VALID_TOKEN}` } }).then(json)
+
+  test('answers 200 { id } and deletes the account\'s MCP servers with it', async () => {
+    await post('/api/mcp')
+    assert.ok(fake.state.servers.some((s) => s.integrated_account_id === HUBSPOT_ACCOUNT_ID))
+    const { status, body } = await trutoDelete(HUBSPOT_ACCOUNT_ID)
+    assert.equal(status, 200)
+    assert.deepEqual(body, { id: HUBSPOT_ACCOUNT_ID })
+    assert.equal(fake.state.servers.some((s) => s.integrated_account_id === HUBSPOT_ACCOUNT_ID), false)
+    assert.ok(fake.state.servers.some((s) => s.integrated_account_id === QUICKBOOKS_ACCOUNT_ID))
+  })
+
+  test('refuses an unknown id with Truto\'s 404', async () => {
+    const { status, body } = await trutoDelete('no-such-account')
+    assert.equal(status, 404)
+    assert.deepEqual(body, { statusCode: 404, error: 'Not Found', message: 'Integrated account not found' })
+  })
+
+  test('refuses another environment\'s account with the same 404, and keeps it', async () => {
+    fake.state.accounts.push({ ...northwindSeed({ today: TODAY })[0], id: 'other-env', environment_id: 'another-environment' })
+    const { status, body } = await trutoDelete('other-env')
+    assert.equal(status, 404)
+    assert.equal(body.message, 'Integrated account not found')
+    assert.ok(fake.state.accounts.some((a) => a.id === 'other-env'))
+  })
+
+  test('deletes another tenant\'s account in its environment, as Truto does: the API token has no tenant limit', async () => {
+    fake.state.accounts.push(otherTenantsAccount())
+    const { status } = await trutoDelete('someone-elses')
+    assert.equal(status, 200)
+    assert.equal(fake.state.accounts.some((a) => a.id === 'someone-elses'), false)
+  })
+
+  test('refuses a call without the API token', async () => {
+    const res = await fetch(`${fake.url}/integrated-account/${HUBSPOT_ACCOUNT_ID}`, { method: 'DELETE' })
+    assert.equal(res.status, 401)
+    assert.ok(hubspot())
   })
 })
 
