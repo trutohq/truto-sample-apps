@@ -491,7 +491,7 @@ describe('mark as reminded', () => {
     const customer = await brightside()
     const { status, body } = await post(`/api/customers/${customer.id}/reminders`)
     assert.equal(status, 200)
-    assert.equal(body.note.text, 'Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75), #1031 (1240.00)')
+    assert.equal(body.note.text, 'Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75 USD), #1031 (1240.00 USD)')
 
     const [call] = callsTo('POST', '/proxy/notes')
     assert.equal(call.query.integrated_account_id, HUBSPOT_ACCOUNT_ID)

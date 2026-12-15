@@ -16,6 +16,7 @@ function twoBucketFixture(): Collections {
   ]
   summit.owed = 8000
   summit.overdue = 8000
+  summit.balances = [{ currency: 'USD', owed: 8000, overdue: 8000 }]
   summit.openInvoices = 2
   summit.daysOverdue = 75
   return data

@@ -12,7 +12,7 @@ import { cannotRemind, emailFor, noteForScreen, useRemind } from '@/lib/remind'
 import { withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
-import { formatDate, formatMoney } from '../../shared/format.mjs'
+import { formatBalances, formatDate, formatMoney } from '../../shared/format.mjs'
 import { TONE_LABEL, TONES } from '../../shared/reminder.mjs'
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
@@ -164,7 +164,7 @@ export function CustomerSheet({ customer, business, onClose }: { customer: Custo
               <div className="min-w-0">
                 <SheetTitle className="text-[17px] leading-snug font-semibold tracking-[-0.01em]">{c.name}</SheetTitle>
                 <SheetDescription className="mt-0.5 text-[13px] text-muted-foreground">
-                  Owes <span className="tabular font-medium text-foreground">{formatMoney(c.owed, c.currency)}</span> across {c.openInvoices}{' '}
+                  Owes <span className="tabular font-medium text-foreground">{formatBalances(c.balances)}</span> across {c.openInvoices}{' '}
                   {c.openInvoices === 1 ? 'invoice' : 'invoices'}
                 </SheetDescription>
               </div>

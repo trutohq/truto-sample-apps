@@ -3,6 +3,7 @@ import { Command } from 'cmdk'
 import { toast } from 'sonner'
 import { BellRing, CodeXml, Copy, Keyboard, Moon, Sparkles, Sun } from 'lucide-react'
 import { DaysLabel } from '@/components/age'
+import { Amounts } from '@/components/amounts'
 import { Avatar } from '@/components/avatar'
 import { copyText } from '@/components/copy-button'
 import { NAV, SETUP_PAGE } from '@/lib/nav'
@@ -13,7 +14,6 @@ import { cannotRemind, emailText, useRemind } from '@/lib/remind'
 import { SHORTCUTS, type ShortcutName } from '@/lib/shortcuts'
 import { useTheme } from '@/lib/theme'
 import { useUi } from '@/lib/ui'
-import { formatMoney } from '../../shared/format.mjs'
 
 function Keys({ name }: { name: ShortcutName }) {
   return (
@@ -146,7 +146,7 @@ export function CommandMenu() {
                 <Avatar name={c.name} className="size-5" />
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 <DaysLabel days={c.daysOverdue} className="max-sm:hidden" />
-                <span className="tabular w-24 text-right text-muted-foreground">{formatMoney(c.owed, c.currency)}</span>
+                <Amounts customer={c} home={data.currency} className="min-w-24 text-muted-foreground" />
               </Command.Item>
             ))}
           </Command.Group>
