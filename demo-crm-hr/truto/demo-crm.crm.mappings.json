@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "integration_name": "demo-crm",
+  "unified_model_name": "crm",
+  "write_target": "env",
+  "cells": [
+    {
+      "unified_resource_name": "accounts",
+      "unified_method_name": "list",
+      "config": {
+        "mapping_version": 2,
+        "resource": "companies",
+        "method": "list",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"description\": description,\n  \"industry\": industry,\n  \"website\": website,\n  \"number_of_employees\": employee_count,\n  \"owner\": { \"id\": owner_id },\n  \"addresses\": [{ \"city\": city, \"country\": country, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
+        "query_mapping": "{ \"q\": query.search_term, \"owner_id\": $firstNonEmpty(query.owner_id, query.owner.id) }"
+      }
+    },
+    {
+      "unified_resource_name": "accounts",
+      "unified_method_name": "get",
+      "config": {
+        "mapping_version": 2,
+        "resource": "companies",
+        "method": "get",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"description\": description,\n  \"industry\": industry,\n  \"website\": website,\n  \"number_of_employees\": employee_count,\n  \"owner\": { \"id\": owner_id },\n  \"addresses\": [{ \"city\": city, \"country\": country, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}"
+      }
+    },
+    {
+      "unified_resource_name": "contacts",
+      "unified_method_name": "list",
+      "config": {
+        "mapping_version": 2,
+        "resource": "contacts",
+        "method": "list",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"first_name\": first_name,\n  \"last_name\": last_name,\n  \"name\": first_name & \" \" & last_name,\n  \"title\": title,\n  \"account\": { \"id\": company_id },\n  \"email_addresses\": [{ \"email\": email, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
+        "query_mapping": "{ \"q\": query.search_term, \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"email\": query.email }"
+      }
+    },
+    {
+      "unified_resource_name": "contacts",
+      "unified_method_name": "get",
+      "config": {
+        "mapping_version": 2,
+        "resource": "contacts",
+        "method": "get",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"first_name\": first_name,\n  \"last_name\": last_name,\n  \"name\": first_name & \" \" & last_name,\n  \"title\": title,\n  \"account\": { \"id\": company_id },\n  \"email_addresses\": [{ \"email\": email, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}"
+      }
+    },
+    {
+      "unified_resource_name": "opportunities",
+      "unified_method_name": "list",
+      "config": {
+        "mapping_version": 2,
+        "resource": "deals",
+        "method": "list",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"amount\": amount,\n  \"currency\": currency,\n  \"stage\": { \"id\": stage, \"name\": stage },\n  \"status\": status,\n  \"close_date\": close_date,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
+        "query_mapping": "{ \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"status\": query.status, \"stage\": $firstNonEmpty(query.stage_id, query.stage.id) }"
+      }
+    },
+    {
+      "unified_resource_name": "opportunities",
+      "unified_method_name": "get",
+      "config": {
+        "mapping_version": 2,
+        "resource": "deals",
+        "method": "get",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"amount\": amount,\n  \"currency\": currency,\n  \"stage\": { \"id\": stage, \"name\": stage },\n  \"status\": status,\n  \"close_date\": close_date,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}"
+      }
+    },
+    {
+      "unified_resource_name": "notes",
+      "unified_method_name": "list",
+      "config": {
+        "mapping_version": 2,
+        "resource": "notes",
+        "method": "list",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"title\": title,\n  \"content\": body,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"opportunity\": deal_id ? [{ \"id\": deal_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
+        "query_mapping": "{ \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"contact_id\": $firstNonEmpty(query.contact_id, query.contact.id), \"deal_id\": $firstNonEmpty(query.opportunity_id, query.opportunity.id) }"
+      }
+    },
+    {
+      "unified_resource_name": "notes",
+      "unified_method_name": "get",
+      "config": {
+        "mapping_version": 2,
+        "resource": "notes",
+        "method": "get",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"title\": title,\n  \"content\": body,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"opportunity\": deal_id ? [{ \"id\": deal_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}"
+      }
+    },
+    {
+      "unified_resource_name": "users",
+      "unified_method_name": "list",
+      "config": {
+        "mapping_version": 2,
+        "resource": "users",
+        "method": "list",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"email\": email,\n  \"is_active\": active,\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
+        "query_mapping": "{ \"active\": $exists(query.is_active) ? $string(query.is_active) }"
+      }
+    },
+    {
+      "unified_resource_name": "users",
+      "unified_method_name": "get",
+      "config": {
+        "mapping_version": 2,
+        "resource": "users",
+        "method": "get",
+        "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"email\": email,\n  \"is_active\": active,\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}"
+      }
+    }
+  ]
+}

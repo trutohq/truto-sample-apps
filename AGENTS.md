@@ -9,6 +9,8 @@ Sample apps that call the Truto API (https://api.truto.one). Each folder is a se
 - Give an AI agent access to a customer's app over MCP: `customer-mcp-server/`.
 - A full web app with Truto's connect flow, the Proxy API and MCP: `partner-demo/` and `chasewell/`.
 
+`demo-crm-hr/` is not a sample app: it is a fake CRM and HR API with made-up data, plus the Truto integration files that connect it to Truto. Read its AGENTS.md before you change it.
+
 ## Run and test
 
 Use Node.js 22.12 or later. In a sample's folder:
@@ -29,4 +31,4 @@ Use Node.js 22.12 or later. In a sample's folder:
 - Keep each sample self-contained: no imports across sample folders, so each can become its own repository.
 - Each stand-in for the Truto API refuses what the real API refuses, with a test for each refusal. Add both when you add a call.
 - Never commit `.env`, API tokens, MCP URLs or real customer data.
-- Add a new sample to the table in README.md.
+- Add a new sample to the table in README.md. A folder that is not an app calling Truto (such as `demo-crm-hr/`) goes in the second table.

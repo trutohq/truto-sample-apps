@@ -13,4 +13,10 @@ Sample projects that run on [Truto](https://truto.one). Start from one when you 
 | [partner-demo](partner-demo) | A client app for agencies: users connect HubSpot and QuickBooks, see contacts with unpaid invoices, and give an AI agent read-only access through each account's MCP server. Runs on the Free plan. Its [SETUP.md](partner-demo/SETUP.md) is a prompt that rebuilds it on your own Truto account with your coding agent. |
 | [chasewell](chasewell) | Chasewell, an AI collections assistant for a small business: who owes money, how late they are and who to chase first, from HubSpot and QuickBooks. Writes reminder notes to HubSpot and gives an AI agent read-only MCP servers. Try it with sample data in one command. Runs on the Free plan. Its [SETUP.md](chasewell/SETUP.md) is a prompt that rebuilds it on your own Truto account with your coding agent. |
 
+Not a sample to start from, but a fake app to try Truto against:
+
+| Folder | What it is |
+| --- | --- |
+| [demo-crm-hr](demo-crm-hr) | A fake CRM and HR API with made-up data, read-only, that runs on Cloudflare Workers or Node. Its `truto/` folder connects it to Truto as two integrations with unified CRM and HRIS mappings: a worked example of bringing your own API to Truto. No dependencies. |
+
 Each sample has its own README with the steps to run it.
