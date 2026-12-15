@@ -33,6 +33,8 @@ const MAX_WAIT_MS = 60_000
 // The waits before the 2nd and 3rd try after a 502, 503, 504 or a network error.
 export const RETRY_WAITS_MS = [250, 750]
 const OUTAGE = new Set([502, 503, 504])
+// Without a limit, a call Truto never answers keeps the page loading forever.
+export const CALL_TIMEOUT_MS = 20_000
 
 // Network errors where the request surely never reached Truto: no connection
 // was made. After any other (a reset, a socket closed mid-answer), Truto may be
@@ -65,6 +67,9 @@ export function createTrutoClient({
   // Under the hood uses it (server/underTheHood.mjs).
   onCall,
   log = console.log,
+  // The longest one attempt may take, answer included. A call that runs out of
+  // time is never sent again: Truto may still be running it.
+  timeoutMs = CALL_TIMEOUT_MS,
 }) {
   // JSON when it is JSON; else the text, so an error shows what came back.
   function parseBody(text) {
@@ -106,6 +111,18 @@ export function createTrutoClient({
       // What this attempt got back, for onCall: the status (null on a network error) and the answer.
       const seen = { status: null, answer: undefined }
       const callInfo = () => ({ method, path, query: Object.fromEntries(url.searchParams), attempt, idempotent: Boolean(key), started, ...seen })
+      const signal = AbortSignal.timeout(timeoutMs)
+      // A time-out names itself, and never counts as "surely never sent".
+      const timedOut = (cause) =>
+        signal.aborted && cause?.name === 'TimeoutError'
+          ? Object.assign(
+              new TrutoApiError(null, method, path, null, {
+                cause: new Error(`no answer within ${+(timeoutMs / 1000).toFixed(1)} s`),
+                accountId: query?.integrated_account_id,
+              }),
+              { timedOut: true }
+            )
+          : null
       try {
         let response
         try {
@@ -118,8 +135,11 @@ export function createTrutoClient({
               ...(key ? { 'Idempotency-Key': key } : {}),
             },
             body: body === undefined ? undefined : JSON.stringify(body),
+            signal,
           })
         } catch (cause) {
+          const timeout = timedOut(cause)
+          if (timeout) throw timeout
           const canRepeat = safeToRepeat ? attempt < MAX_ATTEMPTS : Boolean(key) && outageRetries === 0 && neverSent(cause)
           if (canRepeat) {
             report(callInfo())
@@ -130,7 +150,13 @@ export function createTrutoClient({
           throw new TrutoApiError(null, method, path, null, { cause, accountId: query?.integrated_account_id })
         }
         seen.status = response.status
-        const parsed = parseBody(await response.text())
+        let text
+        try {
+          text = await response.text()
+        } catch (cause) {
+          throw timedOut(cause) || new TrutoApiError(null, method, path, null, { cause, accountId: query?.integrated_account_id })
+        }
+        const parsed = parseBody(text)
         seen.answer = parsed
         const planLimit = parsed && typeof parsed === 'object' && parsed.truto_error_code
         // Truto passes an app's rate limit on as 429 and does not retry Proxy

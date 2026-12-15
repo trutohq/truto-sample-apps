@@ -17,7 +17,7 @@ const TODAY = '2026-12-11'
 const NOW = Date.parse(`${TODAY}T12:00:00Z`)
 let fake, dir, app, sleeps, dataFile
 
-async function start({ token, ...options } = {}) {
+async function start({ token, callTimeoutMs, ...options } = {}) {
   if (fake) await fake.close()
   fake = await startFakeTruto({ today: TODAY, now: () => NOW, ...options })
   sleeps = []
@@ -27,6 +27,7 @@ async function start({ token, ...options } = {}) {
     now: () => NOW,
     sleep: async (ms) => sleeps.push(ms),
     log: () => {},
+    callTimeoutMs,
   })
 }
 
@@ -420,6 +421,15 @@ describe('when an app or Truto fails', () => {
     assert.match(body.details, /^Could not reach Truto for GET \/proxy\/customers/)
   })
 
+  test('a read Truto never answers ends after the time limit in plain words, and is not sent again', async () => {
+    await start({ callTimeoutMs: 200, faults: [{ path: '/proxy/customers', hang: true }] })
+    const { status, body } = await get('/api/collections')
+    assert.equal(status, 502)
+    assert.equal(body.code, 'truto_down')
+    assert.equal(body.details, 'Could not reach Truto for GET /proxy/customers: no answer within 0.2 s')
+    assert.equal(callsTo('GET', '/proxy/customers').length, 1)
+  })
+
   test('a plan limit says to check the plan, and is not tried again', async () => {
     await start({ faults: [{ path: '/proxy/invoices', status: 429, body: { statusCode: 429, message: 'Free plan limit reached', truto_error_code: 'free_plan_call_limit' }, times: Infinity }] })
     const { body } = await get('/api/collections')
@@ -490,8 +500,7 @@ describe('mark as reminded', () => {
     const second = await post(`/api/customers/${customer.id}/reminders`)
     assert.equal(second.status, 200)
     assert.equal(second.body.note.id, first.body.note.id)
-    const [a, b] = callsTo('POST', '/proxy/notes')
-    assert.equal(a.headers['idempotency-key'], b.headers['idempotency-key'])
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
     const maya = hubspot().data.contacts.find((c) => c.properties.firstname === 'Maya')
     const notes = hubspot().data.notes.filter((n) => n.associations?.contacts?.results?.some((r) => r.id === maya.id) && n.properties.hs_note_body.startsWith('Payment'))
     assert.equal(notes.length, 1)
@@ -499,10 +508,11 @@ describe('mark as reminded', () => {
   })
 
   test('the note and its key are the same whatever tone the browser showed', async () => {
-    const customer = await brightside()
-    await post(`/api/customers/${customer.id}/reminders`, { tone: 'friendly' })
-    await post(`/api/customers/${customer.id}/reminders`, { tone: 'final' })
-    const [a, b] = callsTo('POST', '/proxy/notes')
+    await post(`/api/customers/${(await brightside()).id}/reminders`, { tone: 'friendly' })
+    const [a] = callsTo('POST', '/proxy/notes')
+    await start()
+    await post(`/api/customers/${(await brightside()).id}/reminders`, { tone: 'final' })
+    const [b] = callsTo('POST', '/proxy/notes')
     assert.equal(a.headers['idempotency-key'], b.headers['idempotency-key'])
     assert.equal(a.body.properties.hs_note_body, b.body.properties.hs_note_body)
     assert.doesNotMatch(a.body.properties.hs_note_body, /friendly|final|crown/i)
@@ -534,8 +544,60 @@ describe('mark as reminded', () => {
     const again = await post(`/api/customers/${customer.id}/reminders`)
     assert.equal(again.body.note.id, retry.body.note.id)
     const keys = callsTo('POST', '/proxy/notes').map((c) => c.headers['idempotency-key'])
+    assert.equal(keys.length, 2)
     assert.notEqual(keys[1], keys[0])
-    assert.equal(keys[2], keys[1])
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('two clicks at once (two tabs, a double click) write one note and get the same answer', async () => {
+    const customer = await brightside()
+    const [a, b] = await Promise.all([post(`/api/customers/${customer.id}/reminders`), post(`/api/customers/${customer.id}/reminders`)])
+    assert.equal(a.status, 200)
+    assert.equal(b.status, 200)
+    assert.equal(b.body.note.id, a.body.note.id)
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a customer HubSpot shows as reminded today gets that note back, and no second one', async () => {
+    const customer = await brightside()
+    hubspot().data.notes.push({
+      id: '9500',
+      properties: { hs_note_body: 'Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75)', hs_timestamp: new Date(NOW - 3_600_000).toISOString() },
+      associations: { contacts: { results: [{ id: customer.contact.id, type: 'note_to_contact' }] } },
+    })
+    const fresh = byName((await get('/api/collections?fresh=1')).body, 'Brightside Family Dentistry')
+    const { status, body } = await post(`/api/customers/${fresh.id}/reminders`)
+    assert.equal(status, 200)
+    assert.equal(body.note.id, '9500')
+    assert.equal(callsTo('POST', '/proxy/notes').length, 0)
+  })
+
+  test('after an error the app wrote the note anyway, the next click finds it and writes no second one', async () => {
+    await start({ faults: [{ path: '/proxy/notes', status: 503, remote: true, failAfterWrite: true }] })
+    const customer = await brightside()
+    const first = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(first.status, 502)
+    assert.equal(first.body.code, 'app_down')
+    assert.equal(reminderNotes(customer).length, 1)
+    const second = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(second.status, 200)
+    assert.equal(second.body.note.id, reminderNotes(customer)[0].id)
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
+  test('a note write Truto never answers says it could not confirm, and keeps the same key for the next click', async () => {
+    await start({ callTimeoutMs: 200, faults: [{ path: '/proxy/notes', hang: true }] })
+    const customer = await brightside()
+    const first = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(first.status, 502)
+    assert.equal(first.body.code, 'unconfirmed')
+    assert.match(first.body.error, /^Couldn't confirm the note reached HubSpot: Truto didn't answer in time\./)
+    assert.equal(callsTo('POST', '/proxy/notes').length, 1)
+    assert.equal((await post(`/api/customers/${customer.id}/reminders`)).status, 200)
+    const keys = callsTo('POST', '/proxy/notes').map((c) => c.headers['idempotency-key'])
+    assert.equal(keys[1], keys[0])
     assert.equal(reminderNotes(customer).length, 1)
   })
 

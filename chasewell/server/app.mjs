@@ -8,7 +8,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { utcToday } from '../shared/ageing.mjs'
 import { reminderNoteText } from '../shared/reminder.mjs'
 import { buildCollections, joinByEmail } from './collections.mjs'
-import { MAX_RECORDS, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
+import { MAX_RECORDS, readContact, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
 import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
@@ -50,7 +50,7 @@ export function hostName(header) {
   return value.split(':')[0]
 }
 
-export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
+export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir, callTimeoutMs }) {
   // The app each account belongs to, from the last account list, for Under the hood.
   const appOfAccount = new Map()
   const calls = createCallLog({
@@ -58,7 +58,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     accountName: (id) => appOfAccount.get(id) || null,
     now,
   })
-  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log })
+  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log, timeoutMs: callTimeoutMs })
   const store = createStore(config.dataFile)
   const app = new Hono()
 
@@ -87,6 +87,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   let snapshot = null
   // Reminder keys whose note write failed, and how many times, so the next try uses a new key.
   const failedReminders = new Map()
+  // Reminder writes still running, by contact and day.
+  const remindersInFlight = new Map()
 
   // Errors in plain words (server/plainError.mjs), with Truto's own text in `details`.
   app.onError((error, c) => {
@@ -213,6 +215,26 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     if (!customer.contact) throw new AppError(409, 'This customer has no HubSpot contact with the same email, so there is nowhere to write the note.', 'no_contact')
 
     const today = utcToday(now())
+    // Reminded today already (another tab, or a click the page had not seen):
+    // answer with that note and write nothing.
+    const todays = remindedOn(customer.reminders, today)
+    if (todays) return c.json({ note: todays, lastReminder: customer.lastReminder })
+    // A second request for the same contact and day while the first is still
+    // writing (a double click, two tabs) waits for it and gets its answer.
+    const flightKey = `${customer.contact.id}|${today}`
+    let flight = remindersInFlight.get(flightKey)
+    if (!flight) {
+      flight = remind(customer, today).finally(() => remindersInFlight.delete(flightKey))
+      remindersInFlight.set(flightKey, flight)
+    }
+    return c.json(await flight)
+  })
+
+  // A reminder note dated `today` among `notes`, if there is one.
+  const remindedOn = (notes, today) => notes.find((n) => String(n.at || '').slice(0, 10) === today) || null
+
+  // Writes the customer's reminder note for today; returns { note, lastReminder }.
+  async function remind(customer, today) {
     const text = reminderNoteText({ date: today, invoices: customer.invoices })
     // The same reminder (contact, invoices, day) sends the same key, so a
     // double click writes one note, not two. Truto keeps an error answer under
@@ -224,6 +246,15 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       .slice(0, 40)}`
     const failures = failedReminders.get(baseKey) || 0
     const idempotencyKey = failures ? `${baseKey}-r${failures}` : baseKey
+    // A new key can write a second note when the failed try did write one
+    // (the app wrote it, then Truto answered an error): read the contact's
+    // notes again first, and keep the note that is there.
+    if (failures) {
+      const contact = await readContact(truto, snapshot.crm.id, customer.contact.id)
+      const { notes } = await readReminderNotes(truto, snapshot.crm.id, [contact], { log })
+      const written = remindedOn(notes.get(contact.id) || [], today)
+      if (written) return keepNote(customer, written)
+    }
     let note
     try {
       note = await writeReminderNote(truto, snapshot.crm.id, {
@@ -237,9 +268,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       // same key, so the next click gets the first write's note from Truto
       // when it went through, and writes it when it did not.
       if (error instanceof TrutoApiError && error.network && !neverSent(error.cause)) {
+        const why = error.timedOut ? 'Truto didn\'t answer in time' : 'the connection to Truto dropped'
         throw new AppError(
           502,
-          'Couldn\'t confirm the note reached HubSpot: the connection to Truto dropped. Wait a minute, then mark as reminded again: Chasewell sends the same request, so HubSpot keeps one note.',
+          `Couldn't confirm the note reached HubSpot: ${why}. Wait a minute, then mark as reminded again: Chasewell sends the same request, so HubSpot keeps one note.`,
           'unconfirmed',
           error.message
         )
@@ -261,11 +293,15 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       }
       throw error
     }
-    note = { ...note, text: note.text || text, at: note.at || new Date(now()).toISOString() }
+    return keepNote(customer, { ...note, text: note.text || text, at: note.at || new Date(now()).toISOString() })
+  }
+
+  // Adds the note to the customer's reminders the screens read.
+  function keepNote(customer, note) {
     if (!customer.reminders.some((r) => r.id === note.id)) customer.reminders.unshift(note)
     customer.lastReminder = customer.reminders[0].at
-    return c.json({ note, lastReminder: customer.lastReminder })
-  })
+    return { note, lastReminder: customer.lastReminder }
+  }
 
   app.post('/api/mcp', async (c) => {
     const accounts = (await tenantAccounts()).filter((a) => a.status === 'active')
