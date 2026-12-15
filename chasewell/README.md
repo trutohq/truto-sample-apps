@@ -185,6 +185,8 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 | "HubSpot did not allow Chasewell to add notes" | Reconnect HubSpot and approve all the access it asks for. See [HubSpot access for notes](#hubspot-access-for-notes). |
 | A customer is named under "Left out" | Two or more QuickBooks customers share that email. Give each its own email. |
 | No one shows in **Collections** | No QuickBooks invoice has a balance. Create an open invoice in your sandbox company. |
+| "No invoices yet" on **Overview** | Chasewell read no invoices at all from QuickBooks. Create an invoice in your sandbox company. |
+| "Truto's Connect window can't be reached" | The browser could not reach `app.truto.one`. Check your internet connection, VPN or firewall, then click **Connect** again. |
 | `This integration is not yet AI-ready` | The app has no tools an agent can use yet. Contact support@truto.one. |
 | `Maximum of 3 tokens allowed per integrated account` | The account already has as many MCP servers as your plan allows. Delete one under **Integrated Accounts → the account → MCP Servers**, then try again. |
 | The tunnel answers `403` "Blocked request. This host is not allowed", and no webhook arrives | With `npm run dev`, tunnel port 3001, not 3000. Port 3000 is the page server, which refuses other host names. |
