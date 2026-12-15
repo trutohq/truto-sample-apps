@@ -54,6 +54,15 @@ export function isTyping(event: KeyboardEvent) {
   return Boolean(document.querySelector('[data-keyboard-owner]'))
 }
 
+const CONTROLS =
+  'button, a[href], summary, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=menuitem], [role=option], [role=tab], [role=switch]'
+
+// True when the key went to a control that Enter or Space presses.
+function onControl(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null
+  return Boolean(target && typeof target.closest === 'function' && target.closest(CONTROLS))
+}
+
 // The key a shortcut matches on: a letter in lower case, or the key's name.
 const keyOf = (event: KeyboardEvent) => (event.key.length === 1 ? event.key.toLowerCase() : event.key)
 
@@ -84,6 +93,9 @@ export function useShortcut(key: string, handler: (event: KeyboardEvent) => void
       }
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return
       const pressed = keyOf(event)
+      // Enter and Space on a focused button, link or checkbox press that
+      // control, as they would anywhere else: no shortcut takes them.
+      if ((pressed === 'Enter' || pressed === ' ') && onControl(event)) return
       if (second) {
         if (pressed === second && sequenceEvent === event) {
           event.preventDefault()

@@ -167,6 +167,9 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       capped,
       maxRecords: MAX_RECORDS,
       remindersMissing,
+      // All invoices read, paid ones too: none means nothing is billed yet,
+      // which the screens say instead of "every invoice is paid".
+      invoicesRead: invoices.length,
     }
     snapshot = { at: now(), crm, accountsKey, collections }
     return collections

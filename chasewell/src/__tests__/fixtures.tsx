@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { MemoryRouter, useLocation } from 'react-router'
-import { render } from '@testing-library/react'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '@/App'
@@ -91,15 +91,19 @@ export function setupUser() {
   return { user, writeText }
 }
 
-const seen = { location: '' }
+const seen: { location: string; back: () => void } = { location: '', back: () => {} }
 function LocationProbe() {
   const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   useEffect(() => {
     seen.location = pathname + search
+    seen.back = () => navigate(-1)
   })
   return null
 }
 export const currentLocation = () => seen.location
+// The browser's Back button.
+export const goBack = () => act(() => seen.back())
 
 export function renderApp(path = '/') {
   const client = makeQueryClient()

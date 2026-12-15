@@ -7,6 +7,7 @@ import { Avatar } from '@/components/avatar'
 import { copyText } from '@/components/copy-button'
 import { NAV, SETUP_PAGE } from '@/lib/nav'
 import { Kbd } from '@/components/ui/button'
+import type { Customer } from '@/lib/api'
 import { useCollections } from '@/lib/hooks'
 import { cannotRemind, emailText, useRemind } from '@/lib/remind'
 import { SHORTCUTS, type ShortcutName } from '@/lib/shortcuts'
@@ -26,6 +27,9 @@ function Keys({ name }: { name: ShortcutName }) {
 
 const itemClass =
   'flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-[13px] text-foreground select-none data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground max-sm:h-11'
+// What a customer's row in the menu matches on.
+const customerValue = (c: Customer) => `${c.name} ${c.company || ''} ${c.email || ''} ${c.contact?.name || ''} ${c.id}`
+
 const groupClass =
   '[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground'
 
@@ -101,24 +105,9 @@ export function CommandMenu() {
           ))}
         </Command.Group>
 
-        {data && data.customers.length > 0 && (
-          <Command.Group heading="Customers" className={groupClass}>
-            {data.customers.map((c) => (
-              <Command.Item
-                key={c.id}
-                className={itemClass}
-                value={`${c.name} ${c.company || ''} ${c.email || ''} ${c.contact?.name || ''} ${c.id}`}
-                onSelect={run(() => navigate(`/collections?customer=${encodeURIComponent(c.id)}`))}
-              >
-                <Avatar name={c.name} className="size-5" />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                <DaysLabel days={c.daysOverdue} className="max-sm:hidden" />
-                <span className="tabular w-24 text-right text-muted-foreground">{formatMoney(c.owed, c.currency)}</span>
-              </Command.Item>
-            ))}
-          </Command.Group>
-        )}
-
+        {/* Actions come before the customers: a list of hundreds of customers,
+            each matching almost any two letters, would push them out of reach.
+            (cmdk keeps the groups in this order whatever matches best.) */}
         <Command.Group heading="Actions" className={groupClass}>
           <Command.Item className={itemClass} value="create mcp servers ai agent" onSelect={run(() => navigate('/agent', { state: { create: true } }))}>
             <Sparkles />
@@ -144,6 +133,24 @@ export function CommandMenu() {
             {SETUP_PAGE.label}
           </Command.Item>
         </Command.Group>
+
+        {data && data.customers.length > 0 && (
+          <Command.Group heading="Customers" className={groupClass}>
+            {data.customers.map((c) => (
+              <Command.Item
+                key={c.id}
+                className={itemClass}
+                value={customerValue(c)}
+                onSelect={run(() => navigate(`/collections?customer=${encodeURIComponent(c.id)}`))}
+              >
+                <Avatar name={c.name} className="size-5" />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <DaysLabel days={c.daysOverdue} className="max-sm:hidden" />
+                <span className="tabular w-24 text-right text-muted-foreground">{formatMoney(c.owed, c.currency)}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
       </Command.List>
     </Command.Dialog>
   )

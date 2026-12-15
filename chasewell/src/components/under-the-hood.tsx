@@ -144,8 +144,15 @@ export function UnderTheHood() {
               <p className="truncate text-xs text-muted-foreground">
                 {calls.length ? (
                   <>
-                    {calls.length} Truto {calls.length === 1 ? 'call' : 'calls'} · {ms} ms · {accounts.size}
-                    <span className="max-sm:hidden"> connected</span> {accounts.size === 1 ? 'account' : 'accounts'}
+                    {calls.length} Truto {calls.length === 1 ? 'call' : 'calls'} · {ms} ms ·{' '}
+                    {accounts.size ? (
+                      <>
+                        {accounts.size}
+                        <span className="max-sm:hidden"> connected</span> {accounts.size === 1 ? 'account' : 'accounts'}
+                      </>
+                    ) : (
+                      'No connected accounts yet'
+                    )}
                   </>
                 ) : (
                   'The Truto calls behind this screen'

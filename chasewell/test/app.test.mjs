@@ -206,6 +206,16 @@ describe('collections', () => {
     assert.equal(callsTo('GET', '/proxy/invoices')[0].query.integrated_account_id, QUICKBOOKS_ACCOUNT_ID)
   })
 
+  test('says how many invoices it read, so no invoices is told apart from all paid', async () => {
+    const { body } = await get('/api/collections')
+    assert.ok(body.invoicesRead > body.customers.length)
+    for (const a of fake.state.accounts) if (a.data.invoices) a.data.invoices = []
+    const empty = await get('/api/collections?fresh=1')
+    assert.equal(empty.status, 200)
+    assert.equal(empty.body.invoicesRead, 0)
+    assert.deepEqual(empty.body.customers, [])
+  })
+
   test('reads the last reminder from the contact\'s notes', async () => {
     const { body } = await get('/api/collections')
     const summit = byName(body, 'Summit Smiles Dental Group')
