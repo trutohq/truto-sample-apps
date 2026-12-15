@@ -17,6 +17,7 @@ on:
     paths:
       - 'demo-crm-hr/**'
       - '.github/workflows/deploy-demo-crm-hr.yml'
+      - '.github/scripts/wrangler-retry.sh'
   workflow_dispatch:
 
 permissions:
@@ -79,9 +80,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DEMO_API_URL: ${{ vars.DEMO_API_URL }}
+          WRANGLER_LOG: ${{ runner.temp }}/deploy.log
+        # The script tries again when Cloudflare fails, and writes wrangler's error to
+        # the run's annotations, without secret values.
         run: |
-          set -o pipefail
-          npx --yes "wrangler@${WRANGLER_VERSION}" deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          bash "$GITHUB_WORKSPACE/.github/scripts/wrangler-retry.sh" deploy
           url="${DEMO_API_URL:-$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n 1)}"
           if [ -z "$url" ]; then
             echo "::error::The deploy printed no workers.dev address. Set DEMO_API_URL in the production environment."
@@ -94,8 +97,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DEMO_API_KEY: ${{ secrets.DEMO_API_KEY }}
-        # printf is a shell builtin: the key goes through a pipe, never on a command line.
-        run: printf '%s' "$DEMO_API_KEY" | npx --yes "wrangler@${WRANGLER_VERSION}" secret put DEMO_API_KEY
+          WRANGLER_LOG: ${{ runner.temp }}/secret.log
+          # The script pipes the key in with printf, a shell builtin: never on a command line.
+          WRANGLER_STDIN_VAR: DEMO_API_KEY
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/wrangler-retry.sh" secret put DEMO_API_KEY
 
       - name: Smoke check
         env:
