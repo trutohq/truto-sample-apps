@@ -22,6 +22,7 @@ function customer(id: string, name: string, owed: number, days: number, extra: P
       { id: `i${id}`, number: `10${id}`, summary: 'Zirconia crowns (2 units)', balance: owed, total: owed, issuedDate: null, dueDate: '2026-10-01', currency: 'USD', daysOverdue: days, bucket: 'late_60_plus' },
     ],
     currency: 'USD',
+    balances: [{ currency: 'USD', owed, overdue: days > 0 ? owed : 0 }],
     owed,
     overdue: days > 0 ? owed : 0,
     openInvoices: 1,

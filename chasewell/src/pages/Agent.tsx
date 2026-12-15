@@ -21,6 +21,7 @@ import { formatDate } from '../../shared/format.mjs'
 export function exampleQuestions(data: Collections | undefined) {
   const questions = ['Who should I chase first this week?', 'Which invoices are more than 60 days overdue?']
   const customers = data?.customers || []
+  // owed is in the home currency, so a yen balance does not outrank a larger dollar one.
   const top = customers.find((c) => c.id === data?.chaseFirst?.[0]) || [...customers].sort((a, b) => b.owed - a.owed)[0]
   if (top) questions.push(`What does ${top.name} owe, and for what?`)
   return questions
