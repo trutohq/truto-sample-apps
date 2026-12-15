@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 
 const APP_ICONS = { hubspot: siHubspot, quickbooks: siQuickbooks } as const
 
-function Status({ app }: { app: AppConnection }) {
+function Status({ app, className }: { app: AppConnection; className?: string }) {
   const status = app.account?.status
   const [label, dot] = !status
     ? ['Not connected', 'bg-subtle']
@@ -25,7 +25,7 @@ function Status({ app }: { app: AppConnection }) {
         ? ['Needs reconnect', 'bg-age-2']
         : [status[0].toUpperCase() + status.slice(1).replace(/_/g, ' '), 'bg-subtle']
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+    <span className={cn('inline-flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
       <span aria-hidden className={cn('size-1.5 rounded-full', dot)} />
       {label}
     </span>
@@ -44,16 +44,18 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05, duration: 0.2, ease: 'easeOut' }}
-      className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-5"
+      // A phone puts the status under the name and description, with the button on the right.
+      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-4 sm:flex sm:gap-x-4 sm:px-5"
     >
-      <AppTile integration={app.integration} />
-      <div className="min-w-0 flex-1">
+      <AppTile integration={app.integration} className="row-span-2" />
+      <div className="min-w-0 sm:flex-1">
         <h2 className="text-[13px] font-medium">{app.label}</h2>
         <p className="text-[13px] text-muted-foreground">{app.description}</p>
       </div>
-      <Status app={app} />
+      <Status app={app} className="col-start-2 row-start-2" />
       {status !== 'active' && (
         <Button
+          className="col-start-3 row-span-2 row-start-1"
           variant={status === 'reconnect' ? 'default' : 'outline'}
           disabled={connecting}
           onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined, label: app.label })}

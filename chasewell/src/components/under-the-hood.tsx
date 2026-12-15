@@ -151,7 +151,9 @@ export function UnderTheHood() {
                         <span className="max-sm:hidden"> connected</span> {accounts.size === 1 ? 'account' : 'accounts'}
                       </>
                     ) : (
-                      'No connected accounts yet'
+                      <>
+                        no<span className="max-sm:hidden"> connected</span> accounts yet
+                      </>
                     )}
                   </>
                 ) : (

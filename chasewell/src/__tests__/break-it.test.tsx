@@ -105,7 +105,7 @@ describe('empty data', () => {
     expect(await screen.findByText('No one owes you money.')).toBeTruthy()
   })
 
-  test('Under the hood says "No connected accounts yet" rather than "0 connected accounts"', async () => {
+  test('Under the hood says "no connected accounts yet" rather than "0 connected accounts"', async () => {
     stubApi()
     const list: TrutoCall = {
       method: 'GET',
@@ -131,7 +131,7 @@ describe('empty data', () => {
     await user.keyboard('u')
     const drawer = await screen.findByRole('region', { name: 'Under the hood' })
     await waitFor(() => expect(drawer.textContent).toContain('1 Truto call'))
-    expect(drawer.textContent).toContain('No connected accounts yet')
+    expect(drawer.textContent).toContain('no connected accounts yet')
     expect(drawer.textContent).not.toContain('0 connected accounts')
   })
 })

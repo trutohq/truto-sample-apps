@@ -34,7 +34,7 @@ export interface Filters {
 }
 // Above this many rows, a new order shows at once instead of gliding.
 export const FLIP_MAX_ROWS = 50
-const NO_FILTERS: Filters ={ buckets: [], reminded: null, hubspot: null }
+const NO_FILTERS: Filters = { buckets: [], reminded: null, hubspot: null }
 const BUCKET_CHIPS: { key: BucketKey; label: string }[] = [
   { key: 'current', label: 'Not yet due' },
   { key: 'late_1_30', label: '1–30 days' },

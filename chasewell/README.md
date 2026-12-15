@@ -188,7 +188,7 @@ Chasewell uses two connections, a few dozen API calls each time you open a page 
 | "No invoices yet" on **Overview** | Chasewell read no invoices at all from QuickBooks. Create an invoice in your sandbox company. |
 | "Truto's Connect window can't be reached" | The browser could not reach `app.truto.one`. Check your internet connection, VPN or firewall, then click **Connect** again. |
 | `This integration is not yet AI-ready` | The app has no tools an agent can use yet. Contact support@truto.one. |
-| `Maximum of 3 tokens allowed per integrated account` | The account already has as many MCP servers as your plan allows. Delete one under **Integrated Accounts → the account → MCP Servers**, then try again. |
+| "... already has as many MCP servers as Truto allows on one connection, and the others were not made by Chasewell" | Servers that Chasewell did not make fill that account. Chasewell clears its own old servers by itself. Delete some under **Integrated Accounts → the account → MCP Servers** in the Truto dashboard, or ask Truto to raise the limit, then try again. |
 | The tunnel answers `403` "Blocked request. This host is not allowed", and no webhook arrives | With `npm run dev`, tunnel port 3001, not 3000. Port 3000 is the page server, which refuses other host names. |
 | Webhooks answer `401` | `TRUTO_WEBHOOK_SECRET` in `.env` is not the secret of the webhook that sends them. |
 | QuickBooks says the redirect URI is invalid | Add `https://api.truto.one/connect/quickbooks/callback` to your Intuit app's development keys and click **Save**. |

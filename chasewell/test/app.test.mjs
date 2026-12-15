@@ -559,6 +559,32 @@ describe('mark as reminded', () => {
     assert.equal(reminderNotes(customer).length, 1)
   })
 
+  test('a webhook that arrives while a second try reads the contact again still writes the note', async () => {
+    const contactId = (await brightside()).contact.id
+    // The second try's contact read meets a 429; while the app waits, a webhook
+    // tells it an account changed.
+    await start({ rateLimitOnce: [`/proxy/contacts/${contactId}`] })
+    const body = JSON.stringify({ id: 'w1', event: 'integrated_account:active', payload: { id: '3da3', tenant_id: 'northwind-dental' }, environment_id: 'e', created_at: 'now', webhook_id: 'w' })
+    const v = createHmac('sha256', SECRET).update(body).digest('base64url')
+    let webhook
+    app = createApp({
+      config: { token: VALID_TOKEN, apiUrl: fake.url, tenantId: 'northwind-dental', businessName: 'Northwind Dental', webhookSecret: SECRET, dataFile },
+      now: () => NOW,
+      sleep: async () => {
+        webhook = await app.request('/webhooks/truto', { method: 'POST', body, headers: { 'X-Truto-Signature': `format=sha256,v=${v}` } })
+      },
+      log: () => {},
+    })
+    hubspot().scopes = ['crm.objects.contacts.read']
+    const customer = await brightside()
+    assert.equal((await post(`/api/customers/${customer.id}/reminders`)).body.code, 'missing_scope')
+    hubspot().scopes = ['crm.objects.contacts.read', 'crm.objects.contacts.write']
+    const retry = await post(`/api/customers/${customer.id}/reminders`)
+    assert.equal(webhook.status, 200)
+    assert.equal(retry.status, 200)
+    assert.equal(reminderNotes(customer).length, 1)
+  })
+
   test('two clicks at once (two tabs, a double click) write one note and get the same answer', async () => {
     const customer = await brightside()
     const [a, b] = await Promise.all([post(`/api/customers/${customer.id}/reminders`), post(`/api/customers/${customer.id}/reminders`)])

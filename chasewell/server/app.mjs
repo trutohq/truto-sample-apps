@@ -247,7 +247,9 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     const flightKey = `${customer.contact.id}|${today}`
     let flight = remindersInFlight.get(flightKey)
     if (!flight) {
-      flight = remind(customer, today).finally(() => remindersInFlight.delete(flightKey))
+      // The HubSpot account is read now: a webhook can clear the snapshot while
+      // the write waits for Truto.
+      flight = remind(customer, today, snapshot.crm.id).finally(() => remindersInFlight.delete(flightKey))
       remindersInFlight.set(flightKey, flight)
     }
     return c.json(await flight)
@@ -257,7 +259,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   const remindedOn = (notes, today) => notes.find((n) => String(n.at || '').slice(0, 10) === today) || null
 
   // Writes the customer's reminder note for today; returns { note, lastReminder }.
-  async function remind(customer, today) {
+  async function remind(customer, today, crmId) {
     const text = reminderNoteText({ date: today, invoices: customer.invoices })
     // The same reminder (contact, invoices, day) sends the same key, so a
     // double click writes one note, not two. Truto keeps an error answer under
@@ -273,14 +275,14 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     // (the app wrote it, then Truto answered an error): read the contact's
     // notes again first, and keep the note that is there.
     if (failures) {
-      const contact = await readContact(truto, snapshot.crm.id, customer.contact.id)
-      const { notes } = await readReminderNotes(truto, snapshot.crm.id, [contact], { log })
+      const contact = await readContact(truto, crmId, customer.contact.id)
+      const { notes } = await readReminderNotes(truto, crmId, [contact], { log })
       const written = remindedOn(notes.get(contact.id) || [], today)
       if (written) return keepNote(customer, written)
     }
     let note
     try {
-      note = await writeReminderNote(truto, snapshot.crm.id, {
+      note = await writeReminderNote(truto, crmId, {
         contactId: customer.contact.id,
         text,
         timestamp: new Date(now()).toISOString(),
