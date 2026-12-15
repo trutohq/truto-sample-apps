@@ -89,3 +89,17 @@ test('no record is dated after the day it is built for, except future plans', ()
 test('datasetFor builds the current UTC day', () => {
   assert.deepEqual(datasetFor(new Date('2026-12-15T23:59:59Z')), data)
 })
+
+test('a won or lost deal closed between the day it was made and today', () => {
+  const todayDate = new Date(today).toISOString().slice(0, 10)
+  for (const deal of data.crm.deals.filter((d) => d.status !== 'open')) {
+    assert.ok(deal.close_date >= deal.created_at.slice(0, 10), `${deal.id} closed before it was made`)
+    assert.ok(deal.close_date <= todayDate, `${deal.id} closes after today`)
+  }
+})
+
+test('a time off request that is no longer pending has an approver', () => {
+  for (const request of data.hr['time-off'].filter((r) => r.status !== 'pending')) {
+    assert.ok(request.approver_id, `${request.id} is ${request.status} with no approver`)
+  }
+})

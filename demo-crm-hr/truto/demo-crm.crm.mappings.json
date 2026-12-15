@@ -12,7 +12,7 @@
         "resource": "companies",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"description\": description,\n  \"industry\": industry,\n  \"website\": website,\n  \"number_of_employees\": employee_count,\n  \"owner\": { \"id\": owner_id },\n  \"addresses\": [{ \"city\": city, \"country\": country, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"q\": query.search_term, \"owner_id\": $firstNonEmpty(query.owner_id, query.owner.id) }"
+        "query_mapping": "{ \"q\": query.search_term, \"owner_id\": (query.owner_id ? query.owner_id : query.owner.id) }"
       }
     },
     {
@@ -33,7 +33,7 @@
         "resource": "contacts",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"first_name\": first_name,\n  \"last_name\": last_name,\n  \"name\": first_name & \" \" & last_name,\n  \"title\": title,\n  \"account\": { \"id\": company_id },\n  \"email_addresses\": [{ \"email\": email, \"type\": \"work\" }],\n  \"phone_numbers\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"q\": query.search_term, \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"email\": query.email }"
+        "query_mapping": "{ \"q\": query.search_term, \"company_id\": (query.account_id ? query.account_id : query.account.id), \"email\": query.email }"
       }
     },
     {
@@ -54,7 +54,7 @@
         "resource": "deals",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"name\": name,\n  \"amount\": amount,\n  \"currency\": currency,\n  \"stage\": { \"id\": stage, \"name\": stage },\n  \"status\": status,\n  \"close_date\": close_date,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"status\": query.status, \"stage\": $firstNonEmpty(query.stage_id, query.stage.id) }"
+        "query_mapping": "{ \"company_id\": (query.account_id ? query.account_id : query.account.id), \"status\": query.status, \"stage\": (query.stage_id ? query.stage_id : query.stage.id) }"
       }
     },
     {
@@ -75,7 +75,7 @@
         "resource": "notes",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"title\": title,\n  \"content\": body,\n  \"account\": { \"id\": company_id },\n  \"contact\": contact_id ? [{ \"id\": contact_id }] : [],\n  \"opportunity\": deal_id ? [{ \"id\": deal_id }] : [],\n  \"owner\": { \"id\": owner_id },\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"company_id\": $firstNonEmpty(query.account_id, query.account.id), \"contact_id\": $firstNonEmpty(query.contact_id, query.contact.id), \"deal_id\": $firstNonEmpty(query.opportunity_id, query.opportunity.id) }"
+        "query_mapping": "{ \"company_id\": (query.account_id ? query.account_id : query.account.id), \"contact_id\": (query.contact_id ? query.contact_id : query.contact.id), \"deal_id\": (query.opportunity_id ? query.opportunity_id : query.opportunity.id) }"
       }
     },
     {

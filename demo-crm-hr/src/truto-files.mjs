@@ -167,7 +167,7 @@ const CRM_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "q": query.search_term, "owner_id": $firstNonEmpty(query.owner_id, query.owner.id) }`,
+    query: `{ "q": query.search_term, "owner_id": (query.owner_id ? query.owner_id : query.owner.id) }`,
   },
   contacts: {
     resource: 'contacts',
@@ -184,7 +184,7 @@ const CRM_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "q": query.search_term, "company_id": $firstNonEmpty(query.account_id, query.account.id), "email": query.email }`,
+    query: `{ "q": query.search_term, "company_id": (query.account_id ? query.account_id : query.account.id), "email": query.email }`,
   },
   opportunities: {
     resource: 'deals',
@@ -202,7 +202,7 @@ const CRM_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "company_id": $firstNonEmpty(query.account_id, query.account.id), "status": query.status, "stage": $firstNonEmpty(query.stage_id, query.stage.id) }`,
+    query: `{ "company_id": (query.account_id ? query.account_id : query.account.id), "status": query.status, "stage": (query.stage_id ? query.stage_id : query.stage.id) }`,
   },
   notes: {
     resource: 'notes',
@@ -217,7 +217,7 @@ const CRM_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "company_id": $firstNonEmpty(query.account_id, query.account.id), "contact_id": $firstNonEmpty(query.contact_id, query.contact.id), "deal_id": $firstNonEmpty(query.opportunity_id, query.opportunity.id) }`,
+    query: `{ "company_id": (query.account_id ? query.account_id : query.account.id), "contact_id": (query.contact_id ? query.contact_id : query.contact.id), "deal_id": (query.opportunity_id ? query.opportunity_id : query.opportunity.id) }`,
   },
   users: {
     resource: 'users',
@@ -261,7 +261,7 @@ const HRIS_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "q": query.search_term, "department_id": $firstNonEmpty(query.group_id, query.groups.id), "employment_status": query.employment_status = "inactive" ? "terminated" : query.employment_status }`,
+    query: `{ "q": query.search_term, "department_id": (query.group_id ? query.group_id : query.groups.id), "employment_status": query.employment_status = "inactive" ? "terminated" : query.employment_status }`,
   },
   groups: {
     resource: 'departments',
@@ -291,7 +291,7 @@ const HRIS_CELLS = {
   "created_at": created_at,
   "updated_at": updated_at
 }`,
-    query: `{ "employee_id": $firstNonEmpty(query.employee_id, query.employee.id), "status": query.status }`,
+    query: `{ "employee_id": (query.employee_id ? query.employee_id : query.employee.id), "status": query.status }`,
   },
 }
 

@@ -12,7 +12,7 @@
         "resource": "employees",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"employee_number\": employee_number,\n  \"first_name\": first_name,\n  \"last_name\": last_name,\n  \"name\": first_name & \" \" & last_name,\n  \"job_title\": job_title,\n  \"emails\": [{ \"email\": work_email, \"type\": \"work\", \"is_primary\": true }],\n  \"phones\": [{ \"number\": phone, \"type\": \"work\" }],\n  \"groups\": [{ \"id\": department_id, \"type\": \"department\" }],\n  \"manager\": manager_id ? { \"id\": manager_id },\n  \"employments\": [{\n    \"employee\": { \"id\": id },\n    \"job_title\": job_title,\n    \"employment_type\": employment_type = \"contractor\" ? \"contract\" : employment_type,\n    \"effective_date\": start_date,\n    \"end_date\": termination_date\n  }],\n  \"work_location\": { \"name\": work_location },\n  \"employment_status\": employment_status = \"terminated\" ? \"inactive\" : \"active\",\n  \"start_date\": start_date,\n  \"termination_date\": termination_date,\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"q\": query.search_term, \"department_id\": $firstNonEmpty(query.group_id, query.groups.id), \"employment_status\": query.employment_status = \"inactive\" ? \"terminated\" : query.employment_status }"
+        "query_mapping": "{ \"q\": query.search_term, \"department_id\": (query.group_id ? query.group_id : query.groups.id), \"employment_status\": query.employment_status = \"inactive\" ? \"terminated\" : query.employment_status }"
       }
     },
     {
@@ -53,7 +53,7 @@
         "resource": "time_off_requests",
         "method": "list",
         "response_mapping": "response.{\n  \"id\": id,\n  \"employee\": { \"id\": employee_id },\n  \"approver\": approver_id,\n  \"status\": status,\n  \"employee_note\": note,\n  \"timeoff_type\": type,\n  \"units\": \"days\",\n  \"amount\": days,\n  \"start_time\": start_date,\n  \"end_time\": end_date,\n  \"created_at\": created_at,\n  \"updated_at\": updated_at\n}",
-        "query_mapping": "{ \"employee_id\": $firstNonEmpty(query.employee_id, query.employee.id), \"status\": query.status }"
+        "query_mapping": "{ \"employee_id\": (query.employee_id ? query.employee_id : query.employee.id), \"status\": query.status }"
       }
     },
     {

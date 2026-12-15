@@ -17,6 +17,6 @@ Not a sample to start from, but a fake app to try Truto against:
 
 | Folder | What it is |
 | --- | --- |
-| [demo-crm-hr](demo-crm-hr) | A fake CRM and HR API with made-up data, read-only, that runs on Cloudflare Workers or Node. Its `truto/` folder connects it to Truto as two integrations with unified CRM and HRIS mappings: a worked example of bringing your own API to Truto. No dependencies. |
+| [demo-crm-hr](demo-crm-hr) | A fake CRM and HR API with made-up data, read-only, that runs on Cloudflare Workers or Node. Its `truto/` folder connects it to Truto as two integrations with unified CRM and HRIS mappings: a worked example of bringing your own API to Truto. No runtime dependencies. |
 
 Each sample has its own README with the steps to run it.

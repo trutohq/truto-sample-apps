@@ -2,7 +2,7 @@
   "name": "demo-crm-hr-api",
   "version": "1.0.0",
   "private": true,
-  "description": "A fake, read-only CRM and HR API with made-up records, and the Truto integration and unified mapping files that connect it. Runs as a Cloudflare Worker or on plain Node. No dependencies.",
+  "description": "A fake, read-only CRM and HR API with made-up records, and the Truto integration and unified mapping files that connect it. Runs as a Cloudflare Worker or on plain Node. No runtime dependencies.",
   "keywords": [
     "truto",
     "demo",
@@ -24,5 +24,8 @@
     "test": "node --test test/*.test.mjs",
     "truto-files": "node scripts/write-truto-files.mjs",
     "deploy": "npx wrangler@4 deploy"
+  },
+  "devDependencies": {
+    "jsonata": "2.2.1"
   }
 }

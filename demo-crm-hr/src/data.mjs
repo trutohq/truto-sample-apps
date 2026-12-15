@@ -191,6 +191,9 @@ export function buildDataset(today) {
     const companyContacts = contacts.filter((c) => c.company_id === company.id)
     const stage = pick(DEAL_STAGES)
     const status = stage === 'won' ? 'won' : stage === 'lost' ? 'lost' : 'open'
+    const dealStamps = stamps(400)
+    // A closed deal closed between the day it was made and yesterday.
+    const createdDaysAgo = Math.ceil((today - Date.parse(dealStamps.created_at)) / DAY_MS)
     deals.push({
       id: `deal_${pad(i, 3)}`,
       name: `${company.name}: ${pick(['New licences', 'Expansion', 'Renewal', 'Pilot'])}`,
@@ -198,11 +201,11 @@ export function buildDataset(today) {
       currency: 'USD',
       stage,
       status,
-      close_date: status === 'open' ? dateOnly(today, int(5, 120)) : dateOnly(today, -int(1, 200)),
+      close_date: status === 'open' ? dateOnly(today, int(5, 120)) : dateOnly(today, -int(1, createdDaysAgo)),
       company_id: company.id,
       contact_id: companyContacts.length ? pick(companyContacts).id : null,
       owner_id: company.owner_id,
-      ...stamps(400),
+      ...dealStamps,
     })
   }
 
@@ -265,7 +268,9 @@ export function buildDataset(today) {
     const employee = employees[int(0, employees.length - 1)]
     const startIn = int(-60, 90)
     const days = int(1, 10)
-    const status = startIn < 0 && rand() < 0.5 ? 'approved' : pick(TIME_OFF_STATUSES)
+    const decided = startIn < 0 && rand() < 0.5 ? 'approved' : pick(TIME_OFF_STATUSES)
+    // A department lead has no manager to decide, so their requests stay pending.
+    const status = employee.manager_id ? decided : 'pending'
     timeOff.push({
       id: `tor_${pad(i, 3)}`,
       employee_id: employee.id,

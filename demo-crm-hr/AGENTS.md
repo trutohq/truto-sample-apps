@@ -11,9 +11,10 @@ This folder is not an app that calls Truto. It is a fake vendor API, a small CRM
 
 ## Run and test
 
-- Node.js 22.12 or later. Nothing to install.
+- Node.js 22.12 or later. `npm install` once before `npm test`: the tests need JSONata (a dev dependency). The API has no dependencies.
 - `npm run demo`: starts the API on 127.0.0.1 with a local key and makes a few calls.
-- `npm test`: Node's test runner. Run it after every change.
+- `npm test`: Node's test runner. Run it after every change. `test/mappings.test.mjs` runs every unified mapping over the API's records with JSONata 2.2.1 and checks the output against Truto's models in `test/fixtures/unified-models.json`, and sends every mapped query to the API.
+- Mappings use standard JSONata only, no Truto `$` functions, so the test runs them as Truto does.
 - `npm start`: runs the API on 127.0.0.1:8787 with `DEMO_API_KEY` from `.env`.
 
 ## How the API behaves

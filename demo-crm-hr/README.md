@@ -18,10 +18,11 @@ Every record is made up and built from a fixed seed. Dates are counted from toda
 
 ## Run it
 
-Node.js 22.12 or later. Nothing to install.
+Node.js 22.12 or later. The API itself has no dependencies; the tests need `npm install` once (JSONata, to run the mappings).
 
 ```sh
 npm run demo   # starts the API on 127.0.0.1 with a local key and makes a few calls
+npm install
 npm test
 ```
 
@@ -49,13 +50,14 @@ npm run deploy
 - `demo-crm.json` and `demo-crm.crm.mappings.json`: the CRM resources, mapped to the unified CRM model (accounts, contacts, opportunities, notes, users).
 - `demo-hr.json` and `demo-hr.hris.mappings.json`: the HR resources, mapped to the unified HRIS model (employees, groups, time off requests).
 
-Load them with the Truto CLI (`truto`), with an API token of your own environment. The mapping files write to your environment, not to Truto's shared mappings. Before you apply one, install the unified model in your environment and set the file's `environment_unified_model_id` to its id (`truto env-unified-models list`).
+Load them with the Truto CLI (`truto`), with an API token of your own environment. The mapping files write to your environment, not to Truto's shared mappings. Before you apply one, install the unified model in your environment, copy the mapping file and set `environment_unified_model_id` in the copy to the model's id (`truto env-unified-models list`). Change the copy, not the file in `truto/`: `npm test` checks that the files in `truto/` are what `npm run truto-files` writes.
 
 ```sh
 truto integrations apply truto/demo-crm.json
-truto unified-mappings apply truto/demo-crm.crm.mappings.json --target env
+cp truto/demo-crm.crm.mappings.json my-crm.mappings.json   # then set environment_unified_model_id in it
+truto unified-mappings apply my-crm.mappings.json --target env
 ```
 
 Then connect an account with the API's address and your key, and call it through Truto's unified, proxy or MCP APIs. The integration files mark every method read-only, so a Truto MCP server for these accounts offers only list and get tools.
 
-The files are built from the same resource list the API serves (`src/openapi.mjs`). After you change the API, run `npm run truto-files`; `npm test` fails while they are out of date.
+The files are built from the same resource list the API serves (`src/openapi.mjs`). After you change the API, run `npm run truto-files`; `npm test` fails while they are out of date. `npm test` also runs every mapping over the API's records and checks the output against a saved copy of Truto's unified CRM and HRIS models (`test/fixtures/unified-models.json`).
