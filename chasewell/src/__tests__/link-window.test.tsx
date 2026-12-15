@@ -24,6 +24,9 @@ describe("Truto Link's window", () => {
       frame.id = 'truto-link-iframe'
       document.body.append(frame)
       expect(getComputedStyle(frame).getPropertyValue('color-scheme')).toBe('light')
+      // Above the page's own layers. jsdom draws no layers: `npm run check:connect`
+      // checks in a real browser that a click lands on the window.
+      expect(getComputedStyle(frame).zIndex).toBe('2147483646')
     })
   }
 })

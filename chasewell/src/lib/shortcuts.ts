@@ -38,12 +38,19 @@ export function withShortcut(label: string, name: ShortcutName) {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 export const modKey = isMac ? '⌘' : 'Ctrl'
 
-// True while a person is typing, or while a dialog that owns the keyboard
-// (the command menu, the shortcut sheet) is open: single-key shortcuts wait.
+// True while Truto Link's window (the SDK's full-screen frame) is open: the
+// page behind it takes no shortcuts, not even ⌘K.
+const linkWindowOpen = () => Boolean(document.getElementById('truto-link-iframe'))
+
+// True while a person is typing, or while a window or dialog that owns the
+// keyboard (Truto Link, the command menu, the shortcut sheet) is open:
+// single-key shortcuts wait. A checkbox, radio or button is not typing.
 export function isTyping(event: KeyboardEvent) {
+  if (linkWindowOpen()) return true
   const target = event.target as HTMLElement | null
   if (!target || typeof target.closest !== 'function') return false
-  if (target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true
+  const field = target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+  if (field && !(field instanceof HTMLInputElement && ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(field.type))) return true
   return Boolean(document.querySelector('[data-keyboard-owner]'))
 }
 
@@ -68,6 +75,7 @@ export function useShortcut(key: string, handler: (event: KeyboardEvent) => void
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented && key !== 'Escape') return
       if (key === 'mod+k') {
+        if (linkWindowOpen()) return
         if ((event.metaKey || event.ctrlKey) && keyOf(event) === 'k') {
           event.preventDefault()
           latest.current(event)

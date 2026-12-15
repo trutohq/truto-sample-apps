@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
 import type { AppConnection } from '@/lib/api'
-import { useAccounts, useConnect } from '@/lib/hooks'
+import { useAccounts, useConnect, useConnecting } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 const APP_ICONS = { hubspot: siHubspot, quickbooks: siQuickbooks } as const
@@ -35,6 +35,8 @@ function Status({ app }: { app: AppConnection }) {
 // One row per app: tile, name, what it brings, status and, when there is something to do, one action.
 function AppRow({ app, index }: { app: AppConnection; index: number }) {
   const connect = useConnect()
+  // Any Connect or Reconnect still open, on this row or elsewhere, keeps every button off.
+  const connecting = useConnecting()
   const pending = connect.isPending && connect.variables?.integration === app.integration
   const status = app.account?.status
   return (
@@ -53,7 +55,7 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
       {status !== 'active' && (
         <Button
           variant={status === 'reconnect' ? 'default' : 'outline'}
-          disabled={connect.isPending}
+          disabled={connecting}
           onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined, label: app.label })}
         >
           {pending && <Loader2 className="animate-spin" />}
