@@ -4,12 +4,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { utcToday } from '../shared/ageing.mjs'
 import { reminderNoteText } from '../shared/reminder.mjs'
 import { buildCollections, joinByEmail } from './collections.mjs'
-import { MAX_RECORDS, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
-import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
+import { MAX_RECORDS, readContact, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
+import { createServers, deleteOwnServers, isServerLimit, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
 import { plainError } from './plainError.mjs'
@@ -37,6 +38,9 @@ class AppError extends Error {
 // How long GET /api/collections answers from the last read (without ?fresh=1).
 export const COLLECTIONS_FRESH_MS = 60_000
 
+// The largest webhook body Chasewell reads. Truto's account events are a few kilobytes.
+export const WEBHOOK_MAX_BYTES = 1_000_000
+
 // What the browser sees of an account's status.
 const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
 
@@ -50,7 +54,7 @@ export function hostName(header) {
   return value.split(':')[0]
 }
 
-export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir }) {
+export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir, callTimeoutMs }) {
   // The app each account belongs to, from the last account list, for Under the hood.
   const appOfAccount = new Map()
   const calls = createCallLog({
@@ -58,7 +62,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     accountName: (id) => appOfAccount.get(id) || null,
     now,
   })
-  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log })
+  const truto = createTrutoClient({ token: config.token, apiUrl: config.apiUrl, fetchImpl, sleep, onCall: calls.onCall, log, timeoutMs: callTimeoutMs })
   const store = createStore(config.dataFile)
   const app = new Hono()
 
@@ -87,6 +91,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   let snapshot = null
   // Reminder keys whose note write failed, and how many times, so the next try uses a new key.
   const failedReminders = new Map()
+  // Reminder writes still running, by contact and day.
+  const remindersInFlight = new Map()
 
   // Errors in plain words (server/plainError.mjs), with Truto's own text in `details`.
   app.onError((error, c) => {
@@ -161,6 +167,9 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       capped,
       maxRecords: MAX_RECORDS,
       remindersMissing,
+      // All invoices read, paid ones too: none means nothing is billed yet,
+      // which the screens say instead of "every invoice is paid".
+      invoicesRead: invoices.length,
     }
     snapshot = { at: now(), crm, accountsKey, collections }
     return collections
@@ -181,8 +190,24 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // Link tokens are made here, with the API token; the browser only gets the link token.
   // With an account id, the token reconnects that account, once it is checked to be the tenant's own.
   app.post('/api/link-token', async (c) => {
-    const body = await c.req.json().catch(() => ({}))
-    const accountId = typeof body?.integrated_account_id === 'string' ? body.integrated_account_id : null
+    // No body is a new connection. A body that is not JSON, or an account id
+    // that is not text, is refused: read as "no account", it would start a new
+    // connection where the page asked to reconnect one.
+    const text = await c.req.text()
+    let body = {}
+    if (text.trim()) {
+      try {
+        body = JSON.parse(text)
+      } catch {
+        throw new AppError(400, 'The request body is not JSON.', 'bad_request')
+      }
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'The request body must be a JSON object.', 'bad_request')
+    const given = body.integrated_account_id
+    if (given !== undefined && given !== null && (typeof given !== 'string' || !given)) {
+      throw new AppError(400, 'integrated_account_id must be an account id.', 'bad_request')
+    }
+    const accountId = given || null
     if (accountId) {
       const accounts = await tenantAccounts()
       if (!accounts.some((a) => a.id === accountId)) throw new AppError(404, 'That account is not one of this workspace\'s connections.', 'not_found')
@@ -213,6 +238,28 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     if (!customer.contact) throw new AppError(409, 'This customer has no HubSpot contact with the same email, so there is nowhere to write the note.', 'no_contact')
 
     const today = utcToday(now())
+    // Reminded today already (another tab, or a click the page had not seen):
+    // answer with that note and write nothing.
+    const todays = remindedOn(customer.reminders, today)
+    if (todays) return c.json({ note: todays, lastReminder: customer.lastReminder })
+    // A second request for the same contact and day while the first is still
+    // writing (a double click, two tabs) waits for it and gets its answer.
+    const flightKey = `${customer.contact.id}|${today}`
+    let flight = remindersInFlight.get(flightKey)
+    if (!flight) {
+      // The HubSpot account is read now: a webhook can clear the snapshot while
+      // the write waits for Truto.
+      flight = remind(customer, today, snapshot.crm.id).finally(() => remindersInFlight.delete(flightKey))
+      remindersInFlight.set(flightKey, flight)
+    }
+    return c.json(await flight)
+  })
+
+  // A reminder note dated `today` among `notes`, if there is one.
+  const remindedOn = (notes, today) => notes.find((n) => String(n.at || '').slice(0, 10) === today) || null
+
+  // Writes the customer's reminder note for today; returns { note, lastReminder }.
+  async function remind(customer, today, crmId) {
     const text = reminderNoteText({ date: today, invoices: customer.invoices })
     // The same reminder (contact, invoices, day) sends the same key, so a
     // double click writes one note, not two. Truto keeps an error answer under
@@ -224,9 +271,18 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       .slice(0, 40)}`
     const failures = failedReminders.get(baseKey) || 0
     const idempotencyKey = failures ? `${baseKey}-r${failures}` : baseKey
+    // A new key can write a second note when the failed try did write one
+    // (the app wrote it, then Truto answered an error): read the contact's
+    // notes again first, and keep the note that is there.
+    if (failures) {
+      const contact = await readContact(truto, crmId, customer.contact.id)
+      const { notes } = await readReminderNotes(truto, crmId, [contact], { log })
+      const written = remindedOn(notes.get(contact.id) || [], today)
+      if (written) return keepNote(customer, written)
+    }
     let note
     try {
-      note = await writeReminderNote(truto, snapshot.crm.id, {
+      note = await writeReminderNote(truto, crmId, {
         contactId: customer.contact.id,
         text,
         timestamp: new Date(now()).toISOString(),
@@ -237,9 +293,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       // same key, so the next click gets the first write's note from Truto
       // when it went through, and writes it when it did not.
       if (error instanceof TrutoApiError && error.network && !neverSent(error.cause)) {
+        const why = error.timedOut ? 'Truto didn\'t answer in time' : 'the connection to Truto dropped'
         throw new AppError(
           502,
-          'Couldn\'t confirm the note reached HubSpot: the connection to Truto dropped. Wait a minute, then mark as reminded again: Chasewell sends the same request, so HubSpot keeps one note.',
+          `Couldn't confirm the note reached HubSpot: ${why}. Wait a minute, then mark as reminded again: Chasewell sends the same request, so HubSpot keeps one note.`,
           'unconfirmed',
           error.message
         )
@@ -261,21 +318,49 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       }
       throw error
     }
-    note = { ...note, text: note.text || text, at: note.at || new Date(now()).toISOString() }
+    return keepNote(customer, { ...note, text: note.text || text, at: note.at || new Date(now()).toISOString() })
+  }
+
+  // Adds the note to the customer's reminders the screens read.
+  function keepNote(customer, note) {
     if (!customer.reminders.some((r) => r.id === note.id)) customer.reminders.unshift(note)
     customer.lastReminder = customer.reminders[0].at
-    return c.json({ note, lastReminder: customer.lastReminder })
-  })
+    return { note, lastReminder: customer.lastReminder }
+  }
 
-  app.post('/api/mcp', async (c) => {
+  // The MCP create still running, if any. A second click (or a second tab)
+  // gets the same servers instead of replacing them halfway, and a delete
+  // waits for it, so no server made by it is left behind.
+  let mcpFlight = null
+
+  async function makeServers() {
     const accounts = (await tenantAccounts()).filter((a) => a.status === 'active')
     if (accounts.length === 0) throw new AppError(409, 'Connect an app first, on the Connections page.', 'not_connected')
-    const result = await createServers(truto, accounts, { now: now(), log })
+    try {
+      return await createServers(truto, accounts, { now: now(), log })
+    } catch (error) {
+      if (isServerLimit(error)) {
+        const appName = appOfAccount.get(error.accountId) || 'The connected app'
+        throw new AppError(
+          409,
+          `${appName} already has as many MCP servers as Truto allows on one connection, and the others were not made by Chasewell. Delete some in the Truto dashboard, or ask Truto to raise the limit.`,
+          'mcp_limit',
+          error.message
+        )
+      }
+      throw error
+    }
+  }
+
+  app.post('/api/mcp', async (c) => {
+    if (!mcpFlight) mcpFlight = makeServers().finally(() => { mcpFlight = null })
+    const result = await mcpFlight
     c.header('Cache-Control', 'no-store')
     return c.json({ ...result, expiresInDays: MCP_EXPIRES_IN_DAYS })
   })
 
   app.delete('/api/mcp', async (c) => {
+    if (mcpFlight) await mcpFlight.catch(() => {})
     let deleted = 0
     for (const account of await tenantAccounts()) deleted += await deleteOwnServers(truto, account.id)
     return c.json({ deleted })
@@ -284,7 +369,13 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
   // Truto webhooks: verify the signature on the raw bytes before reading anything.
-  app.post('/webhooks/truto', async (c) => {
+  // Anyone who finds the tunnel's address can post here, so a body over
+  // WEBHOOK_MAX_BYTES is refused before it is read into memory.
+  const webhookLimit = bodyLimit({
+    maxSize: WEBHOOK_MAX_BYTES,
+    onError: (c) => c.json({ error: 'The body is too large' }, 413),
+  })
+  app.post('/webhooks/truto', webhookLimit, async (c) => {
     const raw = Buffer.from(await c.req.arrayBuffer())
     if (!verifySignature(c.req.header('x-truto-signature'), config.webhookSecret, raw)) {
       return c.json({ error: 'Invalid signature' }, 401)
@@ -294,6 +385,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       event = JSON.parse(raw.toString('utf8'))
     } catch {
       return c.json({ error: 'The body is not JSON' }, 400)
+    }
+    // Every Truto event is an object with a string id; anything else is not one.
+    if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.id !== 'string' || !event.id) {
+      return c.json({ error: 'The body is not a Truto event' }, 400)
     }
     const result = await handleEvent(event, { store, tenantId: config.tenantId })
     // An account changed: the next collections read goes to the apps again.

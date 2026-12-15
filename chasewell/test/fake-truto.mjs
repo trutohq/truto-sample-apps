@@ -14,12 +14,13 @@ export async function startFakeTruto({
   pageSize = 100,
   now = () => Date.now(),
   rateLimitOnce = [],
-  // Failures on purpose, for the tests: [{ path, status, remote, times, drop, dropAfterWrite, body }].
+  // Failures on purpose, for the tests: [{ path, method, status, remote, times, drop, dropAfterWrite, failAfterWrite, hang, body }].
   // `times` answers (default 1; Infinity for a lasting outage). `remote: true`
   // marks the error as the connected app's, as Truto does
   // (truto src/app.ts onError: `truto_is_remote_error`). `drop: true` closes
   // the connection without an answer (a network error). `body` replaces the
-  // answer, for example Truto's own plain 500.
+  // answer, for example Truto's own plain 500. `hang: true` takes the call
+  // and never answers (Truto or the app stuck).
   faults = [],
   // HubSpot note ids that fail: GET /proxy/notes/{id} answers HubSpot's 500,
   // and a batch read lists them in `errors` with a 207.
@@ -42,8 +43,9 @@ export async function startFakeTruto({
   const pending = faults.map((f) => ({ times: 1, ...f }))
   const failingNotes = new Set(failNotes.map(String))
   // The next fault for this path, used up by one answer.
-  const takeFault = (path) => {
-    const fault = pending.find((f) => f.path === path && f.times > 0)
+  // A fault with `method` meets only calls with that method.
+  const takeFault = (path, method) => {
+    const fault = pending.find((f) => f.path === path && (!f.method || f.method === method) && f.times > 0)
     if (fault) fault.times--
     return fault
   }
@@ -86,7 +88,8 @@ export async function startFakeTruto({
     // Proxy calls meet the rate limit and faults after the Idempotency-Key check, below.
     if (!url.pathname.startsWith('/proxy/') && limited.delete(url.pathname)) return send(res, 429, rateLimited, { 'Retry-After': '1' })
     if (!url.pathname.startsWith('/proxy/')) {
-      const fault = takeFault(url.pathname)
+      const fault = takeFault(url.pathname, req.method)
+      if (fault?.hang) return
       if (fault?.drop) return req.socket.destroy()
       if (fault) return send(res, fault.status, faultBody(fault))
     }
@@ -164,7 +167,12 @@ export async function startFakeTruto({
       // meanwhile finds nothing stored. The answer waits in state.lateAnswers
       // until the test calls state.finishLate(), when Truto's handler ends.
       let dropAnswer = false
-      const answer = (status, payload, headers) => {
+      // `failAfterWrite`: the app writes, then Truto answers the fault's error
+      // (an app that timed out after saving, passed on as a 5xx).
+      let failAnswer = null
+      const answer = (okStatus, okPayload, headers) => {
+        const status = failAnswer ? failAnswer.status : okStatus
+        const payload = failAnswer ? faultBody(failAnswer) : okPayload
         if (dropAnswer) {
           if (memo) state.lateAnswers.push([memo, { status, body: payload }])
           return req.socket.destroy()
@@ -175,9 +183,11 @@ export async function startFakeTruto({
       // The app's rate limit, passed on by Truto, is an answer like any other.
       if (limited.delete(url.pathname)) return answer(429, rateLimited, { 'Retry-After': '1' })
       // An outage is kept under the key too: a retry with the same key gets the same 5xx.
-      const fault = takeFault(url.pathname)
+      const fault = takeFault(url.pathname, req.method)
+      if (fault?.hang) return
       if (fault?.drop) return req.socket.destroy()
       if (fault?.dropAfterWrite) dropAnswer = true
+      else if (fault?.failAfterWrite) failAnswer = fault
       else if (fault) return answer(fault.status, faultBody(fault))
 
       const integration = account.integration.name
@@ -301,7 +311,16 @@ export async function startFakeTruto({
 
   await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
   const baseUrl = `http://127.0.0.1:${server.address().port}`
-  return { url: baseUrl, state, close: () => new Promise((resolve) => server.close(resolve)) }
+  return {
+    url: baseUrl,
+    state,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(resolve)
+        // Calls left hanging on purpose end here.
+        server.closeAllConnections()
+      }),
+  }
 }
 
 function publicAccount({ proxy, data, scopes, ...rest }) {

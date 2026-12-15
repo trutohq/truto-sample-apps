@@ -30,6 +30,7 @@
     "test": "node --test test/*.test.mjs && vitest run",
     "test:server": "node --test test/*.test.mjs",
     "test:pages": "vitest run",
+    "check:connect": "node scripts/check-connect-window.mjs",
     "lint": "eslint src"
   },
   "dependencies": {
@@ -59,6 +60,7 @@
     "jsdom": "^31.2.0",
     "lucide-react": "^1.90.0",
     "motion": "^15.0.2",
+    "playwright-core": "1.66.0",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

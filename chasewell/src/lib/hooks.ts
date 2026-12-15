@@ -1,8 +1,29 @@
 import { createElement, useSyncExternalStore } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api } from './api'
-import { connectErrorDetails, connectErrorMessage } from './connectError'
+import { LINK_UNREACHABLE, connectErrorDetails, connectErrorMessage } from './connectError'
+
+// Truto Link's page. The SDK opens it in a full-screen frame and sends no
+// message when it has loaded, so a page that can't be reached would leave a
+// grey screen with no way out.
+const LINK_PAGE = 'https://app.truto.one/connect-account'
+const LINK_CHECK_MS = 15_000
+
+// Whether Truto Link's page can be reached. A no-cors request can't read the
+// answer, so only a network error or the time limit counts as unreachable:
+// any answer at all means the host is up.
+export async function checkLinkReachable(fetchImpl: typeof fetch = fetch) {
+  try {
+    await fetchImpl(LINK_PAGE, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(LINK_CHECK_MS) })
+  } catch {
+    throw LINK_UNREACHABLE
+  }
+}
+
+// One Connect window at a time: every Connect and Reconnect button shares this key.
+const CONNECT_KEY = ['connect']
+export const useConnecting = () => useIsMutating({ mutationKey: CONNECT_KEY }) > 0
 
 // A connect failure: the plain message, and the raw words for "Show details".
 class ConnectError extends Error {
@@ -45,11 +66,19 @@ export const useUnderTheHood = (open: boolean) =>
 export function useConnect() {
   const client = useQueryClient()
   return useMutation({
+    mutationKey: CONNECT_KEY,
     mutationFn: async ({ integration, accountId, label }: { integration: string; accountId?: string; label: string }) => {
       try {
         // The Link SDK is large: load it on the first click, not with the page.
-        const [{ link_token }, { default: authenticate }] = await Promise.all([api.linkToken(accountId), import('@truto/truto-link-sdk')])
-        return await authenticate(link_token, { integration, noBack: true })
+        const [{ link_token }, { default: authenticate }] = await Promise.all([
+          api.linkToken(accountId),
+          import('@truto/truto-link-sdk'),
+          checkLinkReachable(),
+        ])
+        // The SDK adds its frame at once; give it the keyboard, so Tab and Esc work in it.
+        const done = authenticate(link_token, { integration, noBack: true })
+        document.getElementById('truto-link-iframe')?.focus()
+        return await done
       } catch (error) {
         // The SDK rejects with "closed" when the user closes the window: not an error.
         if (error === 'closed') return 'closed'

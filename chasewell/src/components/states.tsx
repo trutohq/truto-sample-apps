@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
+import { AlertTriangle, FileText, Info, PartyPopper, PlugZap, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -53,9 +53,16 @@ export function DataNotes({ data, className }: { data: Collections; className?: 
 }
 
 // The empty state of Overview and Collections. When everyone who owes money
-// was left out, it says so instead of "No one owes you money".
+// was left out, it says so instead of "No one owes you money"; with no
+// invoices at all, it says that instead of "Every invoice is paid".
 export function NothingOwed({ data }: { data: Collections }) {
   const leftOut = data.leftOut.length > 0
+  if (data.invoicesRead === 0)
+    return (
+      <EmptyState icon={<FileText />} title="No invoices yet.">
+        Invoices you send in QuickBooks show here.
+      </EmptyState>
+    )
   return (
     <>
       <EmptyState icon={leftOut ? <Info /> : <PartyPopper />} title={leftOut ? 'No customers to show.' : 'No one owes you money.'}>

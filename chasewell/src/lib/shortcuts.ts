@@ -38,13 +38,29 @@ export function withShortcut(label: string, name: ShortcutName) {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 export const modKey = isMac ? '⌘' : 'Ctrl'
 
-// True while a person is typing, or while a dialog that owns the keyboard
-// (the command menu, the shortcut sheet) is open: single-key shortcuts wait.
+// True while Truto Link's window (the SDK's full-screen frame) is open: the
+// page behind it takes no shortcuts, not even ⌘K.
+const linkWindowOpen = () => Boolean(document.getElementById('truto-link-iframe'))
+
+// True while a person is typing, or while a window or dialog that owns the
+// keyboard (Truto Link, the command menu, the shortcut sheet) is open:
+// single-key shortcuts wait. A checkbox, radio or button is not typing.
 export function isTyping(event: KeyboardEvent) {
+  if (linkWindowOpen()) return true
   const target = event.target as HTMLElement | null
   if (!target || typeof target.closest !== 'function') return false
-  if (target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return true
+  const field = target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')
+  if (field && !(field instanceof HTMLInputElement && ['checkbox', 'radio', 'button', 'submit', 'reset'].includes(field.type))) return true
   return Boolean(document.querySelector('[data-keyboard-owner]'))
+}
+
+const CONTROLS =
+  'button, a[href], summary, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=menuitem], [role=option], [role=tab], [role=switch]'
+
+// True when the key went to a control that Enter or Space presses.
+function onControl(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null
+  return Boolean(target && typeof target.closest === 'function' && target.closest(CONTROLS))
 }
 
 // The key a shortcut matches on: a letter in lower case, or the key's name.
@@ -68,6 +84,7 @@ export function useShortcut(key: string, handler: (event: KeyboardEvent) => void
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented && key !== 'Escape') return
       if (key === 'mod+k') {
+        if (linkWindowOpen()) return
         if ((event.metaKey || event.ctrlKey) && keyOf(event) === 'k') {
           event.preventDefault()
           latest.current(event)
@@ -76,6 +93,9 @@ export function useShortcut(key: string, handler: (event: KeyboardEvent) => void
       }
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return
       const pressed = keyOf(event)
+      // Enter and Space on a focused button, link or checkbox press that
+      // control, as they would anywhere else: no shortcut takes them.
+      if ((pressed === 'Enter' || pressed === ' ') && onControl(event)) return
       if (second) {
         if (pressed === second && sequenceEvent === event) {
           event.preventDefault()

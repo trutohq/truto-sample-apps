@@ -205,6 +205,8 @@ A failed note write puts "Couldn't write the note to HubSpot." before the senten
 
 **Truto Link.** When the Connect window closes with an error other than `closed`, the page says, in a "Couldn't connect" toast: for `invalid_token` "The connect link expired. Try Connect again."; for `app_credentials_not_configured` "This app isn't set up in your Truto environment yet. Install it in the Truto dashboard, then try again."; for `connection_error`, `post_install_error`, `validation_error` and `rapid_form_error` "{App} didn't finish connecting. Try again; if it keeps happening, check the app's settings in the Truto dashboard."; for `blocked` "Your browser blocked the Connect window. Allow pop-ups for this page, then try again."; else "Connecting {App} didn't work. Try again." Truto's raw error goes to the browser console.
 
+Before it opens the window, the page checks that Truto Link's page answers (a `no-cors` fetch to `https://app.truto.one/connect-account`, stopped after 15 seconds). Any answer counts. A network error or the time limit means it is out of reach: the window is not opened, and the toast says "Truto's Connect window can't be reached. Check your internet connection and try again." The window must sit above every layer of the page, toasts included, in Dark, Light and Match the system: `npm run check:connect` opens it in a real browser in each theme and checks that a click in the middle lands on it.
+
 The app's own answers:
 
 - 409 `not_connected`: "Connect HubSpot and QuickBooks Online to see who owes you money." The page shows **Connect your apps** and a **Go to Connections** button.
@@ -254,7 +256,8 @@ MCP snippets:
 
 ## 9. Webhooks
 
-- Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`.
+- Refuse a body over 1 MB with 413 `{ error: "The body is too large" }` before you read it: anyone who finds the tunnel's address can post here.
+- Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`. A body that is not an object with a string `id` gets 400 `{ error: "The body is not a Truto event" }`.
 - The body is `{ "id": "<event id>", "event": "integrated_account:active", "payload": { "id": "<account id>", "tenant_id": "<tenant>", "integration": { "name": "hubspot", "label": "HubSpot" }, ... } }`, the same account shape as `GET /integrated-account`. The integration names are `hubspot` and `quickbooks`.
 - Drop a repeat delivery of the same event `id` (keep the last 500 ids).
 - `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant.
@@ -372,6 +375,7 @@ Demo mode starts the stand-in with the sample data and the server with `demo: tr
 Check each with the person's real Truto account:
 
 - [ ] `npm test`, `npm run build` and `npm run lint` pass.
+- [ ] `npm run check:connect` passes (it needs Chrome, or `CHROME` set to a Chromium).
 - [ ] `npm run demo` opens on `http://127.0.0.1:3000` with sample data and "· demo" in the sidebar.
 - [ ] With `.env` set, `npm run dev` starts, and **Connections** shows HubSpot and QuickBooks as not connected.
 - [ ] **Connect** opens Truto Link for each app. After connecting, each shows **Active**.
