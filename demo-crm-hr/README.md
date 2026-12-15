@@ -38,6 +38,10 @@ curl -H "Authorization: Bearer $DEMO_API_KEY" "http://127.0.0.1:8787/crm/v1/cont
 
 It runs as a Cloudflare Worker with no other services.
 
+Merges to `main` deploy Truto's own copy: every merge that changes this folder runs the app's tests, deploys the Worker, sets its `DEMO_API_KEY`, and checks that a list call answers with the key and is refused without it (`.github/workflows/deploy-demo-crm-hr.yml`). Nobody deploys it by hand. The secrets live in the repository's `production` environment: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `DEMO_API_KEY`. To change the key, change it there and run the workflow again.
+
+To run your own copy on your own Cloudflare account:
+
 ```sh
 npx wrangler@4 secret put DEMO_API_KEY   # pick a long random key
 npm run deploy
