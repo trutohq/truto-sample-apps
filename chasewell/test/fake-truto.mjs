@@ -14,7 +14,7 @@ export async function startFakeTruto({
   pageSize = 100,
   now = () => Date.now(),
   rateLimitOnce = [],
-  // Failures on purpose, for the tests: [{ path, status, remote, times, drop, dropAfterWrite, failAfterWrite, hang, body }].
+  // Failures on purpose, for the tests: [{ path, method, status, remote, times, drop, dropAfterWrite, failAfterWrite, hang, body }].
   // `times` answers (default 1; Infinity for a lasting outage). `remote: true`
   // marks the error as the connected app's, as Truto does
   // (truto src/app.ts onError: `truto_is_remote_error`). `drop: true` closes
@@ -43,8 +43,9 @@ export async function startFakeTruto({
   const pending = faults.map((f) => ({ times: 1, ...f }))
   const failingNotes = new Set(failNotes.map(String))
   // The next fault for this path, used up by one answer.
-  const takeFault = (path) => {
-    const fault = pending.find((f) => f.path === path && f.times > 0)
+  // A fault with `method` meets only calls with that method.
+  const takeFault = (path, method) => {
+    const fault = pending.find((f) => f.path === path && (!f.method || f.method === method) && f.times > 0)
     if (fault) fault.times--
     return fault
   }
@@ -87,7 +88,7 @@ export async function startFakeTruto({
     // Proxy calls meet the rate limit and faults after the Idempotency-Key check, below.
     if (!url.pathname.startsWith('/proxy/') && limited.delete(url.pathname)) return send(res, 429, rateLimited, { 'Retry-After': '1' })
     if (!url.pathname.startsWith('/proxy/')) {
-      const fault = takeFault(url.pathname)
+      const fault = takeFault(url.pathname, req.method)
       if (fault?.hang) return
       if (fault?.drop) return req.socket.destroy()
       if (fault) return send(res, fault.status, faultBody(fault))
@@ -182,7 +183,7 @@ export async function startFakeTruto({
       // The app's rate limit, passed on by Truto, is an answer like any other.
       if (limited.delete(url.pathname)) return answer(429, rateLimited, { 'Retry-After': '1' })
       // An outage is kept under the key too: a retry with the same key gets the same 5xx.
-      const fault = takeFault(url.pathname)
+      const fault = takeFault(url.pathname, req.method)
       if (fault?.hang) return
       if (fault?.drop) return req.socket.destroy()
       if (fault?.dropAfterWrite) dropAnswer = true

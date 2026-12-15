@@ -752,6 +752,75 @@ describe('AI agent', () => {
     assert.equal(status, 409)
     assert.match(body.error, /Connect an app first/)
   })
+
+  const qbMcp = `/integrated-account/${QUICKBOOKS_ACCOUNT_ID}/mcp`
+
+  test('a create that fails halfway keeps the old servers and leaves no new one behind', async () => {
+    const first = await post('/api/mcp')
+    const before = fake.state.servers.map((s) => s.id)
+    await start({ faults: [{ path: qbMcp, method: 'POST', status: 500 }] })
+    fake.state.servers.push(...first.body.servers.map((s, i) => ({ id: before[i], name: MCP_SERVER_NAME, integrated_account_id: i ? QUICKBOOKS_ACCOUNT_ID : HUBSPOT_ACCOUNT_ID, token: `old-${i}` })))
+    const { status } = await post('/api/mcp')
+    assert.equal(status, 502)
+    // The old servers still work; the new HubSpot one made before the failure is gone.
+    assert.deepEqual(fake.state.servers.map((s) => s.id).sort(), [...before].sort())
+  })
+
+  test('an account full of its own old servers is cleared and the create tried again', async () => {
+    await start({ mcpLimit: 1 })
+    await post('/api/mcp')
+    const { status, body } = await post('/api/mcp')
+    assert.equal(status, 200)
+    assert.equal(body.servers.length, 2)
+    assert.equal(fake.state.servers.length, 2)
+    assert.ok(body.servers.every((s) => fake.state.servers.some((f) => s.url.endsWith(f.token))))
+  })
+
+  test('an account full of servers Chasewell did not make says so plainly, without "try again"', async () => {
+    await start({ mcpLimit: 1 })
+    fake.state.servers.push({ id: 'theirs', name: 'my-own', integrated_account_id: QUICKBOOKS_ACCOUNT_ID, token: 't' })
+    await get('/api/accounts')
+    const { status, body } = await post('/api/mcp')
+    assert.equal(status, 409)
+    assert.equal(body.code, 'mcp_limit')
+    assert.match(body.error, /^QuickBooks Online already has as many MCP servers as Truto allows/)
+    assert.doesNotMatch(body.error, /try again/i)
+    assert.match(body.details, /Maximum of 1 tokens allowed per integrated account/)
+    // Nothing of ours left behind, theirs untouched.
+    assert.deepEqual(fake.state.servers.map((s) => s.id), ['theirs'])
+  })
+
+  test('two creates at once make one set of servers, and both get the same addresses', async () => {
+    const [a, b] = await Promise.all([post('/api/mcp'), post('/api/mcp')])
+    assert.equal(a.status, 200)
+    assert.equal(b.status, 200)
+    assert.deepEqual(a.body.servers, b.body.servers)
+    assert.equal(callsTo('POST', `/integrated-account/${HUBSPOT_ACCOUNT_ID}/mcp`).length, 1)
+    assert.equal(fake.state.servers.length, 2)
+  })
+
+  test('a delete sent while a create runs waits for it, and leaves no server', async () => {
+    const created = post('/api/mcp')
+    const deleted = app.request('/api/mcp', { method: 'DELETE', headers: LOCAL }).then(json)
+    await created
+    assert.equal((await deleted).body.deleted, 2)
+    assert.equal(fake.state.servers.length, 0)
+  })
+})
+
+describe('a new connection link', () => {
+  test('refuses a body that is not JSON, or an account id that is not text', async () => {
+    const raw = (body) => app.request('/api/link-token', { method: 'POST', headers: { ...LOCAL, 'Content-Type': 'application/json' }, body }).then(json)
+    assert.equal((await raw('{not json')).status, 400)
+    assert.equal((await raw('[]')).status, 400)
+    assert.equal((await post('/api/link-token', { integrated_account_id: 42 })).status, 400)
+    assert.equal((await post('/api/link-token', { integrated_account_id: '' })).status, 400)
+    assert.equal(callsTo('POST', '/link-token').length, 0)
+    // No body, or {}, is a new connection.
+    assert.equal((await post('/api/link-token')).status, 200)
+    assert.equal((await post('/api/link-token', {})).status, 200)
+    assert.equal(callsTo('POST', '/link-token').length, 2)
+  })
 })
 
 describe('webhooks', () => {
@@ -792,6 +861,23 @@ describe('webhooks', () => {
     await signed(event('e1', 'integrated_account:active'))
     assert.equal((await signed(event('e1', 'integrated_account:authentication_error'))).body.result, 'duplicate')
     assert.equal((await stored()).accounts['3da3'].status, 'active')
+  })
+
+  test('refuses a signed body that is not an event with an id', async () => {
+    const signedRaw = (body) => {
+      const v = createHmac('sha256', SECRET).update(body).digest('base64url')
+      return app.request('/webhooks/truto', { method: 'POST', body, headers: { 'X-Truto-Signature': `format=sha256,v=${v}` } }).then(json)
+    }
+    for (const body of ['null', '[]', '"text"', '{"event":"integrated_account:active"}', '{"id":7}']) {
+      assert.equal((await signedRaw(body)).status, 400, body)
+    }
+    // An event with no id is not taken as a duplicate of the last one either.
+    assert.equal((await signed(event('e9', 'integrated_account:active'))).body.result, 'active')
+  })
+
+  test('refuses a body over 1 MB before reading it', async () => {
+    const res = await app.request('/webhooks/truto', { method: 'POST', body: 'x'.repeat(1_000_001) })
+    assert.equal(res.status, 413)
   })
 
   test('ignores another tenant\'s accounts', async () => {

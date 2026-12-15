@@ -22,7 +22,8 @@ export class TrutoApiError extends Error {
     this.body = body
     this.network = status === null
     // The integrated account the call was for, so the error can name its app.
-    this.accountId = accountId
+    // Account routes (`/integrated-account/:id/...`) name it in the path.
+    this.accountId = accountId || String(path || '').match(/^\/integrated-account\/([^/?]+)\//)?.[1] || null
     this.remote = Boolean(body && typeof body === 'object' && body.truto_is_remote_error === true)
     this.code = (body && typeof body === 'object' && body.truto_error_code) || null
   }

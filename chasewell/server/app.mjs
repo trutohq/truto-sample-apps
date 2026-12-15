@@ -4,12 +4,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { relative } from 'node:path'
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { utcToday } from '../shared/ageing.mjs'
 import { reminderNoteText } from '../shared/reminder.mjs'
 import { buildCollections, joinByEmail } from './collections.mjs'
 import { MAX_RECORDS, readContact, readContacts, readHubSpotContact, readReminderNotes, writeReminderNote } from './hubspot.mjs'
-import { createServers, deleteOwnServers, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
+import { createServers, deleteOwnServers, isServerLimit, MCP_EXPIRES_IN_DAYS } from './mcp.mjs'
 import { readCustomers, readInvoices, readQuickBooksCustomer, readQuickBooksInvoice } from './quickbooks.mjs'
 import { createStore, storedAccount } from './store.mjs'
 import { plainError } from './plainError.mjs'
@@ -36,6 +37,9 @@ class AppError extends Error {
 
 // How long GET /api/collections answers from the last read (without ?fresh=1).
 export const COLLECTIONS_FRESH_MS = 60_000
+
+// The largest webhook body Chasewell reads. Truto's account events are a few kilobytes.
+export const WEBHOOK_MAX_BYTES = 1_000_000
 
 // What the browser sees of an account's status.
 const statusOf = (account) => (account.status === 'needs_reauth' ? 'reconnect' : account.status)
@@ -183,8 +187,24 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // Link tokens are made here, with the API token; the browser only gets the link token.
   // With an account id, the token reconnects that account, once it is checked to be the tenant's own.
   app.post('/api/link-token', async (c) => {
-    const body = await c.req.json().catch(() => ({}))
-    const accountId = typeof body?.integrated_account_id === 'string' ? body.integrated_account_id : null
+    // No body is a new connection. A body that is not JSON, or an account id
+    // that is not text, is refused: read as "no account", it would start a new
+    // connection where the page asked to reconnect one.
+    const text = await c.req.text()
+    let body = {}
+    if (text.trim()) {
+      try {
+        body = JSON.parse(text)
+      } catch {
+        throw new AppError(400, 'The request body is not JSON.', 'bad_request')
+      }
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'The request body must be a JSON object.', 'bad_request')
+    const given = body.integrated_account_id
+    if (given !== undefined && given !== null && (typeof given !== 'string' || !given)) {
+      throw new AppError(400, 'integrated_account_id must be an account id.', 'bad_request')
+    }
+    const accountId = given || null
     if (accountId) {
       const accounts = await tenantAccounts()
       if (!accounts.some((a) => a.id === accountId)) throw new AppError(404, 'That account is not one of this workspace\'s connections.', 'not_found')
@@ -303,15 +323,39 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     return { note, lastReminder: customer.lastReminder }
   }
 
-  app.post('/api/mcp', async (c) => {
+  // The MCP create still running, if any. A second click (or a second tab)
+  // gets the same servers instead of replacing them halfway, and a delete
+  // waits for it, so no server made by it is left behind.
+  let mcpFlight = null
+
+  async function makeServers() {
     const accounts = (await tenantAccounts()).filter((a) => a.status === 'active')
     if (accounts.length === 0) throw new AppError(409, 'Connect an app first, on the Connections page.', 'not_connected')
-    const result = await createServers(truto, accounts, { now: now(), log })
+    try {
+      return await createServers(truto, accounts, { now: now(), log })
+    } catch (error) {
+      if (isServerLimit(error)) {
+        const appName = appOfAccount.get(error.accountId) || 'The connected app'
+        throw new AppError(
+          409,
+          `${appName} already has as many MCP servers as Truto allows on one connection, and the others were not made by Chasewell. Delete some in the Truto dashboard, or ask Truto to raise the limit.`,
+          'mcp_limit',
+          error.message
+        )
+      }
+      throw error
+    }
+  }
+
+  app.post('/api/mcp', async (c) => {
+    if (!mcpFlight) mcpFlight = makeServers().finally(() => { mcpFlight = null })
+    const result = await mcpFlight
     c.header('Cache-Control', 'no-store')
     return c.json({ ...result, expiresInDays: MCP_EXPIRES_IN_DAYS })
   })
 
   app.delete('/api/mcp', async (c) => {
+    if (mcpFlight) await mcpFlight.catch(() => {})
     let deleted = 0
     for (const account of await tenantAccounts()) deleted += await deleteOwnServers(truto, account.id)
     return c.json({ deleted })
@@ -320,7 +364,13 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
   // Truto webhooks: verify the signature on the raw bytes before reading anything.
-  app.post('/webhooks/truto', async (c) => {
+  // Anyone who finds the tunnel's address can post here, so a body over
+  // WEBHOOK_MAX_BYTES is refused before it is read into memory.
+  const webhookLimit = bodyLimit({
+    maxSize: WEBHOOK_MAX_BYTES,
+    onError: (c) => c.json({ error: 'The body is too large' }, 413),
+  })
+  app.post('/webhooks/truto', webhookLimit, async (c) => {
     const raw = Buffer.from(await c.req.arrayBuffer())
     if (!verifySignature(c.req.header('x-truto-signature'), config.webhookSecret, raw)) {
       return c.json({ error: 'Invalid signature' }, 401)
@@ -330,6 +380,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       event = JSON.parse(raw.toString('utf8'))
     } catch {
       return c.json({ error: 'The body is not JSON' }, 400)
+    }
+    // Every Truto event is an object with a string id; anything else is not one.
+    if (!event || typeof event !== 'object' || Array.isArray(event) || typeof event.id !== 'string' || !event.id) {
+      return c.json({ error: 'The body is not a Truto event' }, 400)
     }
     const result = await handleEvent(event, { store, tenantId: config.tenantId })
     // An account changed: the next collections read goes to the apps again.
