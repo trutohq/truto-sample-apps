@@ -47,8 +47,19 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
   const removing = disconnect.isPending && disconnect.variables?.integration === app.integration
   const status = app.account?.status
   const account = app.account
+  // The dialog gives the focus back to Disconnect, which is off while it runs and
+  // gone once it worked. When it settles, the row's first button takes the focus:
+  // Connect after it worked, Disconnect again after it failed.
+  const row = React.useRef<HTMLLIElement>(null)
+  const refocus = React.useRef(false)
+  React.useEffect(() => {
+    if (!refocus.current || disconnect.isPending) return
+    refocus.current = false
+    row.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  })
   return (
     <motion.li
+      ref={row}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05, duration: 0.2, ease: 'easeOut' }}
@@ -69,7 +80,10 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
               title={`Disconnect ${app.label}?`}
               description={`Chasewell stops reading it. Your ${app.label} data isn't deleted. You can connect again any time, with the same or a different account.`}
               action="Disconnect"
-              onConfirm={() => disconnect.mutate({ integration: app.integration, accountId: account.id, label: app.label })}
+              onConfirm={() => {
+                refocus.current = true
+                disconnect.mutate({ integration: app.integration, accountId: account.id, label: app.label })
+              }}
               trigger={
                 <Button variant="ghost" disabled={busy}>
                   {removing && <Loader2 className="animate-spin" />}

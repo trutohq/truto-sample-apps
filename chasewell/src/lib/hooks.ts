@@ -141,7 +141,8 @@ export function useDisconnect() {
     mutationFn: ({ accountId }: { integration: string; accountId: string; label: string }) => api.disconnect(accountId),
     onSuccess: (_result, { label }) => {
       toast.success(`Disconnected ${label}`)
-      client.invalidateQueries()
+      // Settle once the accounts are read again, so the row already shows Connect when it takes the focus.
+      return client.invalidateQueries()
     },
     onError: (error) => {
       errorToast("Couldn't disconnect", error.message, error instanceof ApiError ? error.details || '' : '')

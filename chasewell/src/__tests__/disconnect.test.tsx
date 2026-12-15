@@ -58,21 +58,36 @@ describe('Disconnect', () => {
     expect((connect as HTMLButtonElement).disabled).toBe(false)
     expect(within(row('HubSpot')).queryByRole('button', { name: 'Disconnect' })).toBeNull()
     expect(within(row('HubSpot')).getByText('Not connected')).toBeTruthy()
+    // The keyboard stays on the row: Connect takes the focus.
+    await waitFor(() => expect(document.activeElement).toBe(connect))
   })
 
   test('an error says so in plain words, with Show details, and the row keeps its account', async () => {
     const { user, row } = await openConnections()
-    vi.spyOn(api, 'disconnect').mockRejectedValue(
-      new ApiError(502, "Truto isn't answering right now. Your data is safe. Try again in a minute.", 'truto_down', 'Truto answered 500 to DELETE /integrated-account/acc-hubspot: Internal server error')
+    let fail!: () => void
+    vi.spyOn(api, 'disconnect').mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () =>
+            reject(
+              new ApiError(502, "Truto isn't answering right now. Your data is safe. Try again in a minute.", 'truto_down', 'Truto answered 500 to DELETE /integrated-account/acc-hubspot: Internal server error')
+            )
+        })
     )
     await user.click(within(row('HubSpot')).getByRole('button', { name: 'Disconnect' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }))
+    // The answer comes after the dialog has closed, while Disconnect is off.
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fail()
     expect(await screen.findByText("Couldn't disconnect")).toBeTruthy()
     expect(screen.getByText("Truto isn't answering right now. Your data is safe. Try again in a minute.")).toBeTruthy()
+    // The keyboard goes back to Disconnect, to try again.
+    const disconnect = within(row('HubSpot')).getByRole('button', { name: 'Disconnect' }) as HTMLButtonElement
+    await waitFor(() => expect(document.activeElement).toBe(disconnect))
     await user.click(screen.getByRole('button', { name: 'Show details' }))
     expect(await screen.findByText('Truto answered 500 to DELETE /integrated-account/acc-hubspot: Internal server error')).toBeTruthy()
     expect(within(row('HubSpot')).getByText('Active')).toBeTruthy()
-    expect((within(row('HubSpot')).getByRole('button', { name: 'Disconnect' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(disconnect.disabled).toBe(false)
   })
 
   test('an account that needs reconnecting has Disconnect before Reconnect', async () => {
