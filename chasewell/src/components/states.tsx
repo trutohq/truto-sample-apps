@@ -4,7 +4,7 @@ import { AlertTriangle, FileText, Info, PartyPopper, PlugZap, RefreshCw } from '
 import { Button } from '@/components/ui/button'
 import { ApiError, type Collections } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { formatMoney, listText } from '../../shared/format.mjs'
+import { formatBalances, listText } from '../../shared/format.mjs'
 
 const list = listText
 
@@ -60,14 +60,25 @@ export function DataNotes({ data, className }: { data: Collections; className?: 
   )
 }
 
-// "Not in the totals: ¥120,000 in 2 invoices. QuickBooks has no exchange
-// rate for them." Null when every open invoice is in the totals.
-export function unconvertedNote(data: Pick<Collections, 'unconverted'>) {
-  const groups = data.unconverted || []
-  if (!groups.length) return null
-  const invoices = groups.reduce((n, g) => n + g.invoices, 0)
-  const amounts = listText(groups.map((g) => formatMoney(g.outstanding, g.currency)))
-  return `Not in the totals: ${amounts} in ${invoices} ${invoices === 1 ? 'invoice' : 'invoices'}. QuickBooks has no exchange rate for ${invoices === 1 ? 'it' : 'them'}.`
+// "Not in the totals: Riverside Dental Care (£1,325.50). Add an exchange
+// rate to the invoice in QuickBooks to include it." Names each customer
+// whose open invoices QuickBooks gives no rate for, with what they leave
+// out. Null when every open invoice is in the totals.
+export function unconvertedNote(data: Pick<Collections, 'unconverted' | 'customers'>) {
+  if (!data.unconverted?.length) return null
+  const left = data.customers
+    .map((c) => ({ name: c.name, invoices: c.invoices.filter((i) => i.homeBalance === null) }))
+    .filter((c) => c.invoices.length)
+  const invoices = left.reduce((n, c) => n + c.invoices.length, 0)
+  const named = left.map((c) => `${c.name} (${formatBalances(balancesOf(c.invoices))})`)
+  const one = invoices === 1
+  return `Not in the totals: ${list(named)}. Add an exchange rate to ${one ? 'the invoice' : 'the invoices'} in QuickBooks to include ${one ? 'it' : 'them'}.`
+}
+
+function balancesOf(invoices: { balance: number; currency: string }[]) {
+  const by = new Map<string, number>()
+  for (const i of invoices) by.set(i.currency, (by.get(i.currency) || 0) + i.balance)
+  return [...by].map(([currency, owed]) => ({ currency, owed }))
 }
 
 // The empty state of Overview and Collections. When everyone who owes money

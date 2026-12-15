@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { ArrowRight, BellRing, Loader2, PartyPopper, Sparkle } from 'lucide-react'
 import { BUCKET_COLOR, DaysLabel } from '@/components/age'
+import { Amounts } from '@/components/amounts'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { PageHeader, RefreshButton } from '@/components/shell'
@@ -19,7 +20,7 @@ import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
 import { changeLabel, Sparkline } from '@/components/sparkline'
 import { matchesFilters } from './Collections'
-import { formatBalances, formatMoney, listText } from '../../shared/format.mjs'
+import { formatMoney, listText } from '../../shared/format.mjs'
 import { insightOf } from '../../shared/insight.mjs'
 
 const ease = [0.16, 1, 0.3, 1] as const
@@ -46,7 +47,7 @@ export function otherCurrenciesLine(data: Pick<Collections, 'currency' | 'otherC
   const others = data.otherCurrencies || []
   if (!others.length) return null
   const amounts = others.map((o) => formatMoney(o.outstanding, o.currency))
-  const shown = amounts.length > 3 ? [...amounts.slice(0, 2), `${amounts.length - 2} more currencies`] : amounts
+  const shown = amounts.length > 3 ? [...amounts.slice(0, 2), `${amounts.length - 2} more`] : amounts
   if (!data.currency) return `In your home currency, at QuickBooks' exchange rates. Includes ${listText(shown)}.`
   return `Includes ${listText(shown)} in other currencies, at QuickBooks' exchange rates.`
 }
@@ -332,7 +333,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                 >
                   <span className="block truncate text-[13px] font-medium">{c.name}</span>
                   <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 whitespace-nowrap">
-                    <span className="tabular text-xs font-medium sm:hidden">{formatBalances(c.balances, 'overdue')}</span>
+                    <Amounts customer={c} home={data.currency} amount="overdue" className="text-xs font-medium sm:hidden" />
                     <DaysLabel days={c.daysOverdue} />
                     <span className="tabular hidden text-xs text-muted-foreground md:inline">· {Math.round(share * 100)}% of overdue</span>
                   </span>
@@ -347,7 +348,7 @@ function ChaseFirst({ data }: { data: Collections }) {
                     />
                   </span>
                 </button>
-                <span className="tabular hidden min-w-24 shrink-0 text-right text-[13px] font-medium sm:block">{formatBalances(c.balances, 'overdue')}</span>
+                <Amounts customer={c} home={data.currency} amount="overdue" className="min-w-24 shrink-0 text-[13px] font-medium max-sm:hidden" />
                 <RemindButton customer={c} />
               </li>
             )

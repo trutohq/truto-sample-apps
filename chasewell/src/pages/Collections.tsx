@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { ArrowDown, ArrowUp, ArrowUpDown, BellRing, Check as CheckIcon, Copy, Loader2, Search, SearchX, X } from 'lucide-react'
 import { AgeDot, bucketOfDays, DaysLabel } from '@/components/age'
+import { Amounts } from '@/components/amounts'
 import { Avatar } from '@/components/avatar'
 import { DrawnCheck } from '@/components/drawn-check'
 import { copyText } from '@/components/copy-button'
@@ -22,7 +23,7 @@ import { cannotRemind, emailText, remindMany, remindedToday, useRemind, type Bul
 import { useShortcut, withShortcut } from '@/lib/shortcuts'
 import { useUi } from '@/lib/ui'
 import { cn } from '@/lib/utils'
-import { formatBalances, formatDate } from '../../shared/format.mjs'
+import { formatDate } from '../../shared/format.mjs'
 import { CustomerSheet } from './CustomerSheet'
 
 // ── Filters ────────────────────────────────────────────────────────────────
@@ -126,7 +127,8 @@ const COLUMNS: ColumnDef<Customer>[] = [
     id: 'owed',
     header: 'Owed',
     accessorFn: (c) => c.owed,
-    cell: ({ row: { original: c } }) => <span className="tabular font-medium">{formatBalances(c.balances)}</span>,
+    // Sorted by the home-currency value; each currency on its own line.
+    cell: ({ row: { original: c }, table }) => <Amounts customer={c} home={(table.options.meta as { home: string | null } | undefined)?.home ?? null} className="font-medium" />,
     meta: { right: true },
   },
   {
@@ -394,6 +396,7 @@ export function Collections() {
   const table = useReactTable({
     data: rows,
     columns: COLUMNS,
+    meta: { home: data?.currency ?? null },
     state: { sorting, columnVisibility },
     onSortingChange: setSorting,
     getRowId: (c) => c.id,
@@ -614,7 +617,7 @@ export function Collections() {
                                   : 'Never reminded'}
                           </span>
                         </span>
-                        <span className="tabular text-[13px] font-medium">{formatBalances(c.balances)}</span>
+                        <Amounts customer={c} home={data?.currency ?? null} className="text-[13px] font-medium" />
                       </button>
                     </li>
                   ))}

@@ -23,7 +23,19 @@ function multiCurrencyFixture(): Collections {
     { currency: 'JPY', outstanding: 604500, invoices: 1 },
     { currency: 'EUR', outstanding: 1227.31, invoices: 1 },
   ]
-  data.unconverted = [{ currency: 'GBP', outstanding: 3480, invoices: 2 }]
+  // Summit is also billed in euros, so it owes in two currencies.
+  const summit = data.customers.find((c) => c.name === 'Summit Smiles')!
+  summit.invoices = [...summit.invoices.map((i) => ({ ...i, homeBalance: i.balance })), { ...summit.invoices[0], id: 'eur', number: '2001', balance: 100, total: 100, currency: 'EUR', homeBalance: 108, homeTotal: 108, exchangeRate: 1.08 }]
+  summit.balances = [{ currency: 'USD', owed: 5120, overdue: 5120 }, { currency: 'EUR', owed: 100, overdue: 100 }]
+  summit.owed = summit.overdue = 5228
+  // Bayview pays in pounds, and QuickBooks has no rate for them: it is worth 0 in the totals and comes last.
+  const bayview = data.customers.find((c) => c.name === 'Bayview Cosmetic')!
+  bayview.currency = 'GBP'
+  bayview.invoices = [{ ...bayview.invoices[0], currency: 'GBP', homeBalance: null, homeTotal: null }]
+  bayview.balances = [{ currency: 'GBP', owed: 1560, overdue: 1560 }]
+  bayview.owed = bayview.overdue = bayview.score = 0
+  data.customers.sort((a, b) => b.owed - a.owed)
+  data.unconverted = [{ currency: 'GBP', outstanding: 1560, invoices: 1 }]
   return data
 }
 
@@ -35,7 +47,7 @@ describe('a business whose customers pay in more than one currency', () => {
     vi.spyOn(api, 'collections').mockImplementation(async () => multiCurrencyFixture())
     renderApp('/')
     expect(await screen.findByText("Includes ¥604,500 and €1,227.31 in other currencies, at QuickBooks' exchange rates.")).toBeTruthy()
-    expect(screen.getByText(/Not in the totals: £3,480\.00 in 2 invoices/)).toBeTruthy()
+    expect(screen.getByText('Not in the totals: Bayview Cosmetic (£1,560.00). Add an exchange rate to the invoice in QuickBooks to include it.')).toBeTruthy()
   })
 
   test('Collections shows each customer in its own currency, with its own decimals', async () => {
@@ -46,7 +58,14 @@ describe('a business whose customers pay in more than one currency', () => {
     expect(rowOf('Pinecrest Implants').textContent).toContain('¥604,500')
     expect(rowOf('Pinecrest Implants').textContent).not.toContain('¥604,500.00')
     expect(rowOf('Riverside Dental').textContent).toContain('€1,227.31')
-    expect(rowOf('Summit Smiles').textContent).toContain('$5,120.00')
+    // Two currencies: one amount per line, no "and".
+    const summit = within(rowOf('Summit Smiles')).getByTitle("≈ $5,228.00 at QuickBooks' exchange rate.")
+    expect([...summit.children].map((line) => line.textContent)).toEqual(['$5,120.00', '€100.00'])
+    // The order is by value in dollars, and the hover title says so.
+    expect(within(rowOf('Pinecrest Implants')).getByTitle("≈ $4,050.00 at QuickBooks' exchange rate.").textContent).toBe('¥604,500')
+    expect(within(rowOf('Bayview Cosmetic')).getByTitle("Listed last and not in the totals: QuickBooks has no exchange rate for this customer's invoices.").textContent).toBe('£1,560.00')
+    const rows = within(screen.getByRole('region', { name: 'Customers' })).getAllByRole('row').slice(1)
+    expect(rows.at(-1)!.textContent).toContain('Bayview Cosmetic')
   })
 
   test('the customer panel shows the yen invoice in yen', async () => {
@@ -65,13 +84,17 @@ describe('the lines that name other currencies', () => {
   })
   test('more than three currencies: the first two, then a count', () => {
     const others = ['EUR', 'JPY', 'GBP', 'CAD'].map((currency) => ({ currency, outstanding: 10, invoices: 1 }))
-    expect(otherCurrenciesLine({ currency: 'USD', otherCurrencies: others })).toBe("Includes €10.00, ¥10 and 2 more currencies in other currencies, at QuickBooks' exchange rates.")
+    expect(otherCurrenciesLine({ currency: 'USD', otherCurrencies: others })).toBe("Includes €10.00, ¥10 and 2 more in other currencies, at QuickBooks' exchange rates.")
   })
   test('home currency unknown: says the totals are in the home currency', () => {
     expect(otherCurrenciesLine({ currency: null, otherCurrencies: [{ currency: 'EUR', outstanding: 10, invoices: 1 }] })).toMatch(/^In your home currency, at QuickBooks' exchange rates\./)
   })
-  test('one invoice with no rate', () => {
-    expect(unconvertedNote({ unconverted: [{ currency: 'GBP', outstanding: 5, invoices: 1 }] })).toMatch(/in 1 invoice\. QuickBooks has no exchange rate for it\./)
+  test('several invoices with no rate name each customer', () => {
+    const data = multiCurrencyFixture()
+    const riverside = data.customers.find((c) => c.name === 'Riverside Dental')!
+    riverside.invoices = [...riverside.invoices, { ...riverside.invoices[0], id: 'x', balance: 20, currency: 'GBP', homeBalance: null }, { ...riverside.invoices[0], id: 'y', balance: 5, currency: 'CHF', homeBalance: null }]
+    expect(unconvertedNote(data)!.replace(/\s/g, ' ')).toBe('Not in the totals: Riverside Dental (£20.00 and CHF 5.00) and Bayview Cosmetic (£1,560.00). Add an exchange rate to the invoices in QuickBooks to include them.')
+    expect(unconvertedNote({ ...data, unconverted: [] })).toBeNull()
   })
 })
 
