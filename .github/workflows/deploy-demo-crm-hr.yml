@@ -1,0 +1,132 @@
+# Deploys demo-crm-hr/ (the fake CRM and HR API behind the public demo MCP
+# servers) to Cloudflare Workers on every merge to main that changes it.
+#
+# Secrets, all in the GitHub environment "production" (Settings > Environments),
+# whose deployment branches are limited to main:
+#   CLOUDFLARE_API_TOKEN   account token: Workers Scripts Write, Account Settings Read
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account that runs the Worker
+#   DEMO_API_KEY           the key callers send as "Authorization: Bearer <key>"
+# Optional environment variable (not a secret):
+#   DEMO_API_URL           the address to check after the deploy, when the Worker
+#                          has a custom domain; else the workers.dev address is used
+name: Deploy demo-crm-hr
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'demo-crm-hr/**'
+      - '.github/workflows/deploy-demo-crm-hr.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo-crm-hr
+  cancel-in-progress: false
+
+env:
+  # The major version package.json's deploy script uses (wrangler@4), pinned exactly.
+  WRANGLER_VERSION: 4.173.1
+
+jobs:
+  deploy:
+    # A manual run from another branch does nothing: only main deploys.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    defaults:
+      run:
+        working-directory: demo-crm-hr
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: demo-crm-hr/package.json
+          package-manager-cache: false
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Check the secrets are set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEMO_API_KEY: ${{ secrets.DEMO_API_KEY }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DEMO_API_KEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is not set in the production environment."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Deploy
+        id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEMO_API_URL: ${{ vars.DEMO_API_URL }}
+        run: |
+          set -o pipefail
+          npx --yes "wrangler@${WRANGLER_VERSION}" deploy 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          url="${DEMO_API_URL:-$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n 1)}"
+          if [ -z "$url" ]; then
+            echo "::error::The deploy printed no workers.dev address. Set DEMO_API_URL in the production environment."
+            exit 1
+          fi
+          echo "url=${url%/}" >> "$GITHUB_OUTPUT"
+
+      - name: Set the API key
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEMO_API_KEY: ${{ secrets.DEMO_API_KEY }}
+        # printf is a shell builtin: the key goes through a pipe, never on a command line.
+        run: printf '%s' "$DEMO_API_KEY" | npx --yes "wrangler@${WRANGLER_VERSION}" secret put DEMO_API_KEY
+
+      - name: Smoke check
+        env:
+          DEMO_API_URL: ${{ steps.deploy.outputs.url }}
+          DEMO_API_KEY: ${{ secrets.DEMO_API_KEY }}
+        run: |
+          check="$DEMO_API_URL/crm/v1/contacts?limit=1"
+          # A new Worker version can take a few seconds to answer everywhere.
+          status=000
+          for attempt in $(seq 1 12); do
+            # curl reads the header from stdin (-H @-), so the key is not on its command line.
+            status=$(printf 'Authorization: Bearer %s\n' "$DEMO_API_KEY" \
+              | curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 -H @- "$check" || true)
+            [ "$status" = 200 ] && break
+            echo "Attempt $attempt: GET /crm/v1/contacts with the key answered $status"
+            sleep 10
+          done
+          if [ "$status" != 200 ]; then
+            echo "::error::GET /crm/v1/contacts with the key answered $status, not 200."
+            exit 1
+          fi
+          # The public demo must never be open: the same call without the key must answer 401.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$check" || true)
+          if [ "$status" != 401 ]; then
+            echo "::error::GET /crm/v1/contacts without a key answered $status, not 401."
+            exit 1
+          fi
+          {
+            echo "### Demo CRM and HR API deployed"
+            echo ""
+            echo "Address: $DEMO_API_URL"
+            echo ""
+            echo "GET /crm/v1/contacts answered 200 with the key and 401 without it."
+          } >> "$GITHUB_STEP_SUMMARY"
