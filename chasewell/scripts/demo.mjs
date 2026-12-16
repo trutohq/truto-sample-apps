@@ -1,7 +1,9 @@
 // `npm run demo`: Chasewell with sample data and no accounts. A stand-in for
 // the Truto API (the one the tests use) serves Northwind Dental's HubSpot
-// and QuickBooks data. Connect buttons open Truto's real Connect UI, so they
-// do not work here: use `npm run dev` with your own Truto team for that.
+// and QuickBooks data. Disconnect deletes a sample account from the stand-in,
+// as it would from Truto. Connect then puts the sample account back, with its
+// sample data, without Truto's Connect UI: the demo has no real apps to sign
+// in to. To connect real accounts, use `npm run dev` with your own Truto team.
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,5 +25,7 @@ await startDev({
     dataFile: join(dir, 'accounts.json'),
     // The pages say "demo" only when this is set.
     demo: true,
+    // Connect in the demo: put the sample account back.
+    restoreDemoAccount: (integration) => fake.restore(integration),
   },
 })
