@@ -15,7 +15,7 @@
 #
 # When a try fails, wrangler's error lines go into a GitHub annotation (a warning,
 # or an error after the last try), which anyone can read on a public repository.
-# Lines that hold a secret value are left out of it first.
+# Secret values are replaced with *** in it first.
 set -uo pipefail
 
 : "${WRANGLER_VERSION:?WRANGLER_VERSION is not set}"
@@ -32,8 +32,8 @@ run_wrangler() {
   fi
 }
 
-# Prints wrangler's error lines from the log, without colour codes and without
-# any line that holds a secret value.
+# Prints wrangler's error lines from the log, without colour codes, with each
+# secret value replaced by ***.
 error_lines() {
   local secrets=() name line found=0
   for name in "$stdin_var" CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID DEMO_API_KEY; do
@@ -45,13 +45,13 @@ error_lines() {
   picked=$(printf '%s\n' "$text" | grep -E -A4 '\[ERROR\]|^npm (ERR|error)' | grep -v '^--$' | head -n 12)
   [ -z "$picked" ] && picked=$(printf '%s\n' "$text" | grep -v '^[[:space:]]*$' | tail -n 5)
   while IFS= read -r line; do
-    local secret keep=1
+    local secret mask='***'
     for secret in "${secrets[@]+"${secrets[@]}"}"; do
-      if [[ "$line" == *"$secret"* ]]; then keep=0; found=1; break; fi
+      if [[ "$line" == *"$secret"* ]]; then line="${line//"$secret"/$mask}"; found=1; fi
     done
-    [ "$keep" = 1 ] && printf '%s\n' "$line"
+    printf '%s\n' "$line"
   done <<< "$picked"
-  [ "$found" = 1 ] && echo "(a line that held a secret value was left out)"
+  [ "$found" = 1 ] && echo "(secret values were replaced with ***)"
   return 0
 }
 
@@ -64,18 +64,22 @@ encode() {
   printf '%s' "$s"
 }
 
+# The command's name for the notes: "deploy", or "secret put".
+label="$1"
+[ "$1" = secret ] && [ $# -ge 2 ] && label="$1 $2"
+
 for ((attempt = 1; attempt <= attempts; attempt++)); do
   # Each try overwrites the log, so a reader of the log sees the try that passed.
   if run_wrangler "$@" 2>&1 | tee "$log"; then
     exit 0
   fi
-  message="wrangler $1 failed (try $attempt of $attempts):"$'\n'"$(error_lines)"
+  message="wrangler $label failed (try $attempt of $attempts):"$'\n'"$(error_lines)"
   if [ "$attempt" -lt "$attempts" ]; then
-    echo "::warning title=wrangler $1 failed::$(encode "$message")"
+    echo "::warning title=wrangler $label failed::$(encode "$message")"
     sleep "$delay"
     delay=$((delay * 2))
   else
-    echo "::error title=wrangler $1 failed::$(encode "$message")"
+    echo "::error title=wrangler $label failed::$(encode "$message")"
   fi
 done
 exit 1
