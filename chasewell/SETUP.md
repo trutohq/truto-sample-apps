@@ -316,7 +316,7 @@ Font: Inter Variable, with `tabular-nums` for money. Radii: 4, 6, 8, 12 px.
 | destructive | `#be2132` | `#f66c6d` |
 | border | `rgba(23,24,28,.08)` | `rgba(255,255,255,.07)` |
 
-The four ageing colours go from a calm brown to a strong orange (light: `#a68d76`, `#aa6831`, `#9d4100`, `#6a2107`). Check every text colour against its background at 4.5:1 or more, in both themes, with a test.
+The four ageing colours go from a calm brown to a strong orange (light: `#a68d76`, `#aa6831`, `#9d4100`, `#6a2107`; dark: `#7b6452`, `#b47f51`, `#f58b4b`, `#ffe161`). Check every text colour against its background at 4.5:1 or more, in both themes, with a test.
 
 ### Layout
 
@@ -409,7 +409,7 @@ Demo mode starts the stand-in with the sample data and the server with `demo: tr
 
 ## 13. Done when
 
-Check each with the person's real Truto account:
+Check each. The first three need no account; from **With `.env` set** on, use the person's real Truto account:
 
 - [ ] `npm test`, `npm run build` and `npm run lint` pass.
 - [ ] `npm run check:connect` passes (it needs Chrome, or `CHROME` set to a Chromium).
