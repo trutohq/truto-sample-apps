@@ -18,7 +18,7 @@ Your code does not store a token, refresh a token or page through an app's API. 
 | **Collections** | Every customer who owes money, with search, sorting and filters (ageing, reminded or not, in HubSpot or not). Select several customers and click **Remind selected**. Click a row to see the HubSpot contact, each open QuickBooks invoice and what it was for, and the reminder history. | Proxy API (reads) |
 | **Reminder** (in the side panel) | The reminder as an email (From, To, Subject and body), made from the open invoices. Its suggested tone gets firmer with age, and you can switch it: Friendly, Firm or Final. **Copy email** puts it on the clipboard. **Mark as reminded** writes a note on the HubSpot contact. | Proxy API (one write) |
 | **AI agent** | Creates one read-only MCP server for each connected app and shows the setup for Claude Code and Cursor, with questions to ask. | Per-account MCP servers |
-| **Connections** | Connects HubSpot and QuickBooks, shows each one's status, and shows a banner when one needs reconnecting. | Truto Link (`@truto/truto-link-sdk`), webhooks |
+| **Connections** | Connects and disconnects HubSpot and QuickBooks, shows each one's status, and shows a banner when one needs reconnecting. | Truto Link (`@truto/truto-link-sdk`), webhooks |
 | **Under the hood** (a drawer on every screen) | The Truto calls behind the screen you are on: method, path, connected account, status, time taken and a short sample of the answer. Secrets never reach it. | All of the above |
 
 | Collections and the side panel | Light theme |
@@ -63,7 +63,7 @@ npm install
 npm run demo           # http://127.0.0.1:3000
 ```
 
-`npm run demo` starts a stand-in for the Truto API (the one the tests use) with Northwind Dental's sample contacts, customers, invoices and notes. Every screen works, and **Mark as reminded** writes to the stand-in. The **Connect** buttons open Truto's real connection window, so they do not work in the demo. For that, run it against your own Truto team, below.
+`npm run demo` starts a stand-in for the Truto API (the one the tests use) with Northwind Dental's sample contacts, customers, invoices and notes. Every screen works, and **Mark as reminded** writes to the stand-in. On **Connections**, **Disconnect** deletes an app's sample account from the stand-in, and **Connect** puts it back with its sample data. The demo does not open Truto's connection window: to connect real accounts, run it against your own Truto team, below.
 
 ## Before you start
 
@@ -113,6 +113,7 @@ npm start              # http://127.0.0.1:3000
 6. Press **U** (or click **Under the hood** in the sidebar) to see the Truto calls behind the screen.
 7. Open **AI agent** and click **Create MCP servers**. Copy the commands into Claude Code, or the JSON into Cursor. Each URL is shown once.
 8. Ask the agent: "Who should I chase first this week?"
+9. To switch to a different HubSpot or QuickBooks account, open **Connections**, click **Disconnect** on that app and confirm. Chasewell deletes the connection in Truto and forgets what it read; your data in the app is not deleted. Then click **Connect** and sign in with the other account. **Overview** and **Collections** read the new account's data.
 
 ## How it works
 

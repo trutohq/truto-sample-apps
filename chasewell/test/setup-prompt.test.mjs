@@ -52,6 +52,14 @@ function drivers(request) {
       await send('POST', '/api/link-token', {})
       await send('POST', '/api/link-token', { integrated_account_id: QUICKBOOKS_ACCOUNT_ID })
     },
+    // Deletes the QuickBooks account, then puts it back in the stand-in, so the routes after it still read both apps.
+    'DELETE /api/accounts/:id': async () => {
+      const res = await send('DELETE', `/api/accounts/${encodeURIComponent(QUICKBOOKS_ACCOUNT_ID)}`)
+      assert.equal(res.status, 200)
+      assert.equal(fake.restore('quickbooks'), true)
+    },
+    // Only under `npm run demo`, and it calls no Truto: here it answers 404.
+    'POST /api/demo/connect': async () => assert.equal((await send('POST', '/api/demo/connect', { integration: 'hubspot' })).status, 404),
     'GET /api/collections': () => get('/api/collections'),
     'POST /api/customers/:id/reminders': async () => {
       const collections = await (await get('/api/collections')).json()
