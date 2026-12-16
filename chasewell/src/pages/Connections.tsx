@@ -9,8 +9,9 @@ import { LoadError } from '@/components/states'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/misc'
+import { ConfirmDialog } from '@/components/ui/sheet'
 import type { AppConnection } from '@/lib/api'
-import { useAccounts, useConnect, useConnecting } from '@/lib/hooks'
+import { useAccounts, useConnect, useConnecting, useDisconnect, useDisconnecting } from '@/lib/hooks'
 import { cn } from '@/lib/utils'
 
 const APP_ICONS = { hubspot: siHubspot, quickbooks: siQuickbooks } as const
@@ -32,15 +33,33 @@ function Status({ app, className }: { app: AppConnection; className?: string }) 
   )
 }
 
-// One row per app: tile, name, what it brings, status and, when there is something to do, one action.
+// One row per app: tile, name, what it brings, status and its actions:
+// Disconnect whenever it has an account, whatever its status, and Connect or
+// Reconnect when it is not active.
 function AppRow({ app, index }: { app: AppConnection; index: number }) {
   const connect = useConnect()
-  // Any Connect or Reconnect still open, on this row or elsewhere, keeps every button off.
+  const disconnect = useDisconnect()
+  // Any Connect, Reconnect or Disconnect still running, on this row or elsewhere, keeps every button off.
   const connecting = useConnecting()
+  const disconnecting = useDisconnecting()
+  const busy = connecting || disconnecting
   const pending = connect.isPending && connect.variables?.integration === app.integration
+  const removing = disconnect.isPending && disconnect.variables?.integration === app.integration
   const status = app.account?.status
+  const account = app.account
+  // The dialog gives the focus back to Disconnect, which is off while it runs and
+  // gone once it worked. When it settles, the row's first button takes the focus:
+  // Connect after it worked, Disconnect again after it failed.
+  const row = React.useRef<HTMLLIElement>(null)
+  const refocus = React.useRef(false)
+  React.useEffect(() => {
+    if (!refocus.current || disconnect.isPending) return
+    refocus.current = false
+    row.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+  })
   return (
     <motion.li
+      ref={row}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05, duration: 0.2, ease: 'easeOut' }}
@@ -53,16 +72,37 @@ function AppRow({ app, index }: { app: AppConnection; index: number }) {
         <p className="text-[13px] text-muted-foreground">{app.description}</p>
       </div>
       <Status app={app} className="col-start-2 row-start-2" />
-      {status !== 'active' && (
-        <Button
-          className="col-start-3 row-span-2 row-start-1"
-          variant={status === 'reconnect' ? 'default' : 'outline'}
-          disabled={connecting}
-          onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? app.account!.id : undefined, label: app.label })}
-        >
-          {pending && <Loader2 className="animate-spin" />}
-          {status === 'reconnect' ? 'Reconnect' : 'Connect'}
-        </Button>
+      {(account || status !== 'active') && (
+        // A phone stacks the buttons on the right, the main one on top.
+        <div className="col-start-3 row-span-2 row-start-1 flex flex-col-reverse items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+          {account && (
+            <ConfirmDialog
+              title={`Disconnect ${app.label}?`}
+              description={`Chasewell stops reading it. Your ${app.label} data isn't deleted. You can connect again any time, with the same or a different account.`}
+              action="Disconnect"
+              onConfirm={() => {
+                refocus.current = true
+                disconnect.mutate({ integration: app.integration, accountId: account.id, label: app.label })
+              }}
+              trigger={
+                <Button variant="ghost" disabled={busy}>
+                  {removing && <Loader2 className="animate-spin" />}
+                  Disconnect
+                </Button>
+              }
+            />
+          )}
+          {status !== 'active' && (
+            <Button
+              variant={status === 'reconnect' ? 'default' : 'outline'}
+              disabled={busy}
+              onClick={() => connect.mutate({ integration: app.integration, accountId: status === 'reconnect' ? account!.id : undefined, label: app.label })}
+            >
+              {pending && <Loader2 className="animate-spin" />}
+              {status === 'reconnect' ? 'Reconnect' : 'Connect'}
+            </Button>
+          )}
+        </div>
       )}
     </motion.li>
   )

@@ -19,7 +19,7 @@ Then build in the order of section 11, and run the tests after each step.
 - **Overview:** what is outstanding and overdue, an ageing bar, an 8-week trend, and "Chase first": the five customers to chase, by money and age.
 - **Collections:** every customer who owes money, with search, sort, keyboard navigation and a side sheet per customer. The sheet shows the invoices, a reminder email to copy, and the reminder history. **Mark as reminded** writes a note on the customer's HubSpot contact.
 - **AI agent:** creates one read-only MCP server per connected app, and shows the setup for Claude Code and Cursor.
-- **Connections:** connects HubSpot and QuickBooks through Truto Link, and shows each one's status.
+- **Connections:** connects HubSpot and QuickBooks through Truto Link, shows each one's status, and disconnects one so the person can connect a different account.
 - **Under the hood:** a drawer that shows the Truto calls behind the current screen, with secrets hidden.
 - **Demo mode:** `npm run demo` runs everything on sample data with no Truto account.
 
@@ -147,6 +147,7 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 | Call | Query | Body | What the app reads |
 |---|---|---|---|
 | `GET /integrated-account` | `tenant_id` | none | `id`, `status`, `integration.name` |
+| `DELETE /integrated-account/{integrated_account_id}` | none | none | nothing. Truto answers 200 `{ id }` and deletes the account's MCP servers with it. A 404 means the account is already gone: count it as disconnected. Truto deletes any account in the token's environment, whatever its tenant, so check the account is the tenant's first. Never retried. |
 | `POST /link-token` | none | `{ tenant_id }` to connect, or `{ integrated_account_id }` to reconnect. Never both: Truto refuses that with 400. | `link_token` |
 | `GET /proxy/contacts` | `integrated_account_id`, `limit=100`, `properties=email,firstname,lastname,company,phone,jobtitle`, `associations=notes` | none | `id`, those properties, `associations.notes.results[].id` |
 | `POST /proxy/notes-batch-read` | `integrated_account_id` | `{ properties: ["hs_note_body", "hs_timestamp"], inputs: [{ id: "<note id>" }, …] }`, at most 100 inputs | `results[].id`, `results[].properties.hs_note_body`, `results[].properties.hs_timestamp`. HubSpot answers 200, or 207 with the ids it could not read in `errors`. |
@@ -222,6 +223,8 @@ The app's own answers:
 |---|---|
 | `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time: Truto is the source of truth, webhooks keep the store current in between. |
 | `POST /api/link-token` | Body `{}` or `{ integrated_account_id }`. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
+| `DELETE /api/accounts/:id` | Checks the account is the tenant's (else 404 `not_found`, and nothing is sent to Truto). Deletes it with `DELETE /integrated-account/{id}`, forgets it in the store, and drops the kept collections, so the next read uses the account connected next. Answers `{ disconnected: id }`. |
+| `POST /api/demo/connect` | Only under `npm run demo` (else 404). Body `{ integration }`, `hubspot` or `quickbooks` (else 400). Puts the app's sample account back in the stand-in. Answers `{ connected }`. |
 | `GET /api/collections` | Section 8's data, with `remindersMissing` (customers whose reminder history did not load), and `Cache-Control: no-store`. Reads `GET /integrated-account` each time, and answers from the last read for 60 seconds while the accounts are the same, so moving between pages does not read every list again. `?fresh=1` (the **Refresh** button) always reads again, and so does the read after a webhook. The page shows the last data at once and reads again behind it. |
 | `POST /api/customers/:id/reminders` | `:id` is the QuickBooks customer's `Id`. Writes the note. Uses the data from the last 10 minutes, else reads again. Answers `{ note: { id, text, at }, lastReminder }`, where `lastReminder` is the newest reminder's ISO time. |
 | `POST /api/mcp` | Creates the servers for every active account. Answers `{ servers: [{ key, integration, url }], expiresAt, expiresInDays: 7, snippets: { claudeCode, cursor } }` with `Cache-Control: no-store`. |
@@ -310,7 +313,7 @@ The four ageing colours go from a calm brown to a strong orange (light: `#a68d76
 - **Collections filters:** a row of chips above the list: "Not yet due", "1–30 days", "31–60 days", "60+ days" (each with its colour dot), then "Reminded", "Not reminded", then "In HubSpot", "Not in HubSpot". A second click on a chip turns it off. A **Clear** button shows while any chip is on. With no match: "No customers match these filters." (or `No customers match "{search}".`) and **Clear filters**. On phones the chips scroll inside their own row, never the page.
 - **Mark as reminded** shows the new note in the history at once, and "Reminded today" on the row. Select several rows with X or the checkboxes, then **Remind selected** (bulk remind, section 8). A dialog "Reminders noted" says "{n} noted in HubSpot, {n} skipped, {n} failed." and lists each customer: "Noted in HubSpot", "Skipped: {reason}" or "Failed: {message}".
 - **AI agent:** "Read only · HubSpot, QuickBooks Online · Expires in 7 days". After **Create MCP servers**: "Each link is shown once. Expires on {date}." and tabs for Claude Code and Cursor, each with a copy button. **Delete MCP servers** asks first: "Delete Chasewell's MCP servers? Agents using them stop working."
-- **Connections:** a drawing of Chasewell → Truto → each app; a solid line with moving dots when Active, dashed when not. A list with each app, its status (Active, Reconnect, Not connected) and **Connect** or **Reconnect**. While an app needs reconnecting, every other page shows a banner with **Reconnect**.
+- **Connections:** a drawing of Chasewell → Truto → each app; a solid line with moving dots when Active, dashed when not. A list with each app, its status (Active, Reconnect, Not connected), **Disconnect** whenever the app has an account (whatever its status), and **Connect** or **Reconnect** when it is not Active. **Disconnect** asks first: "Disconnect {App}?" with "Chasewell stops reading it. Your {App} data isn't deleted. You can connect again any time, with the same or a different account." On yes, toast "Disconnected {App}" and read everything again; an error shows a "Couldn't disconnect" toast with the message. While any Connect, Reconnect or Disconnect runs, every one of these buttons is off. On a phone the row's buttons stack on the right. While an app needs reconnecting, every other page shows a banner with **Reconnect**.
 - **Under the hood** (U): a drawer at the bottom, 40% of the screen high. For the current page's routes, it shows each request and its Truto calls: method, path, query, account, status, time, whether it was a retry or idempotent, the record count and one sample record. Hide every value whose key looks secret (token, secret, password, key, signature, authorization, cookie, credential, url, code, refresh, bearer) and every value that looks like an MCP URL, a `trtmcp_` or `trtlnk_` token, or a bearer header.
 
 ### Keyboard shortcuts
@@ -349,6 +352,7 @@ Small and quick: pages fade up 6 px in 160 ms, numbers roll (NumberFlow), lines 
 A real HTTP server on `127.0.0.1` with a random port. It records every call. It refuses what the real Truto API refuses, and each refusal has a test:
 
 - 401 without `Authorization: Bearer <the test token>`.
+- `DELETE /integrated-account/{id}`: 404 "Integrated account not found" for an unknown id or an account in another environment. Another tenant's account in the same environment is deleted, as Truto does.
 - `POST /link-token`: 400 with both `tenant_id` and `integrated_account_id`; 400 with neither; 404 for an unknown account.
 - Proxy calls: 400 without `integrated_account_id`; 404 for an unknown account; 400 "Method X is not defined for resource Y" for a resource or method the account lacks.
 - `POST /integrated-account/{id}/mcp`: 400 without `name`; 400 when `expires_at` is less than 60 seconds ahead; the per-account limit (3) with "Maximum of 3 tokens allowed per integrated account".
@@ -357,7 +361,7 @@ A real HTTP server on `127.0.0.1` with a random port. It records every call. It 
 - 429 once on chosen paths, with `Retry-After`, to test the retry. A 429 with `truto_error_code` to test that plan limits are not retried.
 - 404 "Not Found" for anything else.
 
-Demo mode starts the stand-in with the sample data and the server with `demo: true`. The sidebar then says "· demo". Connect buttons open the real Truto Link, so they do not work in the demo.
+Demo mode starts the stand-in with the sample data and the server with `demo: true`. The sidebar then says "· demo". In the demo, **Disconnect** deletes the app's sample account from the stand-in, and **Connect** calls `POST /api/demo/connect` instead of opening Truto Link: the server puts the app's sample account back in the stand-in.
 
 ### Tests to write
 
@@ -381,6 +385,7 @@ Check each with the person's real Truto account:
 - [ ] `npm run demo` opens on `http://127.0.0.1:3000` with sample data and "· demo" in the sidebar.
 - [ ] With `.env` set, `npm run dev` starts, and **Connections** shows HubSpot and QuickBooks as not connected.
 - [ ] **Connect** opens Truto Link for each app. After connecting, each shows **Active**.
+- [ ] **Disconnect** on HubSpot, then **Connect** with a different HubSpot account: **Collections** shows the new account's data.
 - [ ] **Overview** shows the totals, ageing, trend and Chase first from the person's own data.
 - [ ] **Collections** lists every customer who owes money. J, K, Enter, / and X work.
 - [ ] Clicking an **Overview** ageing segment opens **Collections** with that age chip on, and the list's total matches the segment.

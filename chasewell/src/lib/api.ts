@@ -182,6 +182,10 @@ export const api = {
   collections: (fresh = false) => call<Collections>('GET', fresh ? '/api/collections?fresh=1' : '/api/collections'),
   linkToken: (integratedAccountId?: string) =>
     call<{ link_token: string }>('POST', '/api/link-token', integratedAccountId ? { integrated_account_id: integratedAccountId } : {}),
+  // Deletes the connected account through Truto; the app's data stays in the app.
+  disconnect: (accountId: string) => call<{ disconnected: string }>('DELETE', `/api/accounts/${encodeURIComponent(accountId)}`),
+  // `npm run demo` only: puts an app's sample account back (the demo has no Connect UI).
+  demoConnect: (integration: string) => call<{ connected: string }>('POST', '/api/demo/connect', { integration }),
   markReminded: (customerId: string) =>
     call<{ note: ReminderNote; lastReminder: string }>('POST', `/api/customers/${encodeURIComponent(customerId)}/reminders`),
   createMcp: () => call<McpResult>('POST', '/api/mcp'),
