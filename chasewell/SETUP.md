@@ -242,7 +242,7 @@ The app's own answers:
 | any other `/api/*` | 404 `{ error: "Not found" }`. |
 | `POST /webhooks/truto` | Section 9. |
 
-`GET /api/collections` answers this shape. Money is in numbers, `owed`, `overdue` and `score` in the home currency; dates are `YYYY-MM-DD`, reminder times ISO. Customers come sorted by `owed`, largest first.
+`GET /api/collections` answers this shape. Money is in numbers, `owed`, `overdue` and `score` in the home currency; dates are `YYYY-MM-DD`, reminder times are HubSpot's own ISO text. Customers come sorted by `owed`, largest first.
 
 ```
 { today, business, currency (home, or null), summary: { outstanding, overdue, customers },
