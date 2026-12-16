@@ -72,7 +72,7 @@ Node.js 22.12 or later. ES modules everywhere (`"type": "module"`).
 | Parts | `radix-ui` ^1.8.4, `cmdk` ^1.1.1, `sonner` ^2.0.8, `lucide-react` ^1.90.0, `simple-icons` ^16.40.0 |
 | Motion | `motion` ^15.0.2, `gsap` ^3.15.1, `@gsap/react` ^2.1.2, `@number-flow/react` ^0.6.2 |
 | Connect | `@truto/truto-link-sdk` 1.3.6: `await authenticate(link_token, { integration, noBack: true })` with `import authenticate from '@truto/truto-link-sdk'`. A rejection equal to `'closed'` means the person closed Truto Link: show nothing. Else toast "Connected" and read the accounts again. |
-| Tests | `vitest` ^5.1.2, `jsdom` ^31.2.0, `@testing-library/react` ^16.3.3, `@testing-library/dom` ^10.4.2, `@testing-library/user-event` ^14.6.15 |
+| Tests | `vitest` ^5.1.2, `jsdom` ^31.2.0, `@testing-library/react` ^16.3.3, `@testing-library/dom` ^10.4.2, `@testing-library/user-event` ^14.6.15, `playwright-core` 1.66.0 (for `npm run check:connect`) |
 | Types | `@types/react` ^19.3.3, `@types/react-dom` ^19.3.0 |
 | Lint | `eslint` ^10.16.0, `typescript-eslint` ^8.75.0, `eslint-plugin-react-hooks` ^7.1.1 |
 
@@ -90,8 +90,8 @@ vite.config.ts      React, Tailwind, alias @ → ./src, proxy /api and /webhooks
 vitest.config.ts    jsdom, src/**/*.test.{ts,tsx}
 server/
   main.mjs          npm start: serves dist/ and the API on 127.0.0.1:PORT
-  app.mjs           createApp({ config, fetchImpl, sleep, now, log, distDir }): every route
-  config.mjs        reads .env
+  app.mjs           createApp({ config, fetchImpl, sleep, now, log, distDir, callTimeoutMs }): returns the Hono app with every route
+  config.mjs        reads .env into config: { token, apiUrl, tenantId, businessName, webhookSecret, dataFile, port }
   truto.mjs         the Truto client: Bearer, JSON, paging, 429 retry, errors
   hubspot.mjs       contacts and reminder notes
   quickbooks.mjs    customers and invoices
@@ -102,14 +102,17 @@ server/
   underTheHood.mjs  the last 25 requests, secrets hidden
 shared/             code the server and the pages share: ageing, reminder, trend, insight, format
 scripts/
-  serve.mjs         API on 3001 and Vite on 3000, both on 127.0.0.1
-  dev.mjs           npm run dev: loads .env, then serve.mjs
-  demo.mjs          npm run demo: the stand-in Truto, then serve.mjs
+  serve.mjs         export startDev({ config, label, port = 3000, apiPort = 3001 }) → { close }:
+                    createApp({ config }) on 127.0.0.1:apiPort, then Vite (dev server) on 127.0.0.1:port
+  dev.mjs           npm run dev: loads .env, then startDev
+  demo.mjs          npm run demo: the stand-in Truto, then startDev with config.demo = true and
+                    config.restoreDemoAccount(integration), which puts the app's sample account back
+  check-connect-window.mjs  npm run check:connect (section 11)
 src/
-  main.tsx, App.tsx, providers.tsx, index.css
+  main.tsx, App.tsx (export App), providers.tsx (export Providers, makeQueryClient), index.css
   components/       shell, command menu, shortcut sheet, under the hood, copy button, ui/
   lib/              api, hooks, nav, shortcuts, theme, remind, columns
-  pages/            Overview, Collections, CustomerSheet, Agent, Connections, NotFound
+  pages/            Overview, Collections, CustomerSheet, Agent, Connections, MakeThisForYourself, NotFound
   __tests__/        page tests
 test/
   fake-truto.mjs    the stand-in for the Truto API
@@ -124,6 +127,7 @@ Scripts in `package.json`:
 - `build`: `tsc --noEmit && vite build`
 - `start`: `node --env-file=.env server/main.mjs`
 - `test`: `node --test test/*.test.mjs && vitest run`
+- `check:connect`: `node scripts/check-connect-window.mjs`
 - `lint`: `eslint src`
 
 ### Settings (`server/config.mjs`)
@@ -161,6 +165,7 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 
 Details:
 
+- **Time limit.** Each try of a Truto call stops after 20 seconds (`callTimeoutMs`). That counts as a network error after the request left (section 6), with the details "Could not reach Truto for {METHOD} {path}: no answer within 20 s"; it is never tried again. For the note write, the `unconfirmed` sentence says "Truto didn't answer in time" in place of "the connection to Truto dropped".
 - **Caps.** Contacts, customers and invoices each stop at 1,000 records. When a list reaches the cap, the screens say "Showing the first 1,000 HubSpot contacts, so the totals may miss some."
 - **HubSpot asks.** HubSpot returns only email, first and last name unless the call names more properties, so name them all.
 - **Reminder notes.** Read notes only for contacts of customers who owe money. Take each contact's 5 newest note ids (a longer id is newer; among equal lengths, the larger string), read them with `POST /proxy/notes-batch-read`, 100 ids per call, and keep only notes whose text starts with "Payment reminder sent on". Strip HTML from the note body before showing it. Take `results` from the answer, or the answer itself when it is a list; any other shape counts as a failed batch. When Truto itself refuses the batch read (400 or 404 without `truto_is_remote_error`, for example an environment whose HubSpot has no `notes-batch-read`), read each note with `GET /proxy/notes/{note_id}`, 4 at a time.
@@ -233,6 +238,22 @@ The app's own answers:
 | any other `/api/*` | 404 `{ error: "Not found" }`. |
 | `POST /webhooks/truto` | Section 9. |
 
+`GET /api/collections` answers this shape. Money is in numbers, `owed`, `overdue` and `score` in the home currency; dates are `YYYY-MM-DD`, reminder times ISO. Customers come sorted by `owed`, largest first.
+
+```
+{ today, business, currency (home, or null), summary: { outstanding, overdue, customers },
+  ageing: [{ key, label, amount, invoices }], trend: { points: [{ date, amount }], change },
+  otherCurrencies: [{ currency, outstanding, invoices }], unconverted: [{ currency, outstanding, invoices }],
+  chaseFirst: [customer id], leftOut: [{ email, customers: [name] }], capped: ["QuickBooks invoices", …],
+  maxRecords: 1000, remindersMissing, invoicesRead (every invoice read, paid ones too),
+  customers: [{ id, name, company, email, phone, currency, balances: [{ currency, owed, overdue }],
+    owed, overdue, openInvoices, oldestDue, daysOverdue, tone ("friendly", "firm" or "final"), score,
+    reminders: [{ id, text, at }], lastReminder, historyUnavailable,
+    contact: { id, name, firstName, email, phone, jobTitle } or null,
+    invoices: [{ id, number, summary, balance, total, issuedDate, dueDate, updatedAt, currency,
+      exchangeRate, homeBalance, homeTotal, daysOverdue, bucket }] }] }
+```
+
 **`/api` answers only on this computer.** Every `/api/*` request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` (any port) gets 403 `{ error: "Chasewell answers /api only on this computer (127.0.0.1 or localhost).", code: "not_local" }`. A tunnel must reach only `/webhooks/truto`.
 
 The servers listen on `127.0.0.1`, never `0.0.0.0`.
@@ -303,7 +324,7 @@ The four ageing colours go from a calm brown to a strong orange (light: `#a68d76
 
 | Screen | Loading | Empty | Error |
 |---|---|---|---|
-| Overview | Skeletons in the shape of the numbers | "No one owes you money." / "Every invoice is paid." | "Couldn't load your collections." with the message and **Try again**; or **Connect your apps** / **Reconnect your apps** with **Go to Connections** |
+| Overview | Skeletons in the shape of the numbers | "No one owes you money." / "Every invoice is paid."; with no invoice read at all (`invoicesRead` 0), "No invoices yet." / "Invoices you send in QuickBooks show here." | "Couldn't load your collections." with the message and **Try again**; or **Connect your apps** / **Reconnect your apps** with **Go to Connections** |
 | Collections | Skeleton rows | Same as Overview; a search with no match says so | Same as Overview |
 | Customer sheet | | "No reminders yet." in the history | A failed reminder shows a toast with the server's message |
 | AI agent | Skeletons | "Connect an app first." with **Go to Connections** | Toasts "Couldn't create the MCP servers" / "Couldn't delete the MCP servers" with the message |
@@ -313,16 +334,20 @@ The four ageing colours go from a calm brown to a strong orange (light: `#a68d76
 - **Collections filters:** a row of chips above the list: "Not yet due", "1–30 days", "31–60 days", "60+ days" (each with its colour dot), then "Reminded", "Not reminded", then "In HubSpot", "Not in HubSpot". A second click on a chip turns it off. A **Clear** button shows while any chip is on. With no match: "No customers match these filters." (or `No customers match "{search}".`) and **Clear filters**. On phones the chips scroll inside their own row, never the page.
 - **Mark as reminded** shows the new note in the history at once, and "Reminded today" on the row. Select several rows with X or the checkboxes, then **Remind selected** (bulk remind, section 8). A dialog "Reminders noted" says "{n} noted in HubSpot, {n} skipped, {n} failed." and lists each customer: "Noted in HubSpot", "Skipped: {reason}" or "Failed: {message}".
 - **AI agent:** "Read only · HubSpot, QuickBooks Online · Expires in 7 days". After **Create MCP servers**: "Each link is shown once. Expires on {date}." and tabs for Claude Code and Cursor, each with a copy button. **Delete MCP servers** asks first: "Delete Chasewell's MCP servers? Agents using them stop working."
-- **Connections:** a drawing of Chasewell → Truto → each app; a solid line with moving dots when Active, dashed when not. A list with each app, its status (Active, Reconnect, Not connected), **Disconnect** whenever the app has an account (whatever its status), and **Connect** or **Reconnect** when it is not Active. **Disconnect** asks first: "Disconnect {App}?" with "Chasewell stops reading it. Your {App} data isn't deleted. You can connect again any time, with the same or a different account." On yes, toast "Disconnected {App}" and read everything again; an error shows a "Couldn't disconnect" toast with the message. While any Connect, Reconnect or Disconnect runs, every one of these buttons is off. On a phone the row's buttons stack on the right. While an app needs reconnecting, every other page shows a banner with **Reconnect**.
-- **Under the hood** (U): a drawer at the bottom, 40% of the screen high. For the current page's routes, it shows each request and its Truto calls: method, path, query, account, status, time, whether it was a retry or idempotent, the record count and one sample record. Hide every value whose key looks secret (token, secret, password, key, signature, authorization, cookie, credential, url, code, refresh, bearer) and every value that looks like an MCP URL, a `trtmcp_` or `trtlnk_` token, or a bearer header.
+- **Connections:** a drawing of Chasewell → Truto → each app; a solid line with moving dots when Active, dashed when not. A list with each app, its status (Active, Reconnect, Not connected), **Disconnect** whenever the app has an account (whatever its status), and **Connect** or **Reconnect** when it is not Active. **Disconnect** asks first: "Disconnect {App}?" with "Chasewell stops reading it. Your {App} data isn't deleted. You can connect again any time, with the same or a different account." On yes, toast "Disconnected {App}" and read everything again; the keyboard then goes to the row's **Connect**. An error shows a "Couldn't disconnect" toast with the message, and the keyboard goes back to **Disconnect**. While any Connect, Reconnect or Disconnect runs, every one of these buttons is off, so only one Truto Link window opens at a time. On a phone the row's buttons stack on the right. While an app needs reconnecting, every other page shows a banner with **Reconnect**.
+- **Truto Link's window** is the SDK's `iframe#truto-link-iframe`. When it opens, give it the keyboard (`focus()` it). The SDK gives it no z-index, so the page's own layers can cover it, and in the dark theme the browser draws it dark. In CSS give it `z-index: 2147483646` and `color-scheme: light`, and render the toaster in `document.body` with `z-index: 2147483647`, so a toast shows above the window.
+- **Under the hood** (U): a drawer at the bottom, 40% of the screen high. For the current page's routes, it shows each request and its Truto calls: method, path, query, account, status, time, whether it was a retry or idempotent, the record count and one sample record. Hide every value whose key looks secret (token, secret, password, key, signature, authorization, cookie, credential, url, code, refresh, bearer) and every value that looks like an MCP URL, a `trtmcp_` or `trtlnk_` token, or a bearer header. A list's count reads "1 Truto call", "3 connected accounts", or "no connected accounts yet", never "0 connected accounts".
+- **Make this for yourself** (`/make-this-for-yourself`, at the bottom of the sidebar and in ⌘K): "Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.", a **Copy prompt** button ("Copied" after), and this file shown as formatted text (import it with `?raw`; never run HTML from it). Each `- [ ]` line is a list item with its checkbox. When the browser refuses the clipboard, show the whole file selected in a read-only box labelled "Press ⌘ C to copy the prompt" (Ctrl off a Mac), with the keyboard in it.
+- **Collections search** filters on `useDeferredValue` of the box, so typing stays quick with 5,000 customers. Rows glide to a new order only when there are 50 or fewer.
+- **The customer sheet** is `?customer=<id>` on Collections. Opening it from the list adds one step to the browser's history; J and K move to the next customer by replacing that step; closing goes back over it. So Back closes the sheet, and never reopens one you closed. When it closes, the keyboard goes back to the row of the customer shown last.
 
 ### Keyboard shortcuts
 
-One list drives the handlers, the tooltips and the shortcut sheet (?), so no shortcut is shown that does not work. Single keys do nothing while typing or while a dialog owns the keyboard.
+One list drives the handlers, the tooltips and the shortcut sheet (?), so no shortcut is shown that does not work. Single keys do nothing while typing or while a dialog owns the keyboard. A focused checkbox, radio or button is not typing. Enter and Space on a focused button, link or checkbox press it, and no shortcut takes them. While Truto Link's window is open, no shortcut works, ⌘K included.
 
 | Keys | Action |
 |---|---|
-| ⌘K or Ctrl K | Command menu: pages, customers, actions on the open customer, Create MCP servers, theme, Under the hood, shortcuts |
+| ⌘K or Ctrl K | Command menu ("Type a command or search…"): actions on the open customer, pages, Create MCP servers, theme, Under the hood, shortcuts, then the "Customers" group last, so a command that matches comes before customers who match. Choosing a customer opens `/collections?customer=<id>`. |
 | ? | Show every shortcut |
 | J / K | Next / previous customer |
 | Enter | Open the customer |
@@ -366,7 +391,8 @@ Demo mode starts the stand-in with the sample data and the server with `demo: tr
 ### Tests to write
 
 - Server: each route above, each error row of section 6, paging until `next_cursor` is null, the caps, the idempotency keys, the `/api` Host check, the webhook signature (good, bad, missing secret, not JSON, repeat), and that no answer or log holds the token or an MCP URL.
-- Pages: each screen's states, the shortcuts, bulk remind, Under the hood hiding secrets, and colour contrast in both themes.
+- Pages: each screen's states, the shortcuts, bulk remind, Under the hood hiding secrets, and colour contrast in both themes. The pages call the server only through one object, `export const api` in `src/lib/api.ts`, with `accounts()`, `collections(fresh)`, `linkToken(accountId?)`, `disconnect(accountId)`, `demoConnect(integration)`, `markReminded(customerId)`, `createMcp()`, `deleteMcp()` and `underTheHood()`, and `export class ApiError`, made as `new ApiError(status, message, code, details)`. Page tests stub its methods.
+- `npm run check:connect` (`scripts/check-connect-window.mjs`): starts the stand-in with no accounts and `startDev` on free ports, opens `/connections` in headless Chromium (playwright-core, with `CHROME` or a Chrome it finds), answers `https://app.truto.one/**` with a plain stand-in page, and clicks the first **Connect**. It passes when the element at the middle of the screen is `#truto-link-iframe`, and a toast shown then is above it, in Dark, Light, and Match the system with the system dark and light.
 
 ## 12. Security
 
