@@ -194,7 +194,7 @@ Details:
 
 The server answers the browser with `{ error, code, details }` (502 for a failed Truto call, with `truto_status`). `error` is one plain sentence: whose side the problem is on and what to do. `details` is the raw text, "Truto answered {status} to {METHOD} {path}: {detail}" (the JSON body's `message`, else its `error`, else the body as text), or "Could not reach Truto for {METHOD} {path}: {reason}". The page shows `error`, and `details` behind **Show details**. Neither ever holds the token, a link token or an MCP URL.
 
-An error is the connected app's when Truto's body has `truto_is_remote_error: true`; `{App}` below is the app of the account the call was for (HubSpot, QuickBooks Online).
+An error is the connected app's when Truto's body has `truto_is_remote_error: true`; `{App}` below is the app of the account the call was for, always written "HubSpot" or "QuickBooks Online" (never Truto's own label, which can say "QuickBooks"). Every app name the screens show uses these two names too.
 
 | Truto answers | What the server does | What the screen shows (`code`) |
 |---|---|---|
