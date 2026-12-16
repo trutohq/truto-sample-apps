@@ -90,7 +90,9 @@ vite.config.ts      React, Tailwind, alias @ → ./src, proxy /api and /webhooks
 vitest.config.ts    jsdom, src/**/*.test.{ts,tsx}
 server/
   main.mjs          npm start: serves dist/ and the API on 127.0.0.1:PORT
-  app.mjs           createApp({ config, fetchImpl, sleep, now, log, distDir, callTimeoutMs }): returns the Hono app with every route
+  app.mjs           createApp({ config, fetchImpl, sleep, now, log, distDir, callTimeoutMs }): returns the Hono app with every route.
+                    Defaults: fetchImpl = fetch, sleep = setTimeout as a promise, now = () => Date.now()
+                    (a number, in ms), log = console.log (one function, called with one line of text)
   config.mjs        reads .env into config: { token, apiUrl, tenantId, businessName, webhookSecret, dataFile, port }
   truto.mjs         the Truto client: Bearer, JSON, paging, 429 retry, errors
   hubspot.mjs       contacts and reminder notes
@@ -165,7 +167,7 @@ Base URL `https://api.truto.one`. Every call sends `Authorization: Bearer <token
 
 Details:
 
-- **Time limit.** Each try of a Truto call stops after 20 seconds (`callTimeoutMs`). That counts as a network error after the request left (section 6), with the details "Could not reach Truto for {METHOD} {path}: no answer within 20 s"; it is never tried again. For the note write, the `unconfirmed` sentence says "Truto didn't answer in time" in place of "the connection to Truto dropped".
+- **Time limit.** Each try of a Truto call stops after 20 seconds (`callTimeoutMs`). The call fails at once as a network error after the request left (section 6), with the details "Could not reach Truto for {METHOD} {path}: no answer within 20 s" (the limit in seconds: "0.2 s" for 200 ms). It is never tried again, not even a read. For the note write, the `unconfirmed` sentence says "Truto didn't answer in time" in place of "the connection to Truto dropped".
 - **Caps.** Contacts, customers and invoices each stop at 1,000 records. When a list reaches the cap, the screens say "Showing the first 1,000 HubSpot contacts, so the totals may miss some."
 - **HubSpot asks.** HubSpot returns only email, first and last name unless the call names more properties, so name them all.
 - **Reminder notes.** Read notes only for contacts of customers who owe money. Take each contact's 5 newest note ids (a longer id is newer; among equal lengths, the larger string), read them with `POST /proxy/notes-batch-read`, 100 ids per call, and keep only notes whose text starts with "Payment reminder sent on". Strip HTML from the note body before showing it. Take `results` from the answer, or the answer itself when it is a list; any other shape counts as a failed batch. When Truto itself refuses the batch read (400 or 404 without `truto_is_remote_error`, for example an environment whose HubSpot has no `notes-batch-read`), read each note with `GET /proxy/notes/{note_id}`, 4 at a time.
@@ -180,9 +182,10 @@ Details:
   ```
 
   For several invoices: "Payment reminder sent on 11 Dec 2026 for invoices #1015 (954.75 USD), #1016 (67500 JPY)". Each amount is a plain number with its currency's own decimals (none for yen), then the invoice's currency code. The history reads older notes without a code in the customer's currency.
-- **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a click whose write failed, the next click adds `-r1`, then `-r2`, … to the key, or it gets the old error.
+- **Idempotency key of the note.** `chasewell-reminder-` plus the first 40 hex characters of SHA-256 of `contactId|YYYY-MM-DD|invoiceId:balance|...`. Why: a double click, or a retry after a timeout, writes one note, not two. Truto keeps an error answer under its key for 24 hours too, so after a click whose write failed, the next click adds `-r1`, then `-r2`, … to the key, or it gets the old error. Before it sends a `-r` key, it reads the contact and its notes again: a failed write may still have written the note, and then that note is the answer.
+- **One reminder per contact per day.** When the customer already has a reminder note dated today (UTC), answer with that note and write nothing. A second click for the same contact and day while the first still writes waits for it and gets the same answer. A note's `at` is HubSpot's `hs_timestamp` as HubSpot gave it.
 - **The 429 retry inside one click.** Only a 429 without `truto_error_code` is retried with a new key: the key with `-retry1`, then `-retry2`, added (for example `chasewell-reminder-…-retry1`, or `chasewell-reminder-…-r1-retry1` on a later click). No other retry of a write changes the key (section 6).
-- **MCP servers.** Before you create, list the account's servers and delete each one named `chasewell`, so Create twice replaces them and they never pile up against the plan's limit (3 per account on the Free plan). `expires_at` is 7 days from now, as ISO time. Leave servers with other names alone.
+- **MCP servers.** Create replaces the servers named `chasewell`, so they never pile up against the plan's limit (3 per account on the Free plan), and the agent is never left without a working address. For each account: list its servers, then create the new one. Delete the old `chasewell` ones only after every account has its new server. When a create fails, delete the new servers this click made, keep the old ones, and fail. When Truto refuses a create with 400 "Maximum of N tokens allowed per integrated account", delete that account's old `chasewell` servers and create once more; if it had none, answer 409 `mcp_limit`: "{App} already has as many MCP servers as Truto allows on one connection, and the others were not made by Chasewell. Delete some in the Truto dashboard, or ask Truto to raise the limit." (Truto's message in the details). `expires_at` is 7 days from now, as ISO time. Leave servers with other names alone. A second Create while one runs (two tabs, a double click) waits for it and gets the same answer; a Delete while one runs waits for it, then deletes.
 - **Invoices.** `DueDate` falls back to `TxnDate`. `CurrencyRef.value` falls back to `USD`. An invoice is open when `Balance` > 0. `ExchangeRate`, `HomeBalance` and `HomeTotalAmt` are there only when QuickBooks has multicurrency on (see Money in section 8).
 - **What an invoice was for.** Read the `Line` items of type `SalesItemLineDetail`, `GroupLineDetail` and `DescriptionOnly`. One or two items: "a and b". More: "a, b and 3 more". Cut each item at 60 characters.
 
@@ -215,7 +218,7 @@ Before it opens the window, the page checks that Truto Link's page answers (a `n
 
 The app's own answers:
 
-- 409 `not_connected`: "Connect HubSpot and QuickBooks Online to see who owes you money." The page shows **Connect your apps** and a **Go to Connections** button.
+- 409 `not_connected`: "Connect HubSpot and QuickBooks Online to see who owes you money.", naming only the apps not connected ("Connect QuickBooks Online to see …"). The page shows **Connect your apps** and a **Go to Connections** button.
 - 409 `needs_reconnect`: "Reconnect HubSpot to load your collections." The page shows **Reconnect your apps**. An account is "reconnect" when Truto says `needs_reauth`, or after an `authentication_error` or `stale` event.
 - 404 `not_found` on a reminder: "This customer no longer owes money, or is not in QuickBooks."
 - 409 `no_contact`: "This customer has no HubSpot contact with the same email, so there is nowhere to write the note."
@@ -226,8 +229,8 @@ The app's own answers:
 
 | Route | Answer |
 |---|---|
-| `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time: Truto is the source of truth, webhooks keep the store current in between. |
-| `POST /api/link-token` | Body `{}` or `{ integrated_account_id }`. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
+| `GET /api/accounts` | `{ workspace: { name, tenantId, demo }, apps: [{ integration, label, description, account: { id, status } or null }] }`. Reads `GET /integrated-account` each time and writes each account to the store: Truto is the source of truth, webhooks keep the store current in between. Every route that reads the accounts does the same. |
+| `POST /api/link-token` | No body, `{}`, or `{ integrated_account_id }`. A body that is not a JSON object, or an id that is not a non-empty string, gets 400 `bad_request` and no Truto call. Checks the account is the tenant's (else 404). Answers `{ link_token }`. |
 | `DELETE /api/accounts/:id` | Checks the account is the tenant's (else 404 `not_found`, and nothing is sent to Truto). Deletes it with `DELETE /integrated-account/{id}`, forgets it in the store, and drops the kept collections, so the next read uses the account connected next. Answers `{ disconnected: id }`. |
 | `POST /api/demo/connect` | Only under `npm run demo` (else 404). Body `{ integration }`, `hubspot` or `quickbooks` (else 400). Puts the app's sample account back in the stand-in. Answers `{ connected }`. |
 | `GET /api/collections` | Section 8's data, with `remindersMissing` (customers whose reminder history did not load), and `Cache-Control: no-store`. Reads `GET /integrated-account` each time, and answers from the last read for 60 seconds while the accounts are the same, so moving between pages does not read every list again. `?fresh=1` (the **Refresh** button) always reads again, and so does the read after a webhook. The page shows the last data at once and reads again behind it. |
@@ -282,11 +285,11 @@ MCP snippets:
 
 ## 9. Webhooks
 
-- Refuse a body over 1 MB with 413 `{ error: "The body is too large" }` before you read it: anyone who finds the tunnel's address can post here.
+- Refuse a body over 1 MB (1,000,000 bytes) with 413 `{ error: "The body is too large" }` before you read it or check its signature: anyone who finds the tunnel's address can post here.
 - Read the raw body first. Check `X-Truto-Signature`, which is `format=sha256,v=<signature>`: the signature is the URL-safe Base64 (no padding) of HMAC-SHA256 of the raw body with the webhook secret. Compare in constant time (`timingSafeEqual`). On a mismatch, or with no secret set, answer 401 `{ error: "Invalid signature" }`. Then parse JSON, or answer 400 `{ error: "The body is not JSON" }`. A body that is not an object with a string `id` gets 400 `{ error: "The body is not a Truto event" }`.
 - The body is `{ "id": "<event id>", "event": "integrated_account:active", "payload": { "id": "<account id>", "tenant_id": "<tenant>", "integration": { "name": "hubspot", "label": "HubSpot" }, ... } }`, the same account shape as `GET /integrated-account`. The integration names are `hubspot` and `quickbooks`.
 - Drop a repeat delivery of the same event `id` (keep the last 500 ids).
-- `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant.
+- `integrated_account:active` and `:reactivated` set the account Active. `:authentication_error` and `:stale` set it to Reconnect. `:deleted` removes it. Ignore other events, and events for another tenant. Answer 200 `{ result }`, where `result` is `active`, `reconnect`, `removed`, `ignored` or `duplicate`.
 - The store is `.data/accounts.json`, written with mode 0600. It keeps `{ id, integration, label, status, updated_at }` per account, and nothing secret.
 
 ## 10. Screens
