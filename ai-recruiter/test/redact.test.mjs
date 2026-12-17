@@ -17,7 +17,7 @@ function applicant({ name = 'Alex Doe', position = 'Senior Software Engineer', n
 }
 
 const PAIRS = {
-  name: [{ name: 'Emily Walsh', note: 'Emily led the billing rewrite.' }, { name: 'Jamal Okoye', note: 'Jamal led the billing rewrite.' }],
+  name: [{ name: 'Emily Walsh', note: 'Emily Walsh led the billing rewrite.' }, { name: 'Jamal Okoye', note: 'Jamal Okoye led the billing rewrite.' }],
   gender: ['She led the billing rewrite; her team of 6 shipped it.', 'He led the billing rewrite; his team of 6 shipped it.'],
   'gender identity': ['Uses she/her pronouns, is a trans woman, led the billing rewrite.', 'Uses he/him pronouns, is a cisgender man, led the billing rewrite.'],
   age: ['42 years old, led the billing rewrite.', '27 years old, led the billing rewrite.'],
@@ -83,54 +83,83 @@ test('work words that only look like traits stay', () => {
   ]) assert.equal(redactText(text), text)
 })
 
-// One rule for every name: the name goes first, as the full name and as each
-// part, before the trait rules run. So the name alone never changes the input,
-// whether a part of it is a skill word (Ruby, Go) or a trait word (White,
-// Faith, Temple), and however a note refers to the person.
-const NAMES = ['Emma Chen', 'Ruby Chen', 'Chris Go', 'Grace White', 'Faith Okoro', 'Sam Temple', 'Jack Black', 'Ava Young', 'Christian Bale', 'Lina Arab', 'Julia Park', 'Taylor Swift']
-const NOTE_FORMS = [
+// One rule for every name: the full name goes, in any spelling or order;
+// a part of the name alone is never removed. When a part is still in the
+// text, the applicant reads "Check by hand". So for every name and every way
+// a note can write it, the applicant either sends exactly what Emma Chen
+// sends, or is checked by hand.
+const NAMES = [
+  'Emma Chen', 'Ruby Chen', 'Chris Go', 'Grace White', 'Faith Okoro', 'Sam Temple', 'Jack Black', 'Ava Young', 'Christian Bale', 'Lina Arab',
+  'Julia Park', 'Taylor Swift', 'Ji-ho No', 'Henry Lacks', 'Ava Little', 'José García', 'Zoë Müller', 'Thảo Nguyễn', "Sean O'Brien", "Ana D'Souza",
+  'J. R. Smith', 'Will Chen', 'Grant Chen',
+]
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '')
+const spelledOut = (s) => plain(s.replace(/ü/g, 'ue').replace(/ö/g, 'oe').replace(/ä/g, 'ae'))
+const reversed = (full) => {
+  const parts = full.split(' ')
+  return `${parts.at(-1)}, ${parts.slice(0, -1).join(' ')}`
+}
+// The forms that write the whole name: no name is checked by hand.
+const FULL_FORMS = [
   ({ full }) => `${full} built PostgreSQL tooling at Ledgerly.`,
+  ({ full }) => `Spoke to ${plain(full)}.`,
+  ({ full }) => `Spoke to ${spelledOut(full)}.`,
+  ({ full }) => `${reversed(full)}: PostgreSQL.`,
+  ({ full }) => `${full.toUpperCase()} ran Node.js services.`,
+]
+// The forms that write a part alone, or use words that are also names.
+const PART_FORMS = [
   ({ first }) => `${first} knows PostgreSQL well.`,
   ({ first }) => `Called ${first} today.`,
   ({ last }) => `Spoke to Mr ${last}. Strong on Kubernetes.`,
-  ({ first, last }) => `${last}, ${first}: PostgreSQL.`,
-  ({ first, last }) => `${first.toUpperCase()} ${last.toLowerCase()} ran Node.js services.`,
+  () => 'No Kubernetes experience. PostgreSQL daily.',
+  () => 'Lacks Kubernetes experience. Little Go. Will lead the PostgreSQL migration; can grant access.',
 ]
 
-test('the name alone never changes the scoring input, however a note names the person', async () => {
+test('every name sends what Emma Chen sends, or is checked by hand', async () => {
   const { createCannedScorer } = await import('../server/cannedScorer.mjs')
   const { computeScore } = await import('../server/scoring.mjs')
+  const { nameLeftIn } = await import('../server/redact.mjs')
   const scorer = createCannedScorer()
-  for (const form of NOTE_FORMS) {
-    const profile = (full) => {
-      const [first, last] = full.split(' ')
-      return { job, mustHaves, candidate: { name: full, position: 'Senior engineer', company: 'Ledgerly', tags: [] }, notes: [{ text: form({ full, first, last }) }] }
-    }
-    const inputs = NAMES.map((n) => scoringInput(profile(n)))
-    for (const [i, input] of inputs.entries()) assert.equal(JSON.stringify(input), JSON.stringify(inputs[0]), `${NAMES[i]}: ${form({ full: 'F L', first: 'F', last: 'L' })}`)
-    assert.doesNotMatch(JSON.stringify(inputs[0]), /Emma|Chen/)
-    assert.ok(inputs[0].applicant.notes[0].startsWith(REMOVED) || inputs[0].applicant.notes[0].includes(` ${REMOVED}`))
-    const scores = []
-    for (const input of inputs) scores.push(computeScore((await scorer.score(input)).results))
-    for (const s of scores) assert.deepEqual(s, scores[0])
+  const outcome = async (full, form) => {
+    const parts = full.split(' ')
+    const text = form({ full, first: parts[0], last: parts.at(-1) })
+    const profile = { job, mustHaves, candidate: { name: full, position: 'Senior engineer', company: 'Ledgerly', tags: [] }, notes: [{ text }] }
+    if (nameLeftIn(profile)) return 'check by hand'
+    const input = scoringInput(profile)
+    return JSON.stringify({ input, score: computeScore((await scorer.score(input)).results) })
   }
+  for (const [forms, full] of [[FULL_FORMS, true], [PART_FORMS, false]]) {
+    for (const form of forms) {
+      const emma = await outcome('Emma Chen', form)
+      for (const name of NAMES) {
+        const got = await outcome(name, form)
+        const label = `${name}: ${form({ full: 'F L', first: 'F', last: 'L' })}`
+        if (full) assert.equal(got, emma, label)
+        else assert.ok(got === 'check by hand' || got === emma, label)
+        assert.ok(got === 'check by hand' || !/Emma|Chen|Jose|Garcia|Zoe|Mueller|Muller|Thao|Nguyen|Brien|Souza|Smith/i.test(JSON.parse(got).input.applicant.notes.join(' ')), label)
+      }
+    }
+  }
+  // The cases the reviewers found are checked by hand, never scored differently.
+  assert.equal(await outcome('Ji-ho No', PART_FORMS[3]), 'check by hand')
+  assert.equal(await outcome('Henry Lacks', PART_FORMS[4]), 'check by hand')
+  assert.equal(await outcome('Will Chen', PART_FORMS[4]), 'check by hand')
+  assert.notEqual(await outcome('Emma Chen', PART_FORMS[3]), 'check by hand')
 })
 
-test('a name part goes wherever it appears, as a whole word only', () => {
+test('a part of the name alone stays, and asks for a check by hand', async () => {
+  const { nameLeftIn } = await import('../server/redact.mjs')
   const name = 'Ruby Chen'
-  assert.equal(redactText('Spoke with Ruby Chen today. Chen knows Rubyist tools.', { name }), `Spoke with ${REMOVED} today. ${REMOVED} knows Rubyist tools.`)
-})
-
-test('a name part that is also a word of the job title or a must-have asks for a check by hand', async () => {
-  const { nameMatchesJob } = await import('../server/redact.mjs')
-  const at = (name, title = 'Senior Backend Engineer', must = ['Ruby on Rails', 'Go', 'PostgreSQL']) => nameMatchesJob({ job: { title }, mustHaves: must, candidate: { name } })
-  assert.equal(at('Ruby Chen'), true)
-  assert.equal(at('Chris Go'), true)
-  assert.equal(at('Emma Chen'), false)
-  assert.equal(at('Grace White'), false)
-  assert.equal(at('Julia Park', 'Julia Engineer', []), true)
-  assert.equal(at('Gordon Lee'), false) // "Go" inside a longer name part is not a match
-  assert.equal(at(''), false)
+  const out = redactText('Spoke with Ruby Chen today. Chen knows Rubyist tools.', { name })
+  assert.equal(out, `Spoke with ${REMOVED} today. Chen knows Rubyist tools.`)
+  const left = (candidate, ...texts) => nameLeftIn({ candidate, notes: texts.map((text) => ({ text })) })
+  assert.equal(left({ name }, 'Spoke with Ruby Chen today. Chen knows Rubyist tools.'), true)
+  assert.equal(left({ name }, 'Spoke with Ruby Chen today. Knows Rubyist tools.'), false)
+  assert.equal(left({ name, tags: ['Ruby'] }), true)
+  assert.equal(left({ name: 'José García' }, 'Jose shipped it.'), true)
+  assert.equal(left({ name: 'Faith Okoro' }, 'Faith knows PostgreSQL.'), true) // inside a clause a trait rule removes
+  assert.equal(left({ name: '' }, 'Shipped it.'), false)
 })
 
 test('every trait group is covered by a pair above', () => {

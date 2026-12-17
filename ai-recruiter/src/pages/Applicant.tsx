@@ -62,14 +62,14 @@ function Score({ data, id }: { data: ApplicationResponse; id: string }) {
         <h3 className="font-semibold">Score</h3>
         {s &&
           (s.checkByHand ? (
-            <span>Check by hand: the name matches a word of this job</span>
+            <span>Check by hand: the profile uses the applicant's name</span>
           ) : s.score === null ? (
             <span>Not enough to score</span>
           ) : (
             <span>{s.score}/10 · Suggests {RECOMMENDATION_LABEL[s.recommendation]}</span>
           ))}
         {s && !s.checkByHand && <span className="text-gray-600">by {s.by}</span>}
-        {data.mustHaves.length > 0 && (
+        {data.mustHaves.length > 0 && !s?.checkByHand && (
           <button type="button" className="ml-auto rounded border border-gray-400 px-3 py-1" disabled={again.isPending} onClick={() => again.mutate()}>
             {again.isPending ? 'Scoring…' : s ? 'Score again' : 'Score'}
           </button>
@@ -85,7 +85,7 @@ function Score({ data, id }: { data: ApplicationResponse; id: string }) {
         </Empty>
       )}
       {again.isError && <ErrorBox error={again.error} />}
-      {s && (
+      {s && !s.checkByHand && (
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead>

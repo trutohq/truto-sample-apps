@@ -15,7 +15,7 @@ import { ATS_PROVIDERS } from './ats/index.mjs'
 import { readBusy } from './calendar.mjs'
 import { createCannedScorer } from './cannedScorer.mjs'
 import { plainError } from './plainError.mjs'
-import { nameMatchesJob, scoringInput } from './redact.mjs'
+import { nameLeftIn, scoringInput } from './redact.mjs'
 import { AiError, computeScore, createClaudeScorer, plainAiError, rankApplicants } from './scoring.mjs'
 import { LENGTHS, searchWindow, suggestSlots, validTimeZone } from './slots.mjs'
 import { createStore } from './store.mjs'
@@ -195,10 +195,11 @@ export function createApp({ config, fetchImpl = fetch, anthropicFetch, scorer, s
     const saved = await store.score(accountId, application.id)
     if (saved && saved.hash === hash && saved.scorer === scoring.kind) return { entry: saved, reused: true }
     const entry = { hash, mustHavesHash: sha(mustHaves), scorer: scoring.kind, at: new Date(now()).toISOString() }
-    // A name part that is also a word of the job (Ruby, Go): the profile can't
-    // be read without the name changing it, so nothing is scored.
-    if (nameMatchesJob({ job, mustHaves, candidate })) {
-      const results = mustHaves.map((mustHave) => ({ mustHave, result: 'no_evidence', reason: 'Not scored: the applicant\'s name is also a word of this job.' }))
+    // The profile still holds a part of the name (a first name alone, or a
+    // name that is also a word such as Ruby, Will or No): removing it could
+    // change the meaning, so nothing is scored.
+    if (nameLeftIn({ candidate, notes })) {
+      const results = mustHaves.map((mustHave) => ({ mustHave, result: 'no_evidence', reason: 'Not scored: the profile uses the applicant\'s name.' }))
       return { entry: { ...entry, results, by: 'nobody', checkByHand: true }, reused: false }
     }
     const { results, by } = await scoring.score(input)

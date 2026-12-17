@@ -23,6 +23,7 @@
 // tells Claude to ignore any trait that gets through. Work words that only
 // look like traits stay: white-box, black-hat, Temple University.
 export const REMOVED = '[removed]'
+const MAX_NOTES = 20
 
 const words = (list) => list.map((w) => w.trim()).filter(Boolean)
 
@@ -124,40 +125,51 @@ const CLAUSE_PATTERNS = [
 // inside a word (Node.js) does not end one.
 const CLAUSE_END = /(\.(?=\s|$)|[;!?,()\n/]|\s[-–—]\s)/
 
-// The applicant's own name: the full name, then each part of it, as whole
-// words wherever it appears ("Chen, Ruby" and "Mr Go" too). This runs before
-// the trait rules, so a name part that is also a trait word (White, Faith,
-// Temple) never removes the clause around it.
-//
-// A name part that is also a word of the job title or a must-have (Ruby, Go,
-// Swift) can't be told apart from the skill. Such an applicant is not
-// scored at all: see nameMatchesJob.
-const wordsOf = (texts) =>
-  new Set(
-    texts
-      .flatMap((t) => String(t || '').toLowerCase().split(/[^\p{L}\p{N}+#]+/u))
-      .filter(Boolean),
-  )
+// The applicant's own name. Text is folded first (accents off, "José" reads
+// "Jose"), for every applicant alike. Then the full name goes as one piece,
+// in either order ("Sean O'Brien", "J. R. Smith", "Chen, Emma", also
+// "Mueller" for "Müller"). Parts of the name alone are never removed: "Will",
+// "No" or "Faith" can be ordinary words, and taking them out would change the
+// meaning. When a part of the name is still in the text after this, the
+// applicant is not scored and reads "Check by hand" (see nameLeftIn).
+export const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
 
-const nameParts = (name) =>
-  String(name || '')
-    .split(/[\s,.'’-]+/)
-    .filter((p) => p.length >= 2)
+const SPELLED_OUT = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }
+const spellings = (name) =>
+  [...new Set([fold(name), fold(String(name || '').replace(/[äöüÄÖÜß]/g, (c) => SPELLED_OUT[c]))])]
+const partsOf = (name) => name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+const NOT_WORD_BEFORE = '(?<![\\p{L}\\p{N}])'
+const NOT_WORD_AFTER = '(?![\\p{L}\\p{N}])'
 
-function nameRules(name) {
-  const parts = nameParts(name)
-  if (!parts.length) return []
-  return [
-    new RegExp(`(?<![\\p{L}\\p{N}])${parts.map(escape).join('[\\s.\'’-]+')}(?![\\p{L}\\p{N}])`, 'giu'),
-    new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'giu'),
-  ]
+function fullNameRules(name) {
+  return spellings(name).flatMap((spelling) => {
+    const parts = partsOf(spelling)
+    if (!parts.length) return []
+    // Last, first: the last word of the name ("O'Brien") moves to the front whole.
+    const words = spelling.split(/[\s,]+/).filter((w) => partsOf(w).length)
+    const last = partsOf(words.at(-1) || '')
+    const orders = words.length > 1 ? [parts, [...last, ...parts.slice(0, parts.length - last.length)]] : [parts]
+    // An initial's own dot goes with it ("Smith, J. R.: …"), but not a full stop.
+    const dot = (o) => (o.at(-1).length === 1 ? '(?:\\.(?=[,:;)]))?' : '')
+    return orders.map((o) => new RegExp(`${NOT_WORD_BEFORE}${o.map(escape).join("[\\s.,'’-]+")}${NOT_WORD_AFTER}${dot(o)}`, 'giu'))
+  })
 }
 
-// True when a part of the applicant's name is also a word of the job title
-// or the must-haves. The app then asks for a check by hand.
-export function nameMatchesJob({ job, mustHaves = [], candidate }) {
-  const jobWords = wordsOf([job?.title, ...mustHaves])
-  return nameParts(candidate?.name).some((p) => jobWords.has(p.toLowerCase()))
+// True when the profile (position, company, tags, notes) still holds a part
+// of the name, initials too, once the full name is out. It reads the
+// text before any other rule, so a part inside a removed clause counts too.
+// The app then asks for a check by hand.
+export function nameLeftIn({ candidate, notes = [] }) {
+  const name = candidate?.name
+  const parts = [...new Set(spellings(name).flatMap(partsOf))]
+  if (!parts.length) return false
+  const rule = new RegExp(`${NOT_WORD_BEFORE}(?:${parts.map(escape).join('|')})${NOT_WORD_AFTER}`, 'iu')
+  const texts = [candidate?.position, candidate?.company, ...(candidate?.tags || []), ...notes.slice(0, MAX_NOTES).map((n) => n?.text)]
+  return texts.some((t) => {
+    let out = fold(t)
+    for (const full of fullNameRules(name)) out = out.replace(full, REMOVED)
+    return rule.test(out)
+  })
 }
 
 const hasTrait = (clause) => {
@@ -169,7 +181,8 @@ export function redactText(text, { name } = {}) {
   let out = String(text || '')
   // Contact details first, so a link's dots and slashes don't split clauses.
   for (const pattern of WORD_PATTERNS.slice(0, 4)) out = out.replace(pattern, REMOVED)
-  for (const rule of nameRules(name)) out = out.replace(rule, REMOVED)
+  out = fold(out)
+  for (const rule of fullNameRules(name)) out = out.replace(rule, REMOVED)
   out = out
     .split(CLAUSE_END)
     .map((part, i) => (i % 2 === 0 && hasTrait(part) ? `${part.match(/^\s*/)[0]}${REMOVED}` : part))
@@ -183,7 +196,6 @@ export function redactText(text, { name } = {}) {
 }
 
 const MAX_NOTE_CHARS = 2000
-const MAX_NOTES = 20
 
 // The only object scoring reads. Its JSON is what the model sees, and its
 // hash is the score cache's key.

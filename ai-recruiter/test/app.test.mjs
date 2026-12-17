@@ -350,8 +350,13 @@ describe('when Claude fails', () => {
   })
 })
 
-describe('a name that is also a word of the job', () => {
+describe("a profile that uses the applicant's name", () => {
   test('is not scored: the applicant reads "Check by hand", after every scored applicant', async () => {
+    const accounts = (await import('./seed.mjs')).seedAccounts()
+    const data = accounts[0].data
+    const candidate = data.candidates.find((c) => c.id === 'cand-002')
+    const first = candidate.name.split(' ')[0]
+    data.notes.push({ id: 'note-first-name', candidateId: 'cand-002', content: `<p>${first} knows PostgreSQL well.</p>`, createdAt: new Date().toISOString() })
     const seen = []
     const scorer = {
       kind: 'claude',
@@ -361,10 +366,8 @@ describe('a name that is also a word of the job', () => {
         return { results: input.mustHaves.map((m) => ({ mustHave: m, result: 'met', reason: 'ok' })), by: 'Claude' }
       },
     }
-    await withApp({ app: { scorer } }, async (t) => {
+    await withApp({ fake: { accounts }, app: { scorer } }, async (t) => {
       const { json: detail } = await t.call('GET', '/api/applications/app-002')
-      const first = detail.candidate.name.split(' ')[0]
-      await t.call('PUT', `/api/jobs/${detail.job.id}/must-haves`, { mustHaves: ['PostgreSQL', `${first} experience`] })
       const r = await t.call('POST', '/api/applications/app-002/score', {})
       assert.equal(r.status, 200)
       assert.equal(r.json.score.checkByHand, true)
@@ -377,7 +380,7 @@ describe('a name that is also a word of the job', () => {
       assert.equal(row.score.checkByHand, true)
       const last = json.applicants.findLastIndex((a) => a.score && a.score.score !== null)
       assert.ok(json.applicants.indexOf(row) > last)
-      assert.ok(seen.length > 0 && seen.every((i) => !JSON.stringify(i.applicant).includes(first)))
+      assert.ok(seen.length > 0 && seen.every((i) => !JSON.stringify(i).includes(first)))
     })
   })
 })

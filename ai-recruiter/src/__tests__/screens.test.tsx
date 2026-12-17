@@ -170,7 +170,7 @@ describe('Applicants', () => {
     expect(within(row).getAllByRole('cell')[3].textContent).toBe('4 not shown')
   })
 
-  test('a name that matches a word of the job reads "Check by hand", with no number or counts', async () => {
+  test('an applicant to check by hand reads "Check by hand", with no number or counts', async () => {
     const clash = { id: 'app-4', name: 'Ruby Lee', stage: 'Application review', appliedAt: '2026-12-04T09:00:00.000Z', score: { score: null, checkByHand: true, recommendation: 'maybe' as const, met: 0, partly: 0, notMet: 0, noEvidence: 4 } }
     serve({ 'GET /api/accounts': accounts, 'GET /api/jobs/job-backend': job({ applicants: [...job().applicants.slice(0, 2), clash] }) })
     open('/jobs/job-backend')
@@ -263,12 +263,14 @@ describe('Applicant', () => {
     expect(screen.queryByText(/\/10/)).toBeNull()
   })
 
-  test('an applicant whose name matches a word of the job reads "Check by hand"', async () => {
+  test('an applicant whose profile uses their name reads "Check by hand", with no results or Score again', async () => {
     const clash: FullScore = { ...fullScore, score: null, checkByHand: true, met: 0, notMet: 0, noEvidence: 4, by: 'nobody', results: fullScore.results.map((r) => ({ ...r, result: 'no_evidence' })) }
     serve({ 'GET /api/accounts': accounts, 'GET /api/applications/app-2': application({ score: clash }) })
     open('/applications/app-2')
-    expect(await screen.findByText('Check by hand: the name matches a word of this job')).toBeTruthy()
-    expect(screen.queryByText(/\/10|by nobody|Not enough to score/)).toBeNull()
+    expect(await screen.findByText("Check by hand: the profile uses the applicant's name")).toBeTruthy()
+    expect(screen.queryByText(/\/10|by nobody|Not enough to score|Not shown/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Score/ })).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Must-have' })).toBeNull()
   })
 
   test('the Stage section shows the current stage next to Advance', async () => {
