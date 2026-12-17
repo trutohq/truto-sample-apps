@@ -68,7 +68,7 @@ In what is sent, the app removes the applicant's name, emails, phone numbers, li
 
 Work words that only look like traits stay: white-box and black-box testing, black hat, whiteboard, Temple University, "over 50 services". Words for nationality ("Spanish") stay too, since they also name languages a job may ask for.
 
-The applicant's full name always goes. A part of the name that is also a word of the job title or the must-haves (Ruby, Swift, Julia, Go) goes only as part of the full name, so "Ruby Chen knows Ruby" becomes "[removed] knows Ruby", and Ruby Chen gets the same input and score as Emma Chen. Every other part of the name goes wherever it appears.
+The applicant's name goes first, before the rules above: the full name and each part of it, wherever it appears ("Chen, Ruby", "Mr Go"). So a name that is also a trait word (Grace White, Faith Okoro) never takes the rest of the sentence with it, and every name gives the same input. When a part of the name is also a word of the job title or the must-haves (Ruby Chen for a Ruby job, Chris Go with a must-have on Go), the app can't tell the name from the skill: it does not score that applicant, and shows "Check by hand" instead. They are listed after the scored applicants.
 
 Claude's instructions also tell it to ignore any trait that gets through, and to judge only the must-haves.
 

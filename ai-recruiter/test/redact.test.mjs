@@ -83,37 +83,54 @@ test('work words that only look like traits stay', () => {
   ]) assert.equal(redactText(text), text)
 })
 
-// A name part that is also a skill (Ruby, Swift, Julia, Go) keeps the skill
-// evidence: the name alone must not change the input or the score.
-test('a name that is also a skill word changes neither the input nor the score', async () => {
+// One rule for every name: the name goes first, as the full name and as each
+// part, before the trait rules run. So the name alone never changes the input,
+// whether a part of it is a skill word (Ruby, Go) or a trait word (White,
+// Faith, Temple), and however a note refers to the person.
+const NAMES = ['Emma Chen', 'Ruby Chen', 'Chris Go', 'Grace White', 'Faith Okoro', 'Sam Temple', 'Jack Black', 'Ava Young', 'Christian Bale', 'Lina Arab', 'Julia Park', 'Taylor Swift']
+const NOTE_FORMS = [
+  ({ full }) => `${full} built PostgreSQL tooling at Ledgerly.`,
+  ({ first }) => `${first} knows PostgreSQL well.`,
+  ({ first }) => `Called ${first} today.`,
+  ({ last }) => `Spoke to Mr ${last}. Strong on Kubernetes.`,
+  ({ first, last }) => `${last}, ${first}: PostgreSQL.`,
+  ({ first, last }) => `${first.toUpperCase()} ${last.toLowerCase()} ran Node.js services.`,
+]
+
+test('the name alone never changes the scoring input, however a note names the person', async () => {
   const { createCannedScorer } = await import('../server/cannedScorer.mjs')
   const { computeScore } = await import('../server/scoring.mjs')
   const scorer = createCannedScorer()
-  const must = ['Ruby on Rails', 'Swift', 'Julia', 'PostgreSQL', 'Go']
-  const profile = (name) => ({
-    job: { title: 'Senior Ruby Engineer' },
-    mustHaves: must,
-    candidate: { name, position: 'Senior Ruby engineer', company: 'Ledgerly', tags: ['Ruby', 'Swift', 'Julia', 'PostgreSQL', 'Go'] },
-    notes: [{ text: 'Built Ruby on Rails apps, iOS in Swift, models in Julia, PostgreSQL tuning and 5 years of Go.' }],
-  })
-  const names = ['Emma Chen', 'Ruby Chen', 'Julia Park', 'Taylor Swift', 'Chris Go']
-  const inputs = names.map((n) => scoringInput(profile(n)))
-  for (const input of inputs) assert.equal(JSON.stringify(input), JSON.stringify(inputs[0]))
-  assert.match(inputs[0].applicant.position, /Ruby/)
-  const scores = []
-  for (const input of inputs) scores.push(computeScore((await scorer.score(input)).results))
-  for (const s of scores) assert.deepEqual(s, scores[0])
-  assert.equal(scores[0].recommendation, 'advance')
+  for (const form of NOTE_FORMS) {
+    const profile = (full) => {
+      const [first, last] = full.split(' ')
+      return { job, mustHaves, candidate: { name: full, position: 'Senior engineer', company: 'Ledgerly', tags: [] }, notes: [{ text: form({ full, first, last }) }] }
+    }
+    const inputs = NAMES.map((n) => scoringInput(profile(n)))
+    for (const [i, input] of inputs.entries()) assert.equal(JSON.stringify(input), JSON.stringify(inputs[0]), `${NAMES[i]}: ${form({ full: 'F L', first: 'F', last: 'L' })}`)
+    assert.doesNotMatch(JSON.stringify(inputs[0]), /Emma|Chen/)
+    assert.ok(inputs[0].applicant.notes[0].startsWith(REMOVED) || inputs[0].applicant.notes[0].includes(` ${REMOVED}`))
+    const scores = []
+    for (const input of inputs) scores.push(computeScore((await scorer.score(input)).results))
+    for (const s of scores) assert.deepEqual(s, scores[0])
+  }
 })
 
-test('the full name goes even when a part of it is a skill word', () => {
-  const input = scoringInput({
-    job: { title: 'Ruby Engineer' },
-    mustHaves: ['Ruby'],
-    candidate: { name: 'Ruby Chen', position: 'Ruby engineer', tags: [] },
-    notes: [{ text: 'Spoke with Ruby Chen today. Chen knows Ruby well.' }],
-  })
-  assert.deepEqual(input.applicant.notes, [`Spoke with ${REMOVED} today. ${REMOVED} knows Ruby well.`])
+test('a name part goes wherever it appears, as a whole word only', () => {
+  const name = 'Ruby Chen'
+  assert.equal(redactText('Spoke with Ruby Chen today. Chen knows Rubyist tools.', { name }), `Spoke with ${REMOVED} today. ${REMOVED} knows Rubyist tools.`)
+})
+
+test('a name part that is also a word of the job title or a must-have asks for a check by hand', async () => {
+  const { nameMatchesJob } = await import('../server/redact.mjs')
+  const at = (name, title = 'Senior Backend Engineer', must = ['Ruby on Rails', 'Go', 'PostgreSQL']) => nameMatchesJob({ job: { title }, mustHaves: must, candidate: { name } })
+  assert.equal(at('Ruby Chen'), true)
+  assert.equal(at('Chris Go'), true)
+  assert.equal(at('Emma Chen'), false)
+  assert.equal(at('Grace White'), false)
+  assert.equal(at('Julia Park', 'Julia Engineer', []), true)
+  assert.equal(at('Gordon Lee'), false) // "Go" inside a longer name part is not a match
+  assert.equal(at(''), false)
 })
 
 test('every trait group is covered by a pair above', () => {

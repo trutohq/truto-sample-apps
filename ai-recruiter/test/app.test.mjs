@@ -350,6 +350,38 @@ describe('when Claude fails', () => {
   })
 })
 
+describe('a name that is also a word of the job', () => {
+  test('is not scored: the applicant reads "Check by hand", after every scored applicant', async () => {
+    const seen = []
+    const scorer = {
+      kind: 'claude',
+      label: 'Claude',
+      async score(input) {
+        seen.push(input)
+        return { results: input.mustHaves.map((m) => ({ mustHave: m, result: 'met', reason: 'ok' })), by: 'Claude' }
+      },
+    }
+    await withApp({ app: { scorer } }, async (t) => {
+      const { json: detail } = await t.call('GET', '/api/applications/app-002')
+      const first = detail.candidate.name.split(' ')[0]
+      await t.call('PUT', `/api/jobs/${detail.job.id}/must-haves`, { mustHaves: ['PostgreSQL', `${first} experience`] })
+      const r = await t.call('POST', '/api/applications/app-002/score', {})
+      assert.equal(r.status, 200)
+      assert.equal(r.json.score.checkByHand, true)
+      assert.equal(r.json.score.score, null)
+      assert.ok(r.json.score.results.every((x) => x.result === 'no_evidence'))
+      assert.equal(seen.length, 0)
+      await t.call('POST', `/api/jobs/${detail.job.id}/score`, {})
+      const { json } = await t.call('GET', `/api/jobs/${detail.job.id}`)
+      const row = json.applicants.find((a) => a.id === 'app-002')
+      assert.equal(row.score.checkByHand, true)
+      const last = json.applicants.findLastIndex((a) => a.score && a.score.score !== null)
+      assert.ok(json.applicants.indexOf(row) > last)
+      assert.ok(seen.length > 0 && seen.every((i) => !JSON.stringify(i.applicant).includes(first)))
+    })
+  })
+})
+
 describe('secrets and candidate data stay out of logs and answers', () => {
   test('the logs never hold the token, the AI key, a name or an email', async () => {
     const accounts = (await import('./seed.mjs')).seedAccounts()

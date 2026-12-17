@@ -124,10 +124,14 @@ const CLAUSE_PATTERNS = [
 // inside a word (Node.js) does not end one.
 const CLAUSE_END = /(\.(?=\s|$)|[;!?,()\n/]|\s[-–—]\s)/
 
-// The applicant's own name, as whole words. A name part that is also a word
-// of the job (Ruby, Go, Swift, Julia) is skill evidence too: alone it stays,
-// for every applicant alike, and it goes only inside the full name
-// ("Ruby Chen"). Every other name part goes wherever it appears.
+// The applicant's own name: the full name, then each part of it, as whole
+// words wherever it appears ("Chen, Ruby" and "Mr Go" too). This runs before
+// the trait rules, so a name part that is also a trait word (White, Faith,
+// Temple) never removes the clause around it.
+//
+// A name part that is also a word of the job title or a must-have (Ruby, Go,
+// Swift) can't be told apart from the skill. Such an applicant is not
+// scored at all: see nameMatchesJob.
 const wordsOf = (texts) =>
   new Set(
     texts
@@ -135,14 +139,25 @@ const wordsOf = (texts) =>
       .filter(Boolean),
   )
 
-function nameRules(name, keep) {
-  const parts = String(name || '')
+const nameParts = (name) =>
+  String(name || '')
     .split(/[\s,.'’-]+/)
     .filter((p) => p.length >= 2)
+
+function nameRules(name) {
+  const parts = nameParts(name)
   if (!parts.length) return []
-  const whole = new RegExp(`(?<!\\w)${parts.map(escape).join('[\\s.\'’-]+')}(?!\\w)`, 'gi')
-  const loose = parts.filter((p) => !keep.has(p.toLowerCase())).map(escape)
-  return loose.length ? [whole, new RegExp(`(?<!\\w)(?:${loose.join('|')})(?!\\w)`, 'gi')] : [whole]
+  return [
+    new RegExp(`(?<![\\p{L}\\p{N}])${parts.map(escape).join('[\\s.\'’-]+')}(?![\\p{L}\\p{N}])`, 'giu'),
+    new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'giu'),
+  ]
+}
+
+// True when a part of the applicant's name is also a word of the job title
+// or the must-haves. The app then asks for a check by hand.
+export function nameMatchesJob({ job, mustHaves = [], candidate }) {
+  const jobWords = wordsOf([job?.title, ...mustHaves])
+  return nameParts(candidate?.name).some((p) => jobWords.has(p.toLowerCase()))
 }
 
 const hasTrait = (clause) => {
@@ -150,16 +165,15 @@ const hasTrait = (clause) => {
   return TRAITS.test(clause) || CLAUSE_PATTERNS.some((p) => p.test(clause))
 }
 
-// `keep`: the words of the job title and the must-haves (see nameRules).
-export function redactText(text, { name, keep = [] } = {}) {
+export function redactText(text, { name } = {}) {
   let out = String(text || '')
   // Contact details first, so a link's dots and slashes don't split clauses.
   for (const pattern of WORD_PATTERNS.slice(0, 4)) out = out.replace(pattern, REMOVED)
+  for (const rule of nameRules(name)) out = out.replace(rule, REMOVED)
   out = out
     .split(CLAUSE_END)
     .map((part, i) => (i % 2 === 0 && hasTrait(part) ? `${part.match(/^\s*/)[0]}${REMOVED}` : part))
     .join('')
-  for (const rule of nameRules(name, wordsOf(keep))) out = out.replace(rule, REMOVED)
   for (const pattern of WORD_PATTERNS.slice(4)) out = out.replace(pattern, REMOVED)
   out = out.replace(PRONOUNS, REMOVED)
   // "([removed])" is a removal too; runs of removals (and the punctuation between them) read as one.
@@ -175,8 +189,7 @@ const MAX_NOTES = 20
 // hash is the score cache's key.
 export function scoringInput({ job, mustHaves, candidate, notes = [] }) {
   const name = candidate?.name
-  const keep = [job?.title, ...mustHaves]
-  const clean = (t) => redactText(t, { name, keep })
+  const clean = (t) => redactText(t, { name })
   const tags = (candidate?.tags || [])
     .map(clean)
     .filter((t) => t && t !== REMOVED)

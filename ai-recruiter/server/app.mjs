@@ -15,7 +15,7 @@ import { ATS_PROVIDERS } from './ats/index.mjs'
 import { readBusy } from './calendar.mjs'
 import { createCannedScorer } from './cannedScorer.mjs'
 import { plainError } from './plainError.mjs'
-import { scoringInput } from './redact.mjs'
+import { nameMatchesJob, scoringInput } from './redact.mjs'
 import { AiError, computeScore, createClaudeScorer, plainAiError, rankApplicants } from './scoring.mjs'
 import { LENGTHS, searchWindow, suggestSlots, validTimeZone } from './slots.mjs'
 import { createStore } from './store.mjs'
@@ -183,7 +183,7 @@ export function createApp({ config, fetchImpl = fetch, anthropicFetch, scorer, s
   // the job's current must-haves and the current scorer.
   function shownScore(saved, mustHavesHash) {
     if (!saved || saved.mustHavesHash !== mustHavesHash || saved.scorer !== scoring.kind) return null
-    return { ...computeScore(saved.results), results: saved.results, by: saved.by, at: saved.at }
+    return { ...computeScore(saved.results), checkByHand: saved.checkByHand === true, results: saved.results, by: saved.by, at: saved.at }
   }
 
   // Scores one application: reads the candidate and notes, redacts, and asks
@@ -194,8 +194,15 @@ export function createApp({ config, fetchImpl = fetch, anthropicFetch, scorer, s
     const hash = sha({ input, scorer: scoring.kind })
     const saved = await store.score(accountId, application.id)
     if (saved && saved.hash === hash && saved.scorer === scoring.kind) return { entry: saved, reused: true }
+    const entry = { hash, mustHavesHash: sha(mustHaves), scorer: scoring.kind, at: new Date(now()).toISOString() }
+    // A name part that is also a word of the job (Ruby, Go): the profile can't
+    // be read without the name changing it, so nothing is scored.
+    if (nameMatchesJob({ job, mustHaves, candidate })) {
+      const results = mustHaves.map((mustHave) => ({ mustHave, result: 'no_evidence', reason: 'Not scored: the applicant\'s name is also a word of this job.' }))
+      return { entry: { ...entry, results, by: 'nobody', checkByHand: true }, reused: false }
+    }
     const { results, by } = await scoring.score(input)
-    return { entry: { hash, mustHavesHash: sha(mustHaves), scorer: scoring.kind, results, by, at: new Date(now()).toISOString() }, reused: false }
+    return { entry: { ...entry, results, by }, reused: false }
   }
 
   // The stages of the application's own interview plan (Ashby: the plan of
@@ -236,7 +243,7 @@ export function createApp({ config, fetchImpl = fetch, anthropicFetch, scorer, s
     )
     const ranked = rankApplicants(applicants).map(({ score, ...a }) => ({
       ...a,
-      score: score && { score: score.score, recommendation: score.recommendation, met: score.met, partly: score.partly, notMet: score.notMet, noEvidence: score.noEvidence },
+      score: score && { score: score.score, checkByHand: score.checkByHand, recommendation: score.recommendation, met: score.met, partly: score.partly, notMet: score.notMet, noEvidence: score.noEvidence },
     }))
     return c.json({ ats: label, scorer: scoring.label, job: { id: job.id, title: job.title }, mustHaves, applicants: ranked, more })
   })

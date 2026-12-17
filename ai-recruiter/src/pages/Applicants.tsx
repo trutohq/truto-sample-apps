@@ -152,10 +152,10 @@ function Row({ applicant: a }: { applicant: ApplicantRow }) {
           {a.name}
         </Link>
       </td>
-      <td className="py-2 pr-4">{!s ? 'Not scored' : unscorable ? 'Not enough to score' : `${s.score}/10`}</td>
+      <td className="py-2 pr-4">{!s ? 'Not scored' : s.checkByHand ? 'Check by hand' : unscorable ? 'Not enough to score' : `${s.score}/10`}</td>
       <td className="py-2 pr-4">{s && !unscorable ? RECOMMENDATION_LABEL[s.recommendation] : '—'}</td>
       <td className="py-2 pr-4">
-        {counts.length
+        {counts.length && !s?.checkByHand
           ? counts.map(([n, label], i) => (
               // One count per line on a phone; one line on wider screens.
               <span key={label} className="block whitespace-nowrap sm:inline">

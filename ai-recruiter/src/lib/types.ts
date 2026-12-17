@@ -19,6 +19,8 @@ export type Result = 'met' | 'partly' | 'not_met' | 'no_evidence'
 export type ScoreSummary = {
   // null when the profile shows nothing for any must-have.
   score: number | null
+  // true when a part of the applicant's name is also a word of the job: not scored.
+  checkByHand?: boolean
   recommendation: Recommendation
   met: number
   partly: number

@@ -60,8 +60,15 @@ function Score({ data, id }: { data: ApplicationResponse; id: string }) {
     <section className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-semibold">Score</h3>
-        {s && (s.score === null ? <span>Not enough to score</span> : <span>{s.score}/10 · Suggests {RECOMMENDATION_LABEL[s.recommendation]}</span>)}
-        {s && <span className="text-gray-600">by {s.by}</span>}
+        {s &&
+          (s.checkByHand ? (
+            <span>Check by hand: the name matches a word of this job</span>
+          ) : s.score === null ? (
+            <span>Not enough to score</span>
+          ) : (
+            <span>{s.score}/10 · Suggests {RECOMMENDATION_LABEL[s.recommendation]}</span>
+          ))}
+        {s && !s.checkByHand && <span className="text-gray-600">by {s.by}</span>}
         {data.mustHaves.length > 0 && (
           <button type="button" className="ml-auto rounded border border-gray-400 px-3 py-1" disabled={again.isPending} onClick={() => again.mutate()}>
             {again.isPending ? 'Scoring…' : s ? 'Score again' : 'Score'}
