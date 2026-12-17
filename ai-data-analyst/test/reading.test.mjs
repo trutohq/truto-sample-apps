@@ -109,6 +109,19 @@ describe('Truto client', () => {
       await fake.close()
     }
   })
+  test('never tries a plan limit again', async () => {
+    const fake = await startFakeTruto({
+      accounts: analystSeed({ today }),
+      today,
+      faults: [{ path: '/proxy/tickets', status: 429, times: 5, body: { statusCode: 429, message: 'Limit', truto_error_code: 'free_plan_call_limit' } }],
+    })
+    try {
+      await client(fake).listAll('/proxy/tickets', { integrated_account_id: ZENDESK_ACCOUNT_ID }).catch(() => {})
+      assert.equal(fake.state.calls.filter((c) => c.path === '/proxy/tickets').length, 1)
+    } finally {
+      await fake.close()
+    }
+  })
   for (const [name, fault, code] of [
     ['a wrong token', null, 'truto_token'],
     ['an app that signed the account out', { status: 401, remote: true }, 'app_signed_out'],
