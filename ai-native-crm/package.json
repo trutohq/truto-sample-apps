@@ -1,0 +1,60 @@
+{
+  "name": "ai-native-crm",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A CRM for a solo founder that fills itself from Gmail and Google Calendar and stays in sync with HubSpot, through Truto's Proxy API, with a read-only MCP server for Claude.",
+  "keywords": [
+    "truto",
+    "crm",
+    "hubspot",
+    "gmail",
+    "google-calendar",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "integrations"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "demo": "node scripts/demo.mjs",
+    "build": "tsc --noEmit -p . && vite build",
+    "start": "node --env-file=.env server/main.mjs",
+    "test": "node --test test/*.test.mjs && vitest run",
+    "test:server": "node --test test/*.test.mjs",
+    "test:pages": "vitest run",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "hono": "5.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "5.108.7",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@truto/truto-link-sdk": "1.3.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "jsdom": "31.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
