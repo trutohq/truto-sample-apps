@@ -157,8 +157,9 @@ function Row({ applicant: a }: { applicant: ApplicantRow }) {
       <td className="py-2 pr-4">
         {counts.length
           ? counts.map(([n, label], i) => (
-              <span key={label} className="whitespace-nowrap">
-                {i > 0 && ' · '}
+              // One count per line on a phone; one line on wider screens.
+              <span key={label} className="block whitespace-nowrap sm:inline">
+                {i > 0 && <span className="hidden sm:inline"> · </span>}
                 {n} {label}
               </span>
             ))

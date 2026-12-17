@@ -170,14 +170,16 @@ describe('Applicants', () => {
     expect(within(row).getAllByRole('cell')[3].textContent).toBe('4 not shown')
   })
 
-  test('on a phone, Stage and Applied are hidden and each count stays on one line', async () => {
+  test('on a phone, Stage and Applied are hidden and each count gets its own unbroken line', async () => {
     serve({ 'GET /api/accounts': accounts, 'GET /api/jobs/job-backend': job() })
     open('/jobs/job-backend')
     const header = (await screen.findAllByRole('columnheader')).filter((h) => ['Stage', 'Applied'].includes(h.textContent || ''))
     expect(header).toHaveLength(2)
     for (const h of header) expect(h.className).toMatch(/\bhidden\b.*\bsm:table-cell\b/)
     const counts = within(screen.getAllByRole('row')[2]).getAllByRole('cell')[3]
-    expect(Array.from(counts.children).map((c) => c.className)).toEqual(['whitespace-nowrap', 'whitespace-nowrap', 'whitespace-nowrap'])
+    const parts = Array.from(counts.children)
+    expect(parts).toHaveLength(3)
+    for (const p of parts) expect(p.className).toBe('block whitespace-nowrap sm:inline')
   })
 
   test('Score sends one request and shows who Claude could not score', async () => {
