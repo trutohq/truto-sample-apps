@@ -23,6 +23,11 @@ describe('searching the docs', () => {
   test('payday finds the pay dates doc', () => {
     assert.equal(searchDocs(docs, 'When is payday?')[0].title, 'Pay and payroll dates')
   })
+  test('"vacation" reads as leave, so carrying it over finds the annual leave doc', () => {
+    const [hit] = searchDocs(docs, 'Will my vacation carry over?')
+    assert.equal(hit.title, 'Annual leave')
+    assert.match(hit.excerpt, /carry up to 5 unused days/)
+  })
   test('a topic no doc covers finds nothing', () => {
     assert.deepEqual(searchDocs(docs, 'Can I bring my dog to the office?'), [])
   })

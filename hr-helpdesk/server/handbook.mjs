@@ -26,8 +26,12 @@ const MAX_EXCERPT = 700
 
 // Words that say nothing about which policy is meant.
 const STOP = new Set(
-  'a an and are as at be can could do does for from get have how i if in is it its me my of on or our policy policies rule rules should the there this to us we what whats when where which who will with would you your about any much many long'.split(' ')
+  'a an and are as at be can could do does for from get have how i if in is it its me my of on or our over policy policies rule rules should the there this to us we what whats when where which who will with would you your about any much many long'.split(' ')
 )
+
+// Other words people use for leave: "Will my vacation carry over?" is about
+// the leave doc, not about anything else that carries over.
+const SAME_AS = { vacation: 'leave', pto: 'leave' }
 
 export function words(text) {
   return String(text || '')
@@ -36,6 +40,7 @@ export function words(text) {
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 1 && !STOP.has(w))
     .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .map((w) => SAME_AS[w] || w)
 }
 
 // The best paragraphs for a question, scored by the rarer words they share

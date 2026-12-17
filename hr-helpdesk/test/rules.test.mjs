@@ -24,6 +24,18 @@ describe('the pay rule', () => {
     'Was my paid leave paid wrong?',
     'The company didn\'t pay for my taxi and I am owed $40',
     'I wasn\'t paid for last week',
+    // Saying leave or work was not paid is a dispute about money owed.
+    'I wasn\'t paid for my holiday',
+    'I did not get paid for my vacation days',
+    'Why haven\'t I been paid for my sick days?',
+    'I haven\'t been paid for my time off',
+    'They didn\'t pay for my last week of work',
+    'My sick days were never paid',
+    'Has my vacation been paid yet?',
+    'Will you pay for my extra hours?',
+    'I still haven’t been paid for my leave',
+    // "paid for" is never a policy use.
+    'I got paid for my holiday',
   ]
   for (const q of pay) test(`"${q}" is a pay question`, () => assert.equal(isPayQuestion(q), true))
 
@@ -45,6 +57,8 @@ describe('the pay rule', () => {
     'Does the company pay for a taxi to the airport?',
     'Who pays for my laptop?',
     'Will the company pay for my train ticket?',
+    'Is paid parental leave 26 weeks?',
+    'Is maternity leave paid?',
   ]
   for (const q of notPay) test(`"${q}" is not a pay question`, () => assert.equal(isPayQuestion(q), false))
 })

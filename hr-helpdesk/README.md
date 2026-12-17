@@ -35,7 +35,7 @@ The sample has no sign-in: "Asking as" picks the employee. It answers only on yo
 
 ## How it answers
 
-1. A question about pay (salary, paycheck, wages, bonus, tax and so on, as whole words) goes to the HR inbox at once and never reaches Claude. "When is payday?", "Is parental leave paid?" and "Does the company pay for a taxi?" are policy, so the handbook answers them, unless they also name an amount or a mistake.
+1. A question about pay (salary, paycheck, wages, bonus, tax and so on, as whole words) goes to the HR inbox at once and never reaches Claude. "When is payday?", "Is parental leave paid?" and "Does the company pay for a taxi?" are policy, so the handbook answers them, unless they also name an amount or a mistake, or say the pay didn't come ("I wasn't paid for my holiday").
 2. A question that names a colleague (full name, or first name as a whole word) gets a plain no, before anything is read. The asker's own name is fine, and a first name that is also a common word or a month (Will, May) only counts as part of a full name.
 3. Otherwise Claude answers with three tools: `my_time_off` (the asker's own balances; it takes no employee id), `search_handbook`, and `hand_to_hr` for questions no policy covers or when the asker wants a person.
 

@@ -99,6 +99,23 @@ describe('asking', () => {
     assert.equal((await call('GET', '/api/inbox')).json.items[0].reason, HR_REASONS.pay)
   })
 
+  test('"I wasn\'t paid for my holiday" goes to HR as "About pay", not to the handbook', async () => {
+    const { ask, call } = await start()
+    const r = await ask('I wasn\'t paid for my holiday')
+    assert.deepEqual(r.json, { answer: SAY.pay, source: null, sentToHr: true })
+    const inbox = await call('GET', '/api/inbox')
+    assert.equal(inbox.json.items.length, 1)
+    assert.equal(inbox.json.items[0].reason, HR_REASONS.pay)
+  })
+
+  test('"Will my vacation carry over?" cites the annual leave doc', async () => {
+    const { ask } = await start()
+    const r = await ask('Will my vacation carry over?')
+    assert.equal(r.json.sentToHr, false)
+    assert.equal(r.json.source.title, 'Annual leave')
+    assert.match(r.json.answer, /carry up to 5 unused days/)
+  })
+
   test('payday goes to the handbook, not to HR', async () => {
     const { ask } = await start()
     const r = await ask('When is payday?')

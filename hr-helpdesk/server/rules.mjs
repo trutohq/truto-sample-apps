@@ -10,22 +10,30 @@
 // payroll dates" doc answers it. A question that also names an amount, a
 // mistake or a shortfall still goes to HR.
 //
-// Decision: "paid" in a kind of leave ("paid time off", "is parental leave
-// paid?") and "pay for" / "pays for" (who covers a cost: "does the company pay
-// for a taxi?") are policy questions, not pay. Unless the question also names
-// an amount, a mistake or a shortfall, they go on to the handbook.
+// Decision: two policy uses of a pay word are allowed, and nothing else:
+// - "paid" right next to a kind of leave, with only leave-kind words between
+//   ("paid time off", "paid parental leave", "is sick leave fully paid?");
+// - "pay for" / "pays for" followed by a work cost ("does the company pay for
+//   a taxi?", "who pays for my laptop?"). Never "paid for".
+//
+// One rule closes the rest: a question with a pay word goes to HR when it
+// names an amount, a mistake or a shortfall, or says the pay did not come
+// (not, n't, never, yet, still). "I wasn't paid for my holiday" is a dispute
+// about money owed, whatever else it says.
 export const PAY_WORDS = [
   'pay', 'pays', 'paid', 'underpaid', 'overpaid', 'paycheck', 'paychecks', 'paycheque', 'paycheques', 'payroll', 'overtime', 'payday', 'paydays',
   'payslip', 'payslips', 'salary', 'salaries', 'wage', 'wages', 'deduction', 'deductions', 'deducted', 'tax', 'taxes', 'taxed', 'bonus', 'bonuses',
 ]
 const PAY = new RegExp(`\\b(?:${PAY_WORDS.join('|')})\\b`, 'i')
 const WHEN = /\b(?:when|what day|which day|dates?|payday|paydays|schedule|calendar)\b/i
-const AMOUNT = /\b(?:how much|amount|short|shortfall|missing|wrong|less|more|error|mistake|incorrect|owed|owe|underpaid|overpaid|deducted|deduction|deductions|rate|raise|increase|bonus|bonuses|tax|taxes|taxed|overtime)\b|[$£€]\s?\d/i
+const AMOUNT = /\b(?:how much|amount|short|shortfall|missing|wrong|less|more|error|mistake|incorrect|owed|owe|underpaid|overpaid|deducted|deduction|deductions|rate|raise|increase|bonus|bonuses|tax|taxes|taxed|overtime|not|cannot|never|yet|still)\b|n['’]t\b|[$£€]\s?\d/i
 const LEAVE = String.raw`(?:leave|time off|holidays?|vacation|days? off|pto|sick days?)`
+const LEAVE_KIND = String.raw`(?:parental|maternity|paternity|adoption|shared|sick|public|bank|annual|family|compassionate|bereavement|study|fully|partly|partially)`
+const COST = String.raw`(?:taxis?|cabs?|trains?|bus|buses|flights?|tickets?|travel|hotels?|meals?|lunch|dinner|parking|mileage|fuel|laptops?|monitors?|chairs?|desks?|equipment|phones?|internet|courses?|training|books?|conferences?|visas?|relocation|uniforms?)`
 const POLICY_USES = [
-  new RegExp(String.raw`\bpaid\s+(?:\w+\s+){0,2}?${LEAVE}\b`, 'gi'), // paid leave, paid parental leave, paid time off
-  new RegExp(String.raw`\b${LEAVE}\s+(?:\w+\s+){0,2}?paid\b`, 'gi'), // is parental leave paid, is sick leave fully paid
-  /\bpays?\s+for\b/gi, // who covers a cost
+  new RegExp(String.raw`\bpaid\s+(?:${LEAVE_KIND}\s+){0,2}${LEAVE}\b`, 'gi'), // paid leave, paid parental leave, paid time off
+  new RegExp(String.raw`\b${LEAVE}\s+(?:${LEAVE_KIND}\s+)?paid\b`, 'gi'), // is parental leave paid, is sick leave fully paid
+  new RegExp(String.raw`\bpays?\s+for\s+(?:(?:a|an|the|my|our|your|any)\s+)?(?:\w+\s+)?${COST}\b`, 'gi'), // who covers a work cost
 ]
 
 export function isPayQuestion(question) {
