@@ -8,6 +8,7 @@ Sample apps that call the Truto API (https://api.truto.one). Each folder is a se
 - Answer support tickets with an AI agent: `ticket-auto-reply/` (unified ticketing API).
 - Give an AI agent access to a customer's app over MCP: `customer-mcp-server/`.
 - A full web app with Truto's connect flow, the Proxy API and MCP: `partner-demo/` and `chasewell/`.
+- An AI teammate in Slack that reads and writes the team's tools after a confirm: `slack-teammate/` (Proxy API, Claude).
 
 `demo-crm-hr/` is not a sample app: it is a fake CRM and HR API with made-up data, plus the Truto integration files that connect it to Truto. Read its AGENTS.md before you change it.
 
