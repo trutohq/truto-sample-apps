@@ -12,8 +12,10 @@ const SEPARATORS = [' – ', ' - ', ': ']
 // is ever left out.
 export function repeatedCompany(columns: string[], rows: Row[]): boolean {
   if (!rows.length || !columns.includes('name') || !columns.includes('company_name')) return false
-  const named = rows.filter((r) => text(r.name))
-  return named.length > 0 && named.every((r) => {
+  // Every row with a deal name or a company name needs both, so a deal with no
+  // name never loses its company.
+  const filled = rows.filter((r) => text(r.name) || text(r.company_name))
+  return filled.length > 0 && filled.every((r) => {
     const company = text(r.company_name)
     return !!company && SEPARATORS.some((s) => text(r.name).startsWith(company + s))
   })

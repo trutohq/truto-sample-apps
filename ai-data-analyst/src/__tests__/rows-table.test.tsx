@@ -33,6 +33,13 @@ describe('Rows table', () => {
     expect(repeatedCompany(['name', 'company_name'], [{ name: 'Acme: Pilot', company_name: 'Acme' }, { name: 'Acme - Renewal', company_name: 'acme' }])).toBe(true)
   })
 
+  it('keeps the company of a deal that has no name', () => {
+    const rows = [deals[0], { id: 'd9', name: null, company_name: 'Larchmont Bank', stage: 'Contract sent', amount: 1 }]
+    render(<RowsTable columns={['name', 'company_name', 'stage', 'amount']} rows={rows} total={2} answer />)
+    expect(headers()).toEqual(['Name', 'Company name', 'Stage', 'Amount'])
+    expect(screen.getByText('Larchmont Bank')).toBeTruthy()
+  })
+
   it('puts one shared currency in the amount headings of an answer table', () => {
     const rows = [
       { customer_name: 'Northpeak Logistics', monthly_amount: 1200, currency: 'usd' },
