@@ -52,7 +52,9 @@ export const api = {
   scoreOne: (applicationId: string) => call<{ score: FullScore }>('POST', `/api/applications/${id(applicationId)}/score`, {}),
   advance: (applicationId: string, stageId: string) =>
     call<{ stage: Stage; already?: boolean }>('POST', `/api/applications/${id(applicationId)}/advance`, { stageId }),
-  addNote: (applicationId: string, text: string) => call<{ added: true }>('POST', `/api/applications/${id(applicationId)}/notes`, { text }),
+  // clickId: one per press of Save; a retry of the same press sends the same one.
+  addNote: (applicationId: string, text: string, clickId: string) =>
+    call<{ added: true }>('POST', `/api/applications/${id(applicationId)}/notes`, { text, clickId }),
   slots: (applicationId: string, body: { interviewers: string[]; minutes: number; timeZone: string }) =>
     call<SlotsResponse>('POST', `/api/applications/${id(applicationId)}/slots`, body),
   linkToken: (accountId?: string) => call<{ link_token: string }>('POST', '/api/link-token', accountId ? { integrated_account_id: accountId } : {}),

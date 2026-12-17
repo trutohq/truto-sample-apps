@@ -46,7 +46,7 @@ export function useAdvance(applicationId: string) {
 export function useAddNote(applicationId: string) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (text: string) => api.addNote(applicationId, text),
+    mutationFn: ({ text, clickId }: { text: string; clickId: string }) => api.addNote(applicationId, text, clickId),
     onSuccess: () => client.invalidateQueries({ queryKey: ['application', applicationId] }),
   })
 }

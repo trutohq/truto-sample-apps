@@ -38,7 +38,9 @@ export function computeScore(results) {
   const partly = count('partly')
   const notMet = count('not_met')
   const noEvidence = count('no_evidence')
-  const score = total ? Math.round((10 * (2 * met + partly)) / (2 * total)) : 0
+  // The profile shows nothing for any must-have: no number at all ("Not
+  // enough to score"), since 0/10 would read as a bad fit.
+  const score = total && noEvidence < total ? Math.round((10 * (2 * met + partly)) / (2 * total)) : null
   let recommendation = 'maybe'
   if (total && notMet * 2 > total) recommendation = 'reject'
   else if (total && notMet === 0 && noEvidence === 0 && score >= ADVANCE_AT) recommendation = 'advance'
@@ -48,11 +50,15 @@ export function computeScore(results) {
 const ORDER = { advance: 0, maybe: 1, reject: 2 }
 
 // Highest score first; then more met; then the one who applied first; then by id.
+// After every scored applicant: those with nothing to score on, then the unscored.
 export function rankApplicants(list) {
+  const group = (s) => (!s ? 2 : s.score === null ? 1 : 0)
   return [...list].sort((a, b) => {
     const sa = a.score
     const sb = b.score
-    if (!sa || !sb) return (sa ? 0 : 1) - (sb ? 0 : 1) || String(a.id).localeCompare(String(b.id))
+    if (group(sa) !== group(sb)) return group(sa) - group(sb)
+    if (!sa) return String(a.id).localeCompare(String(b.id))
+    if (sa.score === null) return String(a.appliedAt || '').localeCompare(String(b.appliedAt || '')) || String(a.id).localeCompare(String(b.id))
     return (
       sb.score - sa.score ||
       ORDER[sa.recommendation] - ORDER[sb.recommendation] ||

@@ -181,21 +181,32 @@ describe('Advance and Add note: on a click only, and once', () => {
     })
   })
 
-  test('Add note: plain text, no notifications, once per text and day', async () => {
+  test('Add note: plain text, no notifications, once per press of Save', async () => {
     await withApp({}, async (t) => {
-      const body = { text: 'Strong Postgres answers in the screen.' }
-      await Promise.all([t.call('POST', '/api/applications/app-002/notes', body), t.call('POST', '/api/applications/app-002/notes', body)])
-      await t.call('POST', '/api/applications/app-002/notes', body)
-      const notes = t.truto.account('acct-ashby').data.notes.filter((n) => n.content === body.text)
-      assert.equal(notes.length, 1)
-      assert.equal(notes[0].sendNotifications, false)
+      const text = 'Strong Postgres answers in the screen.'
+      const first = { text, clickId: 'press-1' }
+      // The same press sent again (a retry) writes once.
+      await Promise.all([t.call('POST', '/api/applications/app-002/notes', first), t.call('POST', '/api/applications/app-002/notes', first)])
+      const again = await t.call('POST', '/api/applications/app-002/notes', first)
+      assert.equal(again.status, 200)
+      const notesOf = () => t.truto.account('acct-ashby').data.notes.filter((n) => n.content === text)
+      assert.equal(notesOf().length, 1)
+      assert.equal(notesOf()[0].sendNotifications, false)
+      // A second press with the same text on the same day is a second note.
+      const second = await t.call('POST', '/api/applications/app-002/notes', { text, clickId: 'press-2' })
+      assert.equal(second.status, 200)
+      assert.equal(notesOf().length, 2)
     })
   })
 
-  test('Add note: an empty or too long note is refused before anything is sent', async () => {
+  test('Add note: an empty or too long note, or one with no press id, is refused before anything is sent', async () => {
     await withApp({}, async (t) => {
       for (const text of ['', '   ', 'x'.repeat(MAX_NOTE_LENGTH + 1), 42]) {
-        const r = await t.call('POST', '/api/applications/app-002/notes', { text })
+        const r = await t.call('POST', '/api/applications/app-002/notes', { text, clickId: 'c1' })
+        assert.equal(r.status, 400)
+      }
+      for (const clickId of [undefined, '', 'x'.repeat(101), 'a b', 7]) {
+        const r = await t.call('POST', '/api/applications/app-002/notes', { text: 'hello', clickId })
         assert.equal(r.status, 400)
       }
       assert.equal(writesTo(t.truto).length, 0)
@@ -206,7 +217,7 @@ describe('Advance and Add note: on a click only, and once', () => {
     const accounts = (await import('./seed.mjs')).seedAccounts()
     accounts[0].data.permissions = ['jobsRead', 'candidatesRead', 'interviewsRead']
     await withApp({ fake: { accounts } }, async (t) => {
-      const r = await t.call('POST', '/api/applications/app-002/notes', { text: 'hello' })
+      const r = await t.call('POST', '/api/applications/app-002/notes', { text: 'hello', clickId: 'c1' })
       assert.equal(r.status, 502)
       assert.equal(r.json.code, 'ats_permission')
       assert.ok(oneSentence(r.json.error.split('. ')[0]))
@@ -215,7 +226,7 @@ describe('Advance and Add note: on a click only, and once', () => {
 
   test('changes are taken only from the app\'s own pages, on this computer', async () => {
     await withApp({}, async (t) => {
-      const foreign = await t.call('POST', '/api/applications/app-002/notes', { text: 'x' }, { origin: 'https://evil.example' })
+      const foreign = await t.call('POST', '/api/applications/app-002/notes', { text: 'x', clickId: 'c1' }, { origin: 'https://evil.example' })
       assert.equal(foreign.status, 403)
       const remote = await t.call('GET', '/api/jobs', undefined, { host: 'recruiter.example.com' })
       assert.equal(remote.status, 403)
@@ -346,7 +357,7 @@ describe('secrets and candidate data stay out of logs and answers', () => {
     // The key is set, so scoring goes to Claude; a fetch that stays on this computer makes it fail with ai_unreachable.
     await withApp({ fake: { accounts }, app: { anthropicFetch: localOnlyFetch(), config: { anthropicKey: 'sk-ant-secret' } } }, async (t) => {
       await browse(t)
-      await t.call('POST', '/api/applications/app-002/notes', { text: 'Note for Jordan Hollis' })
+      await t.call('POST', '/api/applications/app-002/notes', { text: 'Note for Jordan Hollis', clickId: 'c1' })
       await t.call('GET', '/api/applications/app-nope')
       const logs = t.logs.join('\n')
       for (const secret of [VALID_TOKEN, 'sk-ant-secret', ...people]) assert.ok(!logs.includes(secret), `the logs hold ${secret}`)
@@ -408,7 +419,7 @@ describe('the demo', () => {
       await browse(t)
       const { json } = await t.call('GET', '/api/accounts')
       assert.equal(json.demo, true)
-      assert.equal(json.scorer, 'Sample scores')
+      assert.equal(json.scorer, 'the sample scorer')
       assert.deepEqual(outside, [])
       assert.ok(t.truto.state.calls.length > 0)
     })

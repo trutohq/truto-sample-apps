@@ -35,6 +35,13 @@ const PAIRS = {
   'family status': ['Married with two children, led the billing rewrite.', 'Divorced, no kids, led the billing rewrite.'],
   'sexual orientation': ['Gay, ran the LGBTQ pride group, led the billing rewrite.', 'Bisexual, ran the LGBTQ pride group, led the billing rewrite.'],
   'veteran status': ['Army veteran, honorably discharged, led the billing rewrite.', 'Navy veteran, led the billing rewrite.'],
+  grandparent: ['Grandmother of three, led the billing rewrite.', 'Grandfather of two, led the billing rewrite.'],
+  sibling: ['Sister works at Acme, led the billing rewrite.', 'Brother works at Acme, led the billing rewrite.'],
+  partner: ['Relocating with her boyfriend, led the billing rewrite.', 'Relocating with his girlfriend, led the billing rewrite.'],
+  'over an age': ['Over 50 and led the billing rewrite.', 'Under 30 and led the billing rewrite.'],
+  'recent graduate': ['Recent college grad, led the billing rewrite.', 'Recent graduate, led the billing rewrite.'],
+  headscarf: ['Wears a headscarf, led the billing rewrite.', 'Wears a niqab, led the billing rewrite.'],
+  'nationality as a noun': ['A Chinese national, led the billing rewrite.', 'A British national, led the billing rewrite.'],
 }
 
 for (const [trait, [a, b]] of Object.entries(PAIRS)) {
@@ -63,6 +70,50 @@ test('the scorer never sees contact details, links or location', () => {
 test('job skills and experience stay', () => {
   const text = 'Six years of Node.js, PostgreSQL and Kubernetes; on call for incident response; speaks Spanish; 5 years of Go.'
   assert.equal(redactText(text), text)
+})
+
+test('work words that only look like traits stay', () => {
+  for (const text of [
+    'Built white-box and black-box test suites.',
+    'Ran black hat and white hat exercises.',
+    'Drew the design on the whiteboard.',
+    'BS at Temple University.',
+    'Owns over 50 services and 12 teams.',
+    'Moved the National Grid account.',
+  ]) assert.equal(redactText(text), text)
+})
+
+// A name part that is also a skill (Ruby, Swift, Julia, Go) keeps the skill
+// evidence: the name alone must not change the input or the score.
+test('a name that is also a skill word changes neither the input nor the score', async () => {
+  const { createCannedScorer } = await import('../server/cannedScorer.mjs')
+  const { computeScore } = await import('../server/scoring.mjs')
+  const scorer = createCannedScorer()
+  const must = ['Ruby on Rails', 'Swift', 'Julia', 'PostgreSQL', 'Go']
+  const profile = (name) => ({
+    job: { title: 'Senior Ruby Engineer' },
+    mustHaves: must,
+    candidate: { name, position: 'Senior Ruby engineer', company: 'Ledgerly', tags: ['Ruby', 'Swift', 'Julia', 'PostgreSQL', 'Go'] },
+    notes: [{ text: 'Built Ruby on Rails apps, iOS in Swift, models in Julia, PostgreSQL tuning and 5 years of Go.' }],
+  })
+  const names = ['Emma Chen', 'Ruby Chen', 'Julia Park', 'Taylor Swift', 'Chris Go']
+  const inputs = names.map((n) => scoringInput(profile(n)))
+  for (const input of inputs) assert.equal(JSON.stringify(input), JSON.stringify(inputs[0]))
+  assert.match(inputs[0].applicant.position, /Ruby/)
+  const scores = []
+  for (const input of inputs) scores.push(computeScore((await scorer.score(input)).results))
+  for (const s of scores) assert.deepEqual(s, scores[0])
+  assert.equal(scores[0].recommendation, 'advance')
+})
+
+test('the full name goes even when a part of it is a skill word', () => {
+  const input = scoringInput({
+    job: { title: 'Ruby Engineer' },
+    mustHaves: ['Ruby'],
+    candidate: { name: 'Ruby Chen', position: 'Ruby engineer', tags: [] },
+    notes: [{ text: 'Spoke with Ruby Chen today. Chen knows Ruby well.' }],
+  })
+  assert.deepEqual(input.applicant.notes, [`Spoke with ${REMOVED} today. ${REMOVED} knows Ruby well.`])
 })
 
 test('every trait group is covered by a pair above', () => {

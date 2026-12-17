@@ -401,16 +401,19 @@ export function createApp({ config, fetchImpl = fetch, anthropicFetch, scorer, s
   })
 
   // "Add note": a plain-text note on the candidate, with no notifications.
+  // The page sends a new clickId with each press of Save, and the same one
+  // when it sends a press again: a repeat of one press writes once, and two
+  // presses with the same text write two notes.
   app.post('/api/applications/:id/notes', async (c) => {
-    const { text } = await readJson(c)
+    const { text, clickId } = await readJson(c)
     const body = typeof text === 'string' ? text.trim() : ''
     if (!body) throw new AppError(400, 'Write the note first.', 'bad_request')
     if (body.length > MAX_NOTE_LENGTH) throw new AppError(400, `A note can have at most ${MAX_NOTE_LENGTH} characters.`, 'bad_request')
+    if (typeof clickId !== 'string' || !/^[\w-]{1,100}$/.test(clickId)) throw new AppError(400, 'Reload the page, then save the note again.', 'bad_request')
     const { ats, account, label } = await requireAts()
     const application = await ats.getApplication(c.req.param('id'))
     if (!application.candidateId) throw new AppError(409, `${label} didn't say who applied, so the note has nowhere to go.`, 'no_candidate')
-    const day = new Date(now()).toISOString().slice(0, 10)
-    await once(`ai-recruiter-note-${keyOf(account.id, application.candidateId, day, body)}`, label, (key) => ats.addNote(application.candidateId, body, key))
+    await once(`ai-recruiter-note-${keyOf(account.id, application.candidateId, clickId, body)}`, label, (key) => ats.addNote(application.candidateId, body, key))
     log(`Added a note in ${label}.`)
     return c.json({ added: true })
   })

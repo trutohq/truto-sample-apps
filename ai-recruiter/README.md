@@ -19,7 +19,7 @@ npm install
 npm run demo
 ```
 
-Open http://127.0.0.1:3000. A stand-in for Truto serves a made-up Ashby team (3 open jobs, about 60 applicants) and the interviewers' calendars. No account, token or AI key is needed. Scores come from a simple keyword match ("Sample scores"), even when `ANTHROPIC_API_KEY` is set, and the demo refuses every call that leaves 127.0.0.1, so it never sends anything. The demo's clock starts on a fixed sample day, so the sample calendars line up.
+Open http://127.0.0.1:3000. A stand-in for Truto serves a made-up Ashby team (3 open jobs, about 60 applicants) and the interviewers' calendars. No account, token or AI key is needed. Scores come from a simple keyword match (the page says "Scores by the sample scorer"), even when `ANTHROPIC_API_KEY` is set, and the demo refuses every call that leaves 127.0.0.1, so it never sends anything. The demo's clock starts on a fixed sample day, so the sample calendars line up.
 
 ## Use your own accounts
 
@@ -44,9 +44,9 @@ For each must-have, Claude answers one of four results, with a short reason: **M
 - **Reject** when more than half of the must-haves are clearly not met.
 - **Maybe** for everything else.
 
-"Not shown" adds nothing to the score, but it never counts as "Not met": missing information alone never gives Reject. A suggestion is only a suggestion. The app has no Reject button.
+"Not shown" adds nothing to the score, but it never counts as "Not met": missing information alone never gives Reject. When the profile shows nothing for any must-have, the app gives no number: it says **Not enough to score** and ranks the applicant after everyone who has a score. A suggestion is only a suggestion. The app has no Reject button.
 
-Scores are kept per applicant. They are worked out again only when the applicant's profile or the job's must-haves change, or when you press Score again.
+Scores are kept per applicant. **Score applicants** on a job's page scores only the applicants who have no score for the job's current must-haves; after you change the must-haves, it scores everyone again. It does not look for changed profiles, since that takes two more Ashby reads per applicant. To pick up a changed profile, press **Score again** on the applicant's page.
 
 ## What Claude never sees
 
@@ -56,17 +56,21 @@ Left out whole: name, email addresses, phone numbers, links, photo, location, so
 
 In what is sent, the app removes the applicant's name, emails, phone numbers, links, years, pronouns and titles (Mr, Ms…). It also removes the whole clause that mentions any of these:
 
-- gender and gender identity;
-- age, birth year, graduation and degree years;
-- marital and family status, pregnancy, maternity and parental leave;
+- gender and gender identity, including partners and siblings (boyfriend, sister);
+- age, birth year, graduation and degree years, "over 50", "recent college grad";
+- marital and family status, grandparents, pregnancy, maternity and parental leave;
 - race, colour and ethnicity;
-- religion;
-- national origin and citizenship, including visa and sponsorship;
+- religion, including religious dress (headscarf);
+- national origin and citizenship, including visa, sponsorship and "a Chinese national";
 - disability and health (for example a wheelchair);
 - sexual orientation;
 - veteran and military status.
 
-Words for nationality ("Spanish") stay, since they also name languages a job may ask for. Claude's instructions also tell it to ignore any trait that gets through, and to judge only the must-haves.
+Work words that only look like traits stay: white-box and black-box testing, black hat, whiteboard, Temple University, "over 50 services". Words for nationality ("Spanish") stay too, since they also name languages a job may ask for.
+
+The applicant's full name always goes. A part of the name that is also a word of the job title or the must-haves (Ruby, Swift, Julia, Go) goes only as part of the full name, so "Ruby Chen knows Ruby" becomes "[removed] knows Ruby", and Ruby Chen gets the same input and score as Emma Chen. Every other part of the name goes wherever it appears.
+
+Claude's instructions also tell it to ignore any trait that gets through, and to judge only the must-haves.
 
 ## How it reads Ashby and the calendars
 
@@ -76,7 +80,7 @@ All through Truto's Proxy API (`/proxy/{resource}?integrated_account_id=…`), f
 - Applicants: `applications` for the job, status Active, at most 2,000 per job. The page says when a job has more.
 - Stages: `interview_stages` for the plan of the application's current stage, which can differ from the job's default plan. Advance moves to the next stage of that plan, never to an Archived stage.
 - Candidate and notes: `candidates` and `candidate_notes`.
-- Writes, only on a click: `applications/change_stage` (Advance) and `candidate_notes` (Add note, with notifications off). Each write has an idempotency key, so a double click writes once.
+- Writes, only on a click: `applications/change_stage` (Advance) and `candidate_notes` (Add note, with notifications off). Each write has an idempotency key, so a double click writes once. For a note, the key is per press of Save: pressing Save again after an error sends the same press, and a second note with the same text is a second note.
 - Busy times: Google Calendar's `free_busy`, or `events` per interviewer when there is no `free_busy`. Only start and end times are kept, never a title or attendee.
 
 Truto's 429 answers are retried after the wait Truto gives. Other errors show one plain sentence on the page, with the details a click away.

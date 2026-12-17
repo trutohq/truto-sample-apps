@@ -1,6 +1,6 @@
 // One applicant: profile, score breakdown, Advance, Add note and Suggest slots.
 // Advance and Add note write to the ATS on the click only; Suggest slots reads.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Empty, ErrorBox, formatDay, formatSlot, Loading, RECOMMENDATION_LABEL, RESULT_LABEL } from '@/components/states'
 import { useAddNote, useAdvance, useApplication, useScoreOne, useSuggestSlots } from '@/lib/hooks'
@@ -37,7 +37,6 @@ function Profile({ data }: { data: ApplicationResponse }) {
     ['Email', c.emails.join(', ')],
     ['Phone', c.phones.join(', ')],
     ['Tags', c.tags.join(', ')],
-    ['Stage', data.application.stage?.title || ''],
     ['Applied', data.application.appliedAt ? formatDay(data.application.appliedAt) : ''],
   ]
   return (
@@ -61,11 +60,7 @@ function Score({ data, id }: { data: ApplicationResponse; id: string }) {
     <section className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="font-semibold">Score</h3>
-        {s && (
-          <span>
-            {s.score}/10 · Suggests {RECOMMENDATION_LABEL[s.recommendation]}
-          </span>
-        )}
+        {s && (s.score === null ? <span>Not enough to score</span> : <span>{s.score}/10 · Suggests {RECOMMENDATION_LABEL[s.recommendation]}</span>)}
         {s && <span className="text-gray-600">by {s.by}</span>}
         {data.mustHaves.length > 0 && (
           <button type="button" className="ml-auto rounded border border-gray-400 px-3 py-1" disabled={again.isPending} onClick={() => again.mutate()}>
@@ -112,12 +107,19 @@ function Score({ data, id }: { data: ApplicationResponse; id: string }) {
 function Advance({ data, id }: { data: ApplicationResponse; id: string }) {
   const advance = useAdvance(id)
   const next = data.nextStage
-  if (!next) return null
+  const current = data.application.stage?.title
+  if (!next && !current) return null
   return (
     <section className="space-y-2 text-sm">
-      <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={advance.isPending} onClick={() => advance.mutate(next.id)}>
-        {advance.isPending ? 'Moving…' : `Advance to ${next.title}`}
-      </button>
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="font-semibold">Stage</h3>
+        {current && <span>{current}</span>}
+        {next && (
+          <button type="button" className="ml-auto rounded border border-gray-400 px-3 py-1" disabled={advance.isPending} onClick={() => advance.mutate(next.id)}>
+            {advance.isPending ? 'Moving…' : `Advance to ${next.title}`}
+          </button>
+        )}
+      </div>
       {advance.isSuccess && <p className="text-green-700">Moved to {advance.data.stage.title} in {data.ats}.</p>}
       {advance.isError && <ErrorBox error={advance.error} />}
     </section>
@@ -127,6 +129,9 @@ function Advance({ data, id }: { data: ApplicationResponse; id: string }) {
 function Notes({ data, id }: { data: ApplicationResponse; id: string }) {
   const [text, setText] = useState('')
   const note = useAddNote(id)
+  // One id per press of Save. A failed press keeps it, so pressing again
+  // after an error never writes the note twice; a saved note gets a new one.
+  const clickId = useRef(newClickId())
   return (
     <section className="space-y-2 text-sm">
       <h3 className="font-semibold">Notes</h3>
@@ -147,7 +152,15 @@ function Notes({ data, id }: { data: ApplicationResponse; id: string }) {
         onSubmit={(e) => {
           e.preventDefault()
           if (!text.trim() || note.isPending) return
-          note.mutate(text, { onSuccess: () => setText('') })
+          note.mutate(
+            { text, clickId: clickId.current },
+            {
+              onSuccess: () => {
+                clickId.current = newClickId()
+                setText('')
+              },
+            },
+          )
         }}
       >
         <label className="block" htmlFor="note">
@@ -164,6 +177,10 @@ function Notes({ data, id }: { data: ApplicationResponse; id: string }) {
       </form>
     </section>
   )
+}
+
+function newClickId() {
+  return crypto.randomUUID()
 }
 
 const LENGTHS = [30, 45, 60]
@@ -234,7 +251,7 @@ function Slots({ data, id }: { data: ApplicationResponse; id: string }) {
             ))}
           </ul>
         ) : (
-          <Empty>No time this week when everyone chosen is free.</Empty>
+          <Empty>No time in the next 5 working days when everyone chosen is free.</Empty>
         ))}
     </section>
   )

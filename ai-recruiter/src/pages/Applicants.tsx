@@ -117,8 +117,8 @@ function Ranked({ data, jobId }: { data: JobResponse; jobId: string }) {
               <th className="py-2 pr-4">Score</th>
               <th className="py-2 pr-4">Suggests</th>
               <th className="py-2 pr-4">Must-haves</th>
-              <th className="py-2 pr-4">Stage</th>
-              <th className="py-2">Applied</th>
+              <th className="hidden py-2 pr-4 sm:table-cell">Stage</th>
+              <th className="hidden py-2 sm:table-cell">Applied</th>
             </tr>
           </thead>
           <tbody>
@@ -134,12 +134,17 @@ function Ranked({ data, jobId }: { data: JobResponse; jobId: string }) {
 
 function Row({ applicant: a }: { applicant: ApplicantRow }) {
   const s = a.score
-  const counts = s && [
-    [s.met, 'met'],
-    [s.partly, 'partly'],
-    [s.notMet, 'not met'],
-    [s.noEvidence, 'not shown'],
-  ].filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(' · ')
+  const counts = s
+    ? (
+        [
+          [s.met, 'met'],
+          [s.partly, 'partly'],
+          [s.notMet, 'not met'],
+          [s.noEvidence, 'not shown'],
+        ] as const
+      ).filter(([n]) => n)
+    : []
+  const unscorable = s?.score === null
   return (
     <tr className="border-b border-gray-200 align-top">
       <td className="py-2 pr-4">
@@ -147,11 +152,20 @@ function Row({ applicant: a }: { applicant: ApplicantRow }) {
           {a.name}
         </Link>
       </td>
-      <td className="py-2 pr-4">{s ? `${s.score}/10` : 'Not scored'}</td>
-      <td className="py-2 pr-4">{s ? RECOMMENDATION_LABEL[s.recommendation] : '—'}</td>
-      <td className="py-2 pr-4">{counts || '—'}</td>
-      <td className="py-2 pr-4">{a.stage || '—'}</td>
-      <td className="py-2">{formatDay(a.appliedAt)}</td>
+      <td className="py-2 pr-4">{!s ? 'Not scored' : unscorable ? 'Not enough to score' : `${s.score}/10`}</td>
+      <td className="py-2 pr-4">{s && !unscorable ? RECOMMENDATION_LABEL[s.recommendation] : '—'}</td>
+      <td className="py-2 pr-4">
+        {counts.length
+          ? counts.map(([n, label], i) => (
+              <span key={label} className="whitespace-nowrap">
+                {i > 0 && ' · '}
+                {n} {label}
+              </span>
+            ))
+          : '—'}
+      </td>
+      <td className="hidden py-2 pr-4 sm:table-cell">{a.stage || '—'}</td>
+      <td className="hidden py-2 sm:table-cell">{formatDay(a.appliedAt)}</td>
     </tr>
   )
 }

@@ -19,8 +19,9 @@
 //   (visa, sponsorship, citizenship, "born in …");
 // - disability and health; sexual orientation; veteran and military status.
 // Nationality adjectives ("Spanish") stay, since they also name languages a
-// job may ask for; the scoring instruction tells Claude to ignore any trait
-// that gets through.
+// job may ask for, but "a Chinese national" goes; the scoring instruction
+// tells Claude to ignore any trait that gets through. Work words that only
+// look like traits stay: white-box, black-hat, Temple University.
 export const REMOVED = '[removed]'
 
 const words = (list) => list.map((w) => w.trim()).filter(Boolean)
@@ -30,10 +31,13 @@ const TRAIT_PHRASES = {
   gender: words([
     'man', 'woman', 'men', 'women', 'male', 'female', 'boy', 'girl', 'boys', 'girls', 'gentleman', 'gentlemen', 'lady', 'ladies',
     'guy', 'gal', 'transgender', 'trans', 'nonbinary', 'non binary', 'cisgender', 'gender', 'pronouns', 'she her', 'he him', 'they them',
+    'boyfriend', 'girlfriend', 'sister', 'sisters', 'brother', 'brothers', 'niece', 'nephew', 'aunt', 'uncle',
   ]),
   family: words([
     'married', 'divorced', 'widowed', 'widow', 'widower', 'spouse', 'wife', 'husband', 'fiance', 'fiancee',
     'mother', 'father', 'mom', 'mum', 'dad', 'parents', 'son', 'daughter', 'sons', 'daughters', 'child', 'children', 'kids',
+    'grandmother', 'grandfather', 'grandparent', 'grandparents', 'grandma', 'grandpa', 'grandchild', 'grandchildren', 'grandkids',
+    'grandson', 'granddaughter', 'sibling', 'siblings',
     'pregnant', 'pregnancy', 'expecting a baby', 'maternity', 'paternity', 'parental leave', 'maternity leave', 'paternity leave',
     'childcare', 'family status', 'marital status',
   ]),
@@ -42,14 +46,14 @@ const TRAIT_PHRASES = {
     'boomer', 'boomers', 'gen z', 'gen x', 'generation z', 'digital native', 'date of birth', 'birthday', 'dob',
   ]),
   race: words([
-    'black', 'white', 'asian', 'hispanic', 'latino', 'latina', 'latinx', 'latine', 'african american', 'caucasian',
+    'asian', 'hispanic', 'latino', 'latina', 'latinx', 'latine', 'african american', 'caucasian',
     'native american', 'indigenous', 'aboriginal', 'pacific islander', 'alaska native', 'arab', 'middle eastern', 'biracial',
     'mixed race', 'person of color', 'people of color', 'poc', 'bipoc', 'ethnicity', 'ethnic', 'racial', 'skin colour', 'skin color',
   ]),
   religion: words([
     'religion', 'religious', 'faith', 'christian', 'catholic', 'protestant', 'evangelical', 'mormon', 'muslim', 'islam', 'islamic',
     'jewish', 'judaism', 'jew', 'hindu', 'hinduism', 'buddhist', 'buddhism', 'sikh', 'atheist', 'agnostic', 'church', 'mosque',
-    'synagogue', 'temple', 'hijab', 'kippah', 'yarmulke', 'turban', 'sabbath', 'ramadan', 'halal', 'kosher', 'prayer', 'pray',
+    'synagogue', 'hijab', 'headscarf', 'head scarf', 'niqab', 'burqa', 'kippah', 'yarmulke', 'turban', 'sabbath', 'ramadan', 'halal', 'kosher', 'prayer', 'pray',
   ]),
   origin: words([
     'citizen', 'citizens', 'citizenship', 'nationality', 'national origin', 'visa', 'visas', 'sponsorship', 'sponsor', 'sponsored',
@@ -106,19 +110,39 @@ const CLAUSE_PATTERNS = [
   /\bin\s+(?:my|their|his|her)\s+\d0s\b/i, // in my 50s
   /\bborn\b/i, // born in Lagos, born 1980
   /\b(?:class\s+of|graduated|graduation|grad\s+year|alumn(?:us|a|i|ae))\b/i, // class of '88
+  /\brecent\s+(?:college\s+|university\s+|school\s+)?grad(?:uate)?s?\b/i, // recent college grad
+  // over 50, under 30, over the age of 40: an age, not "over 50 services".
+  /\b(?:over|under)\s+(?:the\s+age\s+of\s+)?[1-9]\d\b(?=\s*(?:$|[,.;:!?)]|and\b|but\b|with\b|so\b))/i,
+  /\b(?:over|under)\s+the\s+age\s+of\b/i,
+  // Skin colour, but not white-box, black-hat, whiteboard or blacklist.
+  /\b(?:black|white)\b(?![\s-]*(?:box|hat|hats|list|listed|lists|listing|board|boards|paper|papers|space|label|belt|friday|swan)\b)/i,
+  /\btemple\b(?!\s+university)/i, // a place of worship, not Temple University
+  /\b[A-Z][a-z]+(?:ese|ian|an|ish|ch|i)\s+nationals?\b/, // Chinese national, a British national
 ]
 
 // Clauses end at . ; ! ? , ( ) a line break or a dash between spaces. A dot
 // inside a word (Node.js) does not end one.
 const CLAUSE_END = /(\.(?=\s|$)|[;!?,()\n/]|\s[-–—]\s)/
 
-// The applicant's own name parts, as whole words.
-function nameRule(name) {
+// The applicant's own name, as whole words. A name part that is also a word
+// of the job (Ruby, Go, Swift, Julia) is skill evidence too: alone it stays,
+// for every applicant alike, and it goes only inside the full name
+// ("Ruby Chen"). Every other name part goes wherever it appears.
+const wordsOf = (texts) =>
+  new Set(
+    texts
+      .flatMap((t) => String(t || '').toLowerCase().split(/[^\p{L}\p{N}+#]+/u))
+      .filter(Boolean),
+  )
+
+function nameRules(name, keep) {
   const parts = String(name || '')
     .split(/[\s,.'’-]+/)
     .filter((p) => p.length >= 2)
-    .map(escape)
-  return parts.length ? new RegExp(`(?<!\\w)(?:${parts.join('|')})(?!\\w)`, 'gi') : null
+  if (!parts.length) return []
+  const whole = new RegExp(`(?<!\\w)${parts.map(escape).join('[\\s.\'’-]+')}(?!\\w)`, 'gi')
+  const loose = parts.filter((p) => !keep.has(p.toLowerCase())).map(escape)
+  return loose.length ? [whole, new RegExp(`(?<!\\w)(?:${loose.join('|')})(?!\\w)`, 'gi')] : [whole]
 }
 
 const hasTrait = (clause) => {
@@ -126,7 +150,8 @@ const hasTrait = (clause) => {
   return TRAITS.test(clause) || CLAUSE_PATTERNS.some((p) => p.test(clause))
 }
 
-export function redactText(text, { name } = {}) {
+// `keep`: the words of the job title and the must-haves (see nameRules).
+export function redactText(text, { name, keep = [] } = {}) {
   let out = String(text || '')
   // Contact details first, so a link's dots and slashes don't split clauses.
   for (const pattern of WORD_PATTERNS.slice(0, 4)) out = out.replace(pattern, REMOVED)
@@ -134,8 +159,7 @@ export function redactText(text, { name } = {}) {
     .split(CLAUSE_END)
     .map((part, i) => (i % 2 === 0 && hasTrait(part) ? `${part.match(/^\s*/)[0]}${REMOVED}` : part))
     .join('')
-  const own = nameRule(name)
-  if (own) out = out.replace(own, REMOVED)
+  for (const rule of nameRules(name, wordsOf(keep))) out = out.replace(rule, REMOVED)
   for (const pattern of WORD_PATTERNS.slice(4)) out = out.replace(pattern, REMOVED)
   out = out.replace(PRONOUNS, REMOVED)
   // "([removed])" is a removal too; runs of removals (and the punctuation between them) read as one.
@@ -151,7 +175,8 @@ const MAX_NOTES = 20
 // hash is the score cache's key.
 export function scoringInput({ job, mustHaves, candidate, notes = [] }) {
   const name = candidate?.name
-  const clean = (t) => redactText(t, { name })
+  const keep = [job?.title, ...mustHaves]
+  const clean = (t) => redactText(t, { name, keep })
   const tags = (candidate?.tags || [])
     .map(clean)
     .filter((t) => t && t !== REMOVED)

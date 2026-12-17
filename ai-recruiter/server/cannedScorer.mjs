@@ -36,12 +36,13 @@ function judge(mustHave, text) {
 export function createCannedScorer() {
   return {
     kind: 'sample',
-    label: 'Sample scores',
+    // Reads after "Scores by" and "by" on the screens.
+    label: 'the sample scorer',
     async score(input) {
       const a = input.applicant
       const text = [a.position, a.company, ...a.tags, ...a.notes].join(' \n ').toLowerCase()
       const raw = { results: input.mustHaves.map((m, i) => ({ mustHave: i + 1, ...judge(m, text) })) }
-      return { results: checkResults(raw, input.mustHaves), by: 'Sample scores' }
+      return { results: checkResults(raw, input.mustHaves), by: 'the sample scorer' }
     },
   }
 }

@@ -155,9 +155,29 @@ describe('Applicants', () => {
     expect(rows.map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['Ada Brook', 'Ben Ortiz', 'Cleo Park'])
     expect(within(rows[0]).getByText('9/10')).toBeTruthy()
     expect(within(rows[0]).getByText('Advance')).toBeTruthy()
-    expect(within(rows[1]).getByText('2 met · 1 not met · 1 not shown')).toBeTruthy()
+    expect(within(rows[1]).getAllByRole('cell')[3].textContent).toBe('2 met · 1 not met · 1 not shown')
     expect(within(rows[2]).getByText('Not scored')).toBeTruthy()
     expect(screen.getByText('Scores by Claude')).toBeTruthy()
+  })
+
+  test('nothing shown for any must-have reads "Not enough to score", not 0/10', async () => {
+    const empty = { id: 'app-4', name: 'Dan Lee', stage: 'Application review', appliedAt: '2026-12-04T09:00:00.000Z', score: { score: null, recommendation: 'maybe' as const, met: 0, partly: 0, notMet: 0, noEvidence: 4 } }
+    serve({ 'GET /api/accounts': accounts, 'GET /api/jobs/job-backend': job({ applicants: [...job().applicants.slice(0, 2), empty] }) })
+    open('/jobs/job-backend')
+    const row = (await screen.findByRole('link', { name: 'Dan Lee' })).closest('tr')!
+    expect(within(row).getByText('Not enough to score')).toBeTruthy()
+    expect(within(row).queryByText(/\/10|Maybe/)).toBeNull()
+    expect(within(row).getAllByRole('cell')[3].textContent).toBe('4 not shown')
+  })
+
+  test('on a phone, Stage and Applied are hidden and each count stays on one line', async () => {
+    serve({ 'GET /api/accounts': accounts, 'GET /api/jobs/job-backend': job() })
+    open('/jobs/job-backend')
+    const header = (await screen.findAllByRole('columnheader')).filter((h) => ['Stage', 'Applied'].includes(h.textContent || ''))
+    expect(header).toHaveLength(2)
+    for (const h of header) expect(h.className).toMatch(/\bhidden\b.*\bsm:table-cell\b/)
+    const counts = within(screen.getAllByRole('row')[2]).getAllByRole('cell')[3]
+    expect(Array.from(counts.children).map((c) => c.className)).toEqual(['whitespace-nowrap', 'whitespace-nowrap', 'whitespace-nowrap'])
   })
 
   test('Score sends one request and shows who Claude could not score', async () => {
@@ -224,6 +244,25 @@ describe('Applicant', () => {
     expect(writes(calls)).toEqual([])
   })
 
+  test('an applicant with nothing shown reads "Not enough to score"', async () => {
+    const none: FullScore = { ...fullScore, score: null, met: 0, notMet: 0, noEvidence: 4, results: fullScore.results.map((r) => ({ ...r, result: 'no_evidence' })) }
+    serve({ 'GET /api/accounts': accounts, 'GET /api/applications/app-2': application({ score: none }) })
+    open('/applications/app-2')
+    expect(await screen.findByText('Not enough to score')).toBeTruthy()
+    expect(screen.queryByText(/\/10/)).toBeNull()
+  })
+
+  test('the Stage section shows the current stage next to Advance', async () => {
+    serve({ 'GET /api/accounts': accounts, 'GET /api/applications/app-2': application() })
+    open('/applications/app-2')
+    const heading = await screen.findByRole('heading', { name: 'Stage' })
+    const section = heading.closest('section')!
+    expect(within(section).getByText('Application review')).toBeTruthy()
+    expect(within(section).getByRole('button', { name: 'Advance to Phone screen' })).toBeTruthy()
+    // The profile no longer repeats the stage.
+    expect(screen.getAllByText('Application review')).toHaveLength(1)
+  })
+
   test('Advance moves to the next stage on the click, once', async () => {
     const calls = serve({
       'GET /api/accounts': accounts,
@@ -257,13 +296,36 @@ describe('Applicant', () => {
     expect(await screen.findByText(/stage changed in Ashby/)).toBeTruthy()
   })
 
-  test('Add note saves the text to Ashby', async () => {
+  test('Add note saves the text to Ashby, with a new id for each press', async () => {
     const calls = serve({ 'GET /api/accounts': accounts, 'GET /api/applications/app-2': application(), 'POST /api/applications/app-2/notes': { added: true } })
+    open('/applications/app-2')
+    for (let i = 0; i < 2; i++) {
+      await userEvent.type(await screen.findByLabelText('Add note'), 'Strong Postgres answers.')
+      await userEvent.click(screen.getByRole('button', { name: 'Save note to Ashby' }))
+      expect(await screen.findByText('Saved to Ashby.')).toBeTruthy()
+    }
+    const sent = writes(calls).map((c) => c.body as { text: string; clickId: string })
+    expect(sent.map((b) => b.text)).toEqual(['Strong Postgres answers.', 'Strong Postgres answers.'])
+    expect(sent[0].clickId).toEqual(expect.any(String))
+    expect(sent[1].clickId).not.toBe(sent[0].clickId)
+  })
+
+  test('Add note: pressing Save again after an error sends the same id', async () => {
+    let n = 0
+    const calls = serve({
+      'GET /api/accounts': accounts,
+      'GET /api/applications/app-2': application(),
+      'POST /api/applications/app-2/notes': () => (n++ ? json({ added: true }) : json({ error: 'Ashby isn\'t answering right now.', code: 'app_down' }, 502)),
+    })
     open('/applications/app-2')
     await userEvent.type(await screen.findByLabelText('Add note'), 'Strong Postgres answers.')
     await userEvent.click(screen.getByRole('button', { name: 'Save note to Ashby' }))
+    expect(await screen.findByText(/Ashby isn't answering/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Save note to Ashby' }))
     expect(await screen.findByText('Saved to Ashby.')).toBeTruthy()
-    expect(writes(calls)).toEqual([{ key: 'POST /api/applications/app-2/notes', body: { text: 'Strong Postgres answers.' } }])
+    const ids = writes(calls).map((c) => (c.body as { clickId: string }).clickId)
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).toBe(ids[0])
   })
 
   test('Suggest slots: the chosen interviewers, and who could not be read', async () => {
@@ -287,6 +349,17 @@ describe('Applicant', () => {
     expect(sent.interviewers).toEqual(['tom.berg@example.com', 'priya.shah@example.com'])
     expect(sent.minutes).toBe(30)
     expect(typeof sent.timeZone).toBe('string')
+  })
+
+  test('Suggest slots with no shared free time says how far it looked', async () => {
+    serve({
+      'GET /api/accounts': accounts,
+      'GET /api/applications/app-2': application(),
+      'POST /api/applications/app-2/slots': { slots: [], unreadable: [], via: 'free_busy', timeZone: 'UTC' },
+    })
+    open('/applications/app-2')
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest slots' }))
+    expect(await screen.findByText('No time in the next 5 working days when everyone chosen is free.')).toBeTruthy()
   })
 
   test('Suggest slots without a calendar connected', async () => {

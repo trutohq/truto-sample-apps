@@ -14,7 +14,15 @@ test('the score is (2 × met + partly) ÷ (2 × must-haves), out of 10', () => {
   assert.equal(computeScore(r('met', 'partly', 'met', 'met')).score, 9)
   assert.equal(computeScore(r('met', 'partly', 'no_evidence', 'not_met')).score, 4)
   assert.equal(computeScore(r('partly', 'partly', 'partly')).score, 5)
-  assert.equal(computeScore([]).score, 0)
+  assert.equal(computeScore([]).score, null)
+})
+
+test('nothing shown for any must-have gives no number, not 0/10', () => {
+  const s = computeScore(r('no_evidence', 'no_evidence', 'no_evidence'))
+  assert.equal(s.score, null)
+  assert.equal(s.recommendation, 'maybe')
+  // One must-have shown is enough for a number.
+  assert.equal(computeScore(r('not_met', 'no_evidence')).score, 0)
 })
 
 test('the recommendation follows the rule in the README', () => {
@@ -51,9 +59,12 @@ test('the same results always give the same score and rank', () => {
     { id: 'c', appliedAt: '2026-11-01', score: computeScore(r('met', 'met', 'met')) },
     { id: 'd', appliedAt: '2026-11-01', score: null },
     { id: 'e', appliedAt: '2026-11-01', score: computeScore(r('not_met', 'not_met', 'met')) },
+    { id: 'f', appliedAt: '2026-10-01', score: computeScore(r('no_evidence', 'no_evidence', 'no_evidence')) },
+    { id: 'g', appliedAt: '2026-11-01', score: computeScore(r('not_met', 'not_met', 'not_met')) },
   ]
   const once = rankApplicants(people).map((p) => p.id)
-  assert.deepEqual(once, ['c', 'a', 'b', 'e', 'd'])
+  // Nothing shown (f) comes after every scored one, even a 0/10 reject (g); unscored (d) last.
+  assert.deepEqual(once, ['c', 'a', 'b', 'e', 'g', 'f', 'd'])
   for (let i = 0; i < 20; i++) {
     const shuffled = [...people].sort(() => Math.random() - 0.5)
     assert.deepEqual(rankApplicants(shuffled).map((p) => p.id), once)

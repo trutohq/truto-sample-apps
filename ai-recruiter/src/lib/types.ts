@@ -17,7 +17,8 @@ export type Recommendation = 'advance' | 'maybe' | 'reject'
 export type Result = 'met' | 'partly' | 'not_met' | 'no_evidence'
 
 export type ScoreSummary = {
-  score: number
+  // null when the profile shows nothing for any must-have.
+  score: number | null
   recommendation: Recommendation
   met: number
   partly: number
