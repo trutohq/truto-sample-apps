@@ -2,7 +2,8 @@
 // each refusal, plus one that the app's own request passes every rule.
 import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startFakeAnthropic, text, VALID_KEY } from './fake-anthropic.mjs'
+import { MAX_STRICT_OPTIONAL, MAX_STRICT_TOOLS, MAX_STRICT_UNIONS, startFakeAnthropic, strictCounts, text, VALID_KEY } from './fake-anthropic.mjs'
+import { TOOLS } from '../server/analyst.mjs'
 
 let fake
 before(async () => {
@@ -68,6 +69,53 @@ describe('Anthropic stand-in refusals', () => {
   test('a strict tool with a number limit: 400', async () => {
     const tool = { name: 'a', strict: true, input_schema: { type: 'object', properties: { n: { type: 'integer', minimum: 1 } }, additionalProperties: false } }
     assert.equal((await send({ ...good, tools: [tool] })).status, 400)
+  })
+  test('a strict tool with anyOf next to type: 400', async () => {
+    const tool = { name: 'a', strict: true, input_schema: { type: 'object', properties: { v: { type: 'string', anyOf: [{ type: 'string' }, { type: 'null' }] } }, required: ['v'], additionalProperties: false } }
+    const res = await send({ ...good, tools: [tool] })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /anyOf may not be next to type/)
+  })
+  const strictTool = (name, props, required = []) => ({ name, strict: true, input_schema: { type: 'object', properties: props, required, additionalProperties: false } })
+  const optionalProps = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${i}`, { type: 'string' }]))
+  test(`more than ${MAX_STRICT_TOOLS} strict tools: 400, and non-strict tools do not count`, async () => {
+    const tools = Array.from({ length: MAX_STRICT_TOOLS }, (_, i) => strictTool(`t${i}`, {}))
+    assert.equal((await send({ ...good, tools: [...tools, { name: 'loose', input_schema: { type: 'object' } }] })).status, 200)
+    const res = await send({ ...good, tools: [...tools, strictTool('one_more', {})] })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /at most 20 tools may have strict/)
+  })
+  test(`more than ${MAX_STRICT_OPTIONAL} optional parameters across strict tools: 400`, async () => {
+    // 12 + 12 is at the limit; one more, nested in an array's object, is over it.
+    const a = strictTool('a', optionalProps(12))
+    assert.equal((await send({ ...good, tools: [a, strictTool('b', optionalProps(12))] })).status, 200)
+    const nested = { type: 'array', items: { type: 'object', properties: { x: { type: 'string' } }, additionalProperties: false } }
+    const res = await send({ ...good, tools: [a, strictTool('b', { ...optionalProps(11), list: nested })] })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /at most 24 optional parameters in total \(found 25\)/)
+    // A required parameter does not count.
+    assert.equal((await send({ ...good, tools: [a, strictTool('b', { ...optionalProps(12), r: { type: 'string' } }, ['r'])] })).status, 200)
+  })
+  test(`more than ${MAX_STRICT_UNIONS} parameters with union types across strict tools: 400`, async () => {
+    const unions = (n, prefix) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}${i}`, i % 2 ? { type: ['string', 'null'] } : { anyOf: [{ type: 'string' }, { type: 'number' }] }]))
+    const all = (props) => Object.keys(props)
+    const a = unions(8, 'a')
+    assert.equal((await send({ ...good, tools: [strictTool('a', a, all(a)), strictTool('b', unions(8, 'b'), all(unions(8, 'b')))] })).status, 200)
+    const res = await send({ ...good, tools: [strictTool('a', a, all(a)), strictTool('b', unions(9, 'b'), all(unions(9, 'b')))] })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /at most 16 parameters with union types in total \(found 17\)/)
+  })
+  test("the app's own tools pass every strict rule and limit", async () => {
+    assert.equal((await send({ ...good, tools: TOOLS })).status, 200)
+    const strict = TOOLS.filter((t) => t.strict)
+    const totals = strict.map((t) => strictCounts(t.input_schema)).reduce((a, c) => ({ optional: a.optional + c.optional, unions: a.unions + c.unions }), { optional: 0, unions: 0 })
+    assert.ok(strict.length <= MAX_STRICT_TOOLS)
+    assert.ok(totals.optional <= MAX_STRICT_OPTIONAL, `${totals.optional} optional parameters`)
+    assert.ok(totals.unions <= MAX_STRICT_UNIONS, `${totals.unions} union parameters`)
+    // Had every tool been strict, the request would have been refused.
+    const res = await send({ ...good, tools: TOOLS.map((t) => ({ ...t, strict: true })) })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /optional parameters/)
   })
   test('temperature on Opus 5.5: 400', async () => {
     assert.equal((await send({ ...good, temperature: 0 })).status, 400)

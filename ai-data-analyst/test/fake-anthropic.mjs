@@ -19,8 +19,17 @@
 // - tool_choice "any" or "tool" together with thinking: 400 (tool-use docs,
 //   "Forcing tool use").
 // - A strict tool whose schema has an object without additionalProperties
-//   false, or a number or string limit: 400 (the Claude API skill's
-//   tool-use concepts, "JSON Schema Limitations" for strict tool use).
+//   false, a number or string limit, or anyOf next to type or properties:
+//   400 (platform.claude.com/docs/en/build-with-claude/structured-outputs,
+//   "JSON Schema limitations", read on 17 December 2026).
+// - Over the schema complexity limits, counted over all strict tools of one
+//   request together: more than 20 strict tools, more than 24 optional
+//   parameters (each property not in its object's required list), or more
+//   than 16 parameters with a union type (anyOf, or a type array): 400 (same
+//   page, "Schema complexity limits", "Explicit limits", read on
+//   17 December 2026). The page also names internal limits on the compiled
+//   grammar ("Schema is too complex for compilation") with no numbers; the
+//   stand-in cannot check those.
 import { createServer } from 'node:http'
 
 export const VALID_KEY = 'test-anthropic-key'
@@ -40,6 +49,7 @@ function strictSchemaProblem(schema, path) {
   if (!schema || typeof schema !== 'object') return null
   for (const k of STRICT_UNSUPPORTED) if (k in schema) return `${path}.${k}: is not supported with strict`
   if (schema.type === 'object' && schema.additionalProperties !== false) return `${path}: additionalProperties must be false with strict`
+  if (schema.anyOf && ('type' in schema || 'properties' in schema)) return `${path}: anyOf may not be next to type or properties with strict`
   for (const [k, sub] of Object.entries(schema.properties || {})) {
     const p = strictSchemaProblem(sub, `${path}.properties.${k}`)
     if (p) return p
@@ -52,6 +62,31 @@ function strictSchemaProblem(schema, path) {
     }
   }
   return null
+}
+
+export const MAX_STRICT_TOOLS = 20
+export const MAX_STRICT_OPTIONAL = 24
+export const MAX_STRICT_UNIONS = 16
+
+// Counts a strict schema's optional parameters (properties not in their
+// object's required list, at any depth) and parameters with a union type
+// (anyOf or a type array, at any depth).
+export function strictCounts(schema) {
+  const counts = { optional: 0, unions: 0 }
+  const walk = (s) => {
+    if (!s || typeof s !== 'object') return
+    if (Array.isArray(s.anyOf) || Array.isArray(s.type)) counts.unions += 1
+    const required = new Set(s.required || [])
+    for (const [k, sub] of Object.entries(s.properties || {})) {
+      if (!required.has(k)) counts.optional += 1
+      walk(sub)
+    }
+    for (const key of ['items', 'anyOf', 'allOf']) {
+      for (const sub of Array.isArray(s[key]) ? s[key] : s[key] ? [s[key]] : []) walk(sub)
+    }
+  }
+  walk(schema)
+  return counts
 }
 
 // The first rule the request breaks, or null.
@@ -72,6 +107,11 @@ export function checkRequest(headers, body) {
       if (problem) return refusal(400, 'invalid_request_error', `tools.${t.name}.${problem}`)
     }
   }
+  const strict = (body.tools || []).filter((t) => t.strict === true)
+  if (strict.length > MAX_STRICT_TOOLS) return refusal(400, 'invalid_request_error', `tools: at most ${MAX_STRICT_TOOLS} tools may have strict: true (found ${strict.length})`)
+  const totals = strict.map((t) => strictCounts(t.input_schema)).reduce((a, c) => ({ optional: a.optional + c.optional, unions: a.unions + c.unions }), { optional: 0, unions: 0 })
+  if (totals.optional > MAX_STRICT_OPTIONAL) return refusal(400, 'invalid_request_error', `tools: strict schemas may have at most ${MAX_STRICT_OPTIONAL} optional parameters in total (found ${totals.optional})`)
+  if (totals.unions > MAX_STRICT_UNIONS) return refusal(400, 'invalid_request_error', `tools: strict schemas may have at most ${MAX_STRICT_UNIONS} parameters with union types in total (found ${totals.unions})`)
   const modern = /claude-(opus|sonnet|fable)-5|claude-opus-4-[789]/.test(String(body.model))
   if (modern) {
     for (const p of ['temperature', 'top_p', 'top_k']) {

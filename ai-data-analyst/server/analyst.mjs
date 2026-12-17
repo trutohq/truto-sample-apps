@@ -38,10 +38,20 @@ Finish by calling answer exactly once:
 - chart: the one result that shows the answer best. bar for a comparison of a few groups, line for a value over time, number for a single value, table for a list of records, none when no chart helps.
 - source_result_ids: the results the text's numbers come from.`
 
-// The tools are strict (strict: true, additionalProperties false on every
-// object), so Claude's tool input always matches the schema and no turn is
-// spent on a call the schema could have refused. Strict schemas take no
-// number or string limits; the engine still checks every value.
+// Every tool closes its objects (additionalProperties false). column_values,
+// query and answer are also strict (strict: true), so Claude's input to them
+// always matches the schema and no turn is spent on a call the schema could
+// have refused. calculate is not strict: Anthropic allows at most 24 optional
+// parameters across all strict tools of one request, and query (13) plus
+// calculate (13) plus answer (5) would be 31. calculate is used less than
+// query, and the engine refuses a wrong calculate input with a message Claude
+// can act on. Strict schemas take no number or string limits; the engine
+// still checks every value.
+// Limits: platform.claude.com/docs/en/build-with-claude/structured-outputs,
+// "Schema complexity limits" (20 strict tools, 24 optional parameters, 16
+// union-type parameters per request). test/fake-anthropic.test.mjs checks
+// TOOLS against them.
+const STRICT_TOOLS = new Set(['column_values', 'query', 'answer'])
 const scalar = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'null' }] }
 
 const filterSchema = {
@@ -173,7 +183,7 @@ export const TOOLS = [
       required: ['text', 'chart'],
     },
   },
-].map((tool) => ({ ...tool, strict: true, input_schema: closed(tool.input_schema) }))
+].map((tool) => ({ ...tool, ...(STRICT_TOOLS.has(tool.name) ? { strict: true } : {}), input_schema: closed(tool.input_schema) }))
 
 // What Claude reads about the data before the question: each connected
 // table, its size and its columns. No account ids, no tokens.
@@ -203,16 +213,23 @@ function columnValues(tables, input) {
   }
 }
 
-// What a tool answers Claude: the result id and its first rows.
-function toolView(result) {
+// What a tool answers Claude: the result id and its first rows. `used` is
+// how many rows a join (in_result) or calculate reads: all of row_count, or
+// fewer when the query had a limit.
+export function toolView(result, store) {
+  const used = store.allRows(result.id).length
+  const shown = Math.min(result.rows.length, MAX_TOOL_ROWS)
+  const notes = []
+  if (shown < result.row_count) {
+    notes.push(shown < used ? `Only the first ${shown} rows are shown here. A chart shows up to ${result.rows.length}.` : `Only the first ${shown} rows are shown here.`)
+    notes.push(used < result.row_count ? `The limit keeps ${used} of the ${result.row_count} rows, so in_result and calculate use those ${used}.` : `in_result and calculate use all ${result.row_count}.`)
+  }
   return {
     result_id: result.id,
     columns: result.columns,
     row_count: result.row_count,
     rows: result.rows.slice(0, MAX_TOOL_ROWS),
-    ...(result.row_count > MAX_TOOL_ROWS
-      ? { note: `Only the first ${MAX_TOOL_ROWS} rows are shown here. A chart shows up to ${result.rows.length}; in_result and calculate use all ${result.row_count}.` }
-      : {}),
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   }
 }
 
@@ -268,8 +285,8 @@ export async function askClaude({ client, model, tables, question, today, notes 
             return { ...answer, turns: turn }
           }
           let output
-          if (use.name === 'query') output = toolView(runQuery(tables, use.input, store))
-          else if (use.name === 'calculate') output = toolView(calculate(use.input, store))
+          if (use.name === 'query') output = toolView(runQuery(tables, use.input, store), store)
+          else if (use.name === 'calculate') output = toolView(calculate(use.input, store), store)
           else if (use.name === 'column_values') output = columnValues(tables, use.input)
           else throw new QueryError(`There is no tool "${use.name}".`)
           results.push({ type: 'tool_result', tool_use_id: use.id, content: JSON.stringify(output) })

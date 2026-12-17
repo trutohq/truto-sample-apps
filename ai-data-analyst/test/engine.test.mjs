@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bucketOf, calculate, createResultStore, MAX_RESULT_ROWS, QueryError, runQuery } from '../server/query.mjs'
 import { buildAnswer, numbersIn, numbersNotInData } from '../server/answer.mjs'
+import { MAX_TOOL_ROWS, toolView } from '../server/analyst.mjs'
 
 const tables = {
   charges: [
@@ -72,6 +73,23 @@ describe('runQuery', () => {
     const top = runQuery(tables, { table: 'invoices', filters: [{ column: 'company_domain', op: 'not_empty' }], columns: ['company_domain'], sort: [{ column: 'days_late', direction: 'desc' }], limit: 1 }, store)
     const inside = runQuery(tables, { table: 'invoices', filters: [{ column: 'company_domain', op: 'in_result', result_id: top.id }], metrics: [{ op: 'count' }] }, store)
     assert.equal(inside.rows[0].count, 2)
+  })
+  test('the note Claude reads gives the number of rows a join uses, after a limit too', () => {
+    const many = { charges: Array.from({ length: 1500 }, (_, i) => ({ id: `ch${i}`, customer_name: `C${i}`, status: 'succeeded', amount: i, amount_refunded: 0, net_amount: i, currency: 'usd', created_date: '2026-12-01' })) }
+    const store = createResultStore()
+    const limited = toolView(runQuery(many, { table: 'charges', columns: ['customer_name'], limit: 300 }, store), store)
+    assert.equal(limited.row_count, 1500)
+    assert.equal(limited.rows.length, MAX_TOOL_ROWS)
+    assert.match(limited.note, /The limit keeps 300 of the 1500 rows, so in_result and calculate use those 300\./)
+    assert.doesNotMatch(limited.note, /use all/)
+    const all = toolView(runQuery(many, { table: 'charges', columns: ['customer_name'] }, store), store)
+    assert.match(all.note, /in_result and calculate use all 1500\./)
+    // A limit under what is shown: every kept row is shown, and the note still says what a join uses.
+    const small = toolView(runQuery(many, { table: 'charges', columns: ['customer_name'], limit: 5 }, store), store)
+    assert.equal(small.rows.length, 5)
+    assert.match(small.note, /The limit keeps 5 of the 1500 rows/)
+    // No limit and few rows: no note.
+    assert.equal(toolView(runQuery(tables, { table: 'charges' }, store), store).note, undefined)
   })
   test('refuses to add up amounts in different currencies', () => {
     const mixed = { charges: [...tables.charges, { id: 'ch5', status: 'succeeded', net_amount: 9, currency: 'eur', created_date: '2026-12-06' }] }
