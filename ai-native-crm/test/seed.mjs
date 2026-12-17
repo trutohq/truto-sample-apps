@@ -98,6 +98,8 @@ const NOT_PEOPLE = [
 ]
 
 const SUBJECTS = ['Following up', 'Pricing question', 'Next steps', 'Notes from our call', 'Contract draft', 'Quick update', 'Intro', 'Re: proposal']
+// The first threads with people who are not in HubSpot yet.
+const FIRST_THREADS = ['Great to meet you', 'Lumen Labs x Quill', 'Coffee next week?', 'Your talk at SaaStr', 'Design partner idea', 'Intro via Sam']
 
 // { hubspot, gmail, calendar } data for the stand-in, and the founder's address.
 // `noise`: that many extra emails from senders who are not people, all in the
@@ -135,7 +137,8 @@ export function seedData({ now = Date.now(), ownerEmail = OWNER_EMAIL, noise = 0
       id: `18c${String(n).padStart(13, '0')}`,
       threadId: `18c${String(n).padStart(13, '0')}`,
       internalDate: String(when),
-      labelIds: ['INBOX', ...(category ? [category] : [])],
+      // Gmail labels the founder's own mail SENT, and mail that came in INBOX.
+      labelIds: from.email === ownerEmail ? ['SENT'] : ['INBOX', ...(category ? [category] : [])],
       snippet: '',
       payload: {
         headers: [
@@ -187,8 +190,8 @@ export function seedData({ now = Date.now(), ownerEmail = OWNER_EMAIL, noise = 0
   message({ from: person(contacts[30]), to: [owner], subject: 'Can we move our call?', when: at(2, 11) })
 
   NEW_PEOPLE.forEach((p, i) => {
-    for (let k = 0; k < p.sent; k++) message({ from: owner, to: [p], subject: `Intro ${i}`, when: at(3 + k * 2 + i, 10) })
-    for (let k = 0; k < p.received; k++) message({ from: p, to: [owner], subject: `Re: Intro ${i}`, when: at(2 + k * 2 + i, 12) })
+    for (let k = 0; k < p.sent; k++) message({ from: owner, to: [p], subject: FIRST_THREADS[i % FIRST_THREADS.length], when: at(3 + k * 2 + i, 10) })
+    for (let k = 0; k < p.received; k++) message({ from: p, to: [owner], subject: `Re: ${FIRST_THREADS[i % FIRST_THREADS.length]}`, when: at(2 + k * 2 + i, 12) })
     for (const d of p.met) event({ title: `Call with ${p.name}`, when: at(-d, 15), people: [p] })
   })
   NOT_PEOPLE.forEach((p, i) => message({ from: p, to: [owner], subject: p.subject, when: at(1 + i * 3, 8), category: p.category }))

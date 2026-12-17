@@ -16,5 +16,4 @@ const distDir = fileURLToPath(new URL('../dist', import.meta.url))
 const app = createApp({ config, distDir })
 serve({ fetch: app.fetch, hostname: '127.0.0.1', port: config.port }, ({ port }) => {
   console.log(`AI-native CRM on http://127.0.0.1:${port} (tenant "${config.tenantId}")`)
-  console.log(`MCP server for Claude: http://127.0.0.1:${port}/mcp`)
 })

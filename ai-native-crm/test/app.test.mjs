@@ -156,6 +156,19 @@ describe('break it', () => {
   })
 })
 
+describe('Calendar reads', () => {
+  test('a capped past still shows the next 7 days, marks no deal as cold, and says so', () =>
+    // The sample has 3 past meetings and 7 in the next 7 days; each read stops at 2.
+    with_({ app: { maxEvents: 2 } }, async ({ call }) => {
+      const { json } = await call('GET', '/api/today')
+      assert.equal(json.meetings.length, 2, 'the next 7 days are read on their own')
+      assert.equal(json.coldCheck.ok, false)
+      assert.match(json.coldCheck.reason, /too many past meetings/)
+      assert.equal(json.goingCold.length, 0)
+      assert.ok(json.capped.includes('Calendar: past meetings'))
+    }))
+})
+
 describe('Gmail reads', () => {
   test('a capped list with no reach back 14 days marks no deal as cold, and says so', () =>
     with_({ fake: { seed: { noise: 100 } }, app: { maxMessages: 100 } }, async ({ call }) => {

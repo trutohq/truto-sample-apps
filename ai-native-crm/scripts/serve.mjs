@@ -13,7 +13,6 @@ export async function startDev({ config, label, apiPort = 3001, port = config.po
   const vite = await createServer({ server: { host: '127.0.0.1', port, strictPort: true } })
   await vite.listen()
   console.log(`${label} on http://127.0.0.1:${port}`)
-  console.log(`MCP server for Claude: http://127.0.0.1:${port}/mcp`)
   return {
     vite,
     close: async () => {

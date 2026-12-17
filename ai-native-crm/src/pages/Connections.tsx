@@ -9,7 +9,6 @@ export function Connections() {
   if (accounts.isError) return <ErrorBox error={accounts.error} onRetry={() => accounts.refetch()} />
   return (
     <div className="space-y-4">
-      {accounts.data.demo && <p className="text-sm text-gray-600">Sample data: Connect puts the sample account back. No real app is used.</p>}
       <ul className="divide-y divide-gray-200">
         {accounts.data.apps.map((a) => (
           <AppRow key={a.key} app={a} />

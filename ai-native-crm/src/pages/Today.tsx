@@ -24,7 +24,7 @@ export function Today() {
             {data.meetings.map((m) => (
               <li key={m.id} className="text-sm">
                 <span className="font-medium">{formatTime(m.start)}</span> — {m.title}
-                {m.with.length > 0 && <span className="text-gray-600"> with {m.with.map((w) => w.name).join(', ')}</span>}
+                {m.with.length > 0 && <span className="text-gray-600"> · {m.with.map((w) => w.name).join(', ')}</span>}
               </li>
             ))}
           </ul>
@@ -33,7 +33,9 @@ export function Today() {
 
       <section>
         <h2 className="mb-2 text-lg font-semibold">Deals going cold</h2>
-        {!data.coldCheck.ok ? (
+        {!data.connected.hubspot ? (
+          <Empty>Connect HubSpot to see your deals.</Empty>
+        ) : !data.coldCheck.ok ? (
           <Empty>{data.coldCheck.reason}</Empty>
         ) : data.goingCold.length === 0 ? (
           <Empty>No open deal has gone 14 days without an email or a meeting.</Empty>

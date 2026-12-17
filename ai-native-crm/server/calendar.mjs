@@ -25,18 +25,28 @@ export function readEvent(event) {
 }
 
 // The meetings of the last 30 days and the next 7, cancelled ones left out.
-export async function readEvents(truto, accountId, { now = Date.now() } = {}) {
-  const { items, more } = await truto.listPages(
-    '/proxy/events',
-    {
-      integrated_account_id: accountId,
-      calendar_id: 'primary',
-      timeMin: new Date(now - PAST_DAYS * DAY).toISOString(),
-      timeMax: new Date(now + NEXT_DAYS * DAY).toISOString(),
-      singleEvents: true,
-      orderBy: 'startTime',
-    },
-    { max: MAX_EVENTS }
-  )
-  return { events: items.map(readEvent).filter((e) => e.id && e.start && !e.cancelled), capped: more }
+// Two reads, so a long past (listed oldest first) never pushes out the next
+// 7 days: { events, pastCapped, nextCapped }. A meeting under way now is in
+// both reads and kept once.
+export async function readEvents(truto, accountId, { now = Date.now(), max = MAX_EVENTS } = {}) {
+  const read = (timeMin, timeMax) =>
+    truto.listPages(
+      '/proxy/events',
+      {
+        integrated_account_id: accountId,
+        calendar_id: 'primary',
+        timeMin: new Date(timeMin).toISOString(),
+        timeMax: new Date(timeMax).toISOString(),
+        singleEvents: true,
+        orderBy: 'startTime',
+      },
+      { max }
+    )
+  const next = await read(now, now + NEXT_DAYS * DAY)
+  const past = await read(now - PAST_DAYS * DAY, now)
+  const byId = new Map()
+  for (const event of [...past.items, ...next.items].map(readEvent)) {
+    if (event.id && event.start && !event.cancelled) byId.set(event.id, event)
+  }
+  return { events: [...byId.values()], pastCapped: past.more, nextCapped: next.more }
 }

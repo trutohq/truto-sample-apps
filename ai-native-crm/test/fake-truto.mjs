@@ -222,6 +222,8 @@ export async function startFakeTruto({
         return found ? ok(found) : appError(404, { error: { code: 404, message: 'Not Found' } })
       }
       const listed = data.events.filter((e) => (!min || e.end.dateTime > min) && (!max || e.start.dateTime < max))
+      // orderBy=startTime lists oldest first, as Google does.
+      if (url.searchParams.get('orderBy') === 'startTime') listed.sort((a, b) => (a.start.dateTime < b.start.dateTime ? -1 : a.start.dateTime > b.start.dateTime ? 1 : 0))
       return ok(page(url, listed))
     }
     return ok({ result: data[resource] || [], next_cursor: null })

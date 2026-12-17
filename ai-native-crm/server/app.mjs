@@ -53,7 +53,7 @@ export function allowedOrigins(ports) {
 
 const statusOf = (account) => (account.status === 'active' ? 'connected' : 'reconnect')
 
-export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir, callTimeoutMs, maxMessages }) {
+export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir, callTimeoutMs, maxMessages, maxEvents }) {
   const appOfAccount = new Map()
   // Calls by app during one Refresh, for the log line that counts them.
   let counting = null
@@ -172,8 +172,9 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       await store.saveMessages(account.id, read.messages)
       return { accountId: account.id, owner: owners.get(account.id), messages: read.messages, windowStart: read.windowStart, newCount: read.newCount, capped: [] }
     }
-    const { events, capped } = await readEvents(truto, account.id, { now: at })
-    return { accountId: account.id, owner: null, events, capped: capped ? ['Calendar events'] : [] }
+    const { events, pastCapped, nextCapped } = await readEvents(truto, account.id, { now: at, ...(maxEvents ? { max: maxEvents } : {}) })
+    const capped = [...(pastCapped ? ['Calendar: past meetings'] : []), ...(nextCapped ? ['Calendar: next 7 days'] : [])]
+    return { accountId: account.id, owner: null, events, pastCapped, capped }
   }
 
   // Reads every connected app again. One app failing leaves the others shown,

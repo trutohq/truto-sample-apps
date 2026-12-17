@@ -107,7 +107,7 @@ describe('Today', () => {
     serve({ 'GET /api/accounts': accounts, 'GET /api/today': today() })
     open('/')
     expect(await screen.findByText(/Pricing call/)).toBeTruthy()
-    expect(screen.getByText(/with Ada Brook/)).toBeTruthy()
+    expect(screen.getByText('· Ada Brook')).toBeTruthy()
     expect(screen.getByText('Northwind pilot')).toBeTruthy()
     expect(screen.getByText(/quiet for 17 days/)).toBeTruthy()
     expect(screen.getByText('Tom Becker')).toBeTruthy()
@@ -131,7 +131,7 @@ describe('Today', () => {
     })
     open('/')
     expect(await screen.findByText('Connect Google Calendar to see your meetings.')).toBeTruthy()
-    expect(screen.getByText('Connect Gmail and Google Calendar to see which deals are going cold.')).toBeTruthy()
+    expect(screen.getByText('Connect HubSpot to see your deals.')).toBeTruthy()
     expect(screen.getByText(/Connect HubSpot, and Gmail or Google Calendar/)).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Go to Connections' })).toHaveLength(3)
   })
@@ -158,6 +158,21 @@ describe('Today', () => {
     const alert = await screen.findByText(/Reconnect Gmail on the Connections page/)
     expect(within(alert.closest('[role=alert]') as HTMLElement).getByRole('link', { name: 'Go to Connections' })).toBeTruthy()
     expect(screen.getByText(/Pricing call/)).toBeTruthy()
+  })
+
+  test('HubSpot not connected: no claim that no deal is going cold', async () => {
+    serve({
+      'GET /api/accounts': accounts,
+      'GET /api/today': today({
+        ...meta({ connected: { hubspot: false, gmail: true, calendar: true } }),
+        problems: [{ app: 'hubspot', label: 'HubSpot', code: 'not_connected', error: 'Connect HubSpot on the Connections page.' }],
+        goingCold: [],
+        suggested: [],
+      }),
+    })
+    open('/')
+    expect(await screen.findByText('Connect HubSpot to see your deals.')).toBeTruthy()
+    expect(screen.queryByText(/No open deal has gone 14 days/)).toBeNull()
   })
 
   test('a short email read says why no deal is marked cold', async () => {
@@ -263,6 +278,24 @@ describe('People', () => {
     expect(screen.getByText('No meeting in the last 30 days or the next 7.')).toBeTruthy()
   })
 
+  test('HubSpot not read: no one is marked in or out of HubSpot, and nothing offers Add', async () => {
+    const problems = [{ app: 'hubspot' as const, label: 'HubSpot', code: 'not_connected', error: 'Connect HubSpot on the Connections page.' }]
+    const fromMail = person({ key: 'email-ana@acme.com', contactId: null, name: 'Ana Ruiz', email: 'ana@acme.com', inHubSpot: false })
+    serve({ 'GET /api/accounts': accounts, 'GET /api/people': { ...meta({ connected: { hubspot: false, gmail: true, calendar: true }, problems }), people: [fromMail] } })
+    open('/people')
+    expect(await screen.findByRole('button', { name: /Ana Ruiz/ })).toBeTruthy()
+    expect(screen.getByText(/Connect HubSpot on the Connections page/)).toBeTruthy()
+    expect(screen.queryByText(/Not in HubSpot/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add to HubSpot' })).toBeNull()
+  })
+
+  test('HubSpot read: a person from email is marked Not in HubSpot, with Add', async () => {
+    serve({ 'GET /api/accounts': accounts, 'GET /api/people': { ...meta(), people: [suggested] } })
+    open('/people')
+    expect(await screen.findByText(/Not in HubSpot/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add to HubSpot' })).toBeTruthy()
+  })
+
   test('no people yet', async () => {
     serve({ 'GET /api/accounts': accounts, 'GET /api/people': { ...meta(), people: [] } })
     open('/people')
@@ -325,10 +358,13 @@ describe('Deals', () => {
     expect(await screen.findByText(/HubSpot needs more permissions/)).toBeTruthy()
   })
 
-  test('HubSpot not connected', async () => {
-    serve({ 'GET /api/accounts': accounts, 'GET /api/deals': deals({ ...meta({ connected: { hubspot: false, gmail: true, calendar: true } }), deals: [] }) })
+  test('HubSpot not connected: the banner says so, once', async () => {
+    const problems = [{ app: 'hubspot' as const, label: 'HubSpot', code: 'not_connected', error: 'Connect HubSpot on the Connections page.' }]
+    serve({ 'GET /api/accounts': accounts, 'GET /api/deals': deals({ ...meta({ connected: { hubspot: false, gmail: true, calendar: true }, problems }), deals: [] }) })
     open('/deals')
-    expect(await screen.findByText('Connect HubSpot on the Connections page to see your deals.')).toBeTruthy()
+    expect(await screen.findByRole('link', { name: 'Go to Connections' })).toBeTruthy()
+    expect(screen.getAllByText(/Connect HubSpot/)).toHaveLength(1)
+    expect(screen.queryByText('No deals in HubSpot yet.')).toBeNull()
   })
 })
 

@@ -16,7 +16,7 @@ function data({ owner = 'maya@lumenlabs.io', messages = [], events = [], contact
   const byId = {}
   for (const m of messages) {
     const id = `m${++n}`
-    byId[id] = { id, threadId: id, subject: m.subject || 'Hello', at: iso(m.daysAgo), from: m.from, to: m.to }
+    byId[id] = { id, threadId: id, subject: m.subject || 'Hello', at: iso(m.daysAgo), from: m.from, to: m.to, ...(m.sent ? { sent: true } : {}) }
   }
   return {
     hubspot: { accountId: 'h', contacts, companies, deals, pipelines, capped: [] },
@@ -51,6 +51,22 @@ describe('suggested contacts', () => {
       ]
     )
     assert.equal(crm.suggested[0].name, 'Aisha Bello')
+  })
+
+  test('mail sent from a "send as" alias counts as sent, and the alias as the founder\'s', () => {
+    const alias = { name: 'Maya', email: 'maya@lumen.dev' }
+    const crm = buildCrm(
+      data({
+        messages: [
+          { from: alias, to: [them('pat@prospect.com')], daysAgo: 3, sent: true },
+          // A reply to the alias: the alias is the founder, not someone to suggest.
+          { from: them('pat@prospect.com'), to: [alias], daysAgo: 2 },
+        ],
+      })
+    )
+    assert.deepEqual(crm.suggested.map((p) => [p.email, p.why]), [['pat@prospect.com', '2 emails in the last 30 days']])
+    const pat = crm.people.find((p) => p.email === 'pat@prospect.com')
+    assert.deepEqual(pat.emails.map((e) => e.direction).sort(), ['received', 'sent'])
   })
 
   test('not suggested: in HubSpot, a machine, a colleague, or someone who only wrote in', () => {
@@ -130,6 +146,9 @@ describe('deals going cold', () => {
     assert.equal(short.goingCold.length, 0)
     assert.match(short.coldCheck.reason, /less than 14 days/)
     assert.equal(coldCheck({ gmail: { windowStart: iso(14) }, calendar: {}, now: NOW }).ok, true)
+    const pastCapped = coldCheck({ gmail: { windowStart: iso(14) }, calendar: { pastCapped: true }, now: NOW })
+    assert.equal(pastCapped.ok, false)
+    assert.match(pastCapped.reason, /too many past meetings/)
   })
 
   test('without the pipelines, only HubSpot\'s default stages are known as open or closed', () => {

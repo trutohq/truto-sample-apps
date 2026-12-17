@@ -18,11 +18,11 @@ export function Deals() {
       {!data.pipelinesRead && data.connected.hubspot && (
         <Empty>The app couldn't read HubSpot's deal stages, so stages can't be changed here. Press Refresh to try again.</Empty>
       )}
-      {!data.connected.hubspot ? (
-        <Empty>Connect HubSpot on the Connections page to see your deals.</Empty>
-      ) : data.deals.length === 0 ? (
+      {/* HubSpot not read: the banner above says why and links to Connections. */}
+      {!data.connected.hubspot ? null : data.deals.length === 0 ? (
         <Empty>No deals in HubSpot yet.</Empty>
       ) : (
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-gray-300">
@@ -40,6 +40,7 @@ export function Deals() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   )

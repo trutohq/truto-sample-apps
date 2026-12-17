@@ -29,6 +29,8 @@ export const formatDay = (iso) => new Date(iso).toLocaleDateString('en-GB', { da
 // The founder's own addresses: the Gmail and Calendar sign-ins, and attendees Google marks `self`.
 export function ownerAddresses({ gmail, calendar }) {
   const own = new Set([gmail?.owner, calendar?.owner].filter(Boolean))
+  // Mail Gmail labels SENT is the founder's, so its From is theirs too (a "send as" alias).
+  for (const m of Object.values(gmail?.messages || {})) if (m.sent && m.from?.email) own.add(m.from.email)
   for (const event of calendar?.events || []) for (const a of event.attendees) if (a.self) own.add(a.email)
   return own
 }
@@ -46,9 +48,13 @@ export function stageIsOpen(deal, pipelines) {
 }
 
 // Can a missing email or meeting be read as "no contact"? Only when both
-// Gmail and Calendar are read, and the email read covers the last COLD_DAYS.
+// Gmail and Calendar are read, the email read covers the last COLD_DAYS, and
+// the past meetings were read in full.
 export function coldCheck({ gmail, calendar, now }) {
   if (!gmail || !calendar) return { ok: false, reason: 'Connect Gmail and Google Calendar to see which deals are going cold.' }
+  if (calendar.pastCapped) {
+    return { ok: false, reason: 'Your calendar has too many past meetings to read them all, so no deal is marked as going cold.' }
+  }
   if (Date.parse(gmail.windowStart) > now - COLD_DAYS * DAY) {
     return {
       ok: false,
@@ -77,7 +83,7 @@ export function buildCrm({ hubspot, gmail, calendar, now = Date.now() }) {
 
   for (const m of Object.values(gmail?.messages || {})) {
     if (!m.at) continue
-    const sent = m.from && own.has(m.from.email)
+    const sent = m.sent === true || Boolean(m.from && own.has(m.from.email))
     const others = sent ? m.to : m.from ? [m.from] : []
     for (const who of others) {
       if (!isOther(who.email)) continue

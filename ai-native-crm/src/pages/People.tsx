@@ -49,7 +49,7 @@ export function People() {
           {matching.length === 0 && <Empty>No one matches "{query}".</Empty>}
           <ul className="divide-y divide-gray-200">
             {matching.slice(0, shown).map((p) => (
-              <PersonRow key={p.key} person={p} />
+              <PersonRow key={p.key} person={p} hubspotRead={data.connected.hubspot} />
             ))}
           </ul>
           {matching.length > shown && (
@@ -63,7 +63,9 @@ export function People() {
   )
 }
 
-function PersonRow({ person: p }: { person: Person }) {
+// When HubSpot was not read, nobody can tell who is in it: the row says
+// neither, and offers no Add (the banner above says why).
+function PersonRow({ person: p, hubspotRead }: { person: Person; hubspotRead: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <li className="py-2 text-sm">
@@ -75,11 +77,11 @@ function PersonRow({ person: p }: { person: Person }) {
             {p.company ? ` · ${p.company}` : ''}
           </span>
           <span className="block text-gray-600">
-            {p.inHubSpot ? 'In HubSpot' : 'Not in HubSpot'} · Last touch {formatDay(p.lastTouch)}
+            {hubspotRead ? (p.inHubSpot ? 'In HubSpot · ' : 'Not in HubSpot · ') : ''}Last touch {formatDay(p.lastTouch)}
             {p.nextMeeting ? ` · Next meeting ${formatTime(p.nextMeeting.start)}` : ''}
           </span>
         </button>
-        {!p.inHubSpot && p.email && <AddContactButton email={p.email} />}
+        {hubspotRead && !p.inHubSpot && p.email && <AddContactButton email={p.email} />}
       </div>
       {open && (
         <div className="mt-2 space-y-2 pl-4">

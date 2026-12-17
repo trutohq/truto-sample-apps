@@ -29,7 +29,9 @@ export function parseAddresses(header) {
   return out
 }
 
-// A Gmail message as the app keeps it: { id, threadId, at, subject, from, to }.
+// A Gmail message as the app keeps it: { id, threadId, at, subject, from, to, sent }.
+// `sent`: Gmail's SENT label, which marks the founder's own mail whatever
+// address it went out from (a "send as" alias included).
 export function readGmailMessage(message) {
   const headers = new Map((message?.payload?.headers || []).map((h) => [String(h.name).toLowerCase(), h.value]))
   const internal = Number(message?.internalDate)
@@ -41,6 +43,7 @@ export function readGmailMessage(message) {
     subject: headers.get('subject') || '(no subject)',
     from: parseAddresses(headers.get('from'))[0] || null,
     to: [...parseAddresses(headers.get('to')), ...parseAddresses(headers.get('cc'))],
+    sent: Array.isArray(message?.labelIds) && message.labelIds.includes('SENT'),
   }
 }
 
