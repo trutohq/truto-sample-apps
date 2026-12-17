@@ -95,6 +95,8 @@ export function zendeskData({ now, open = 54, solved = 250, articles = true } = 
     comments[id] = [{ id: commentId++, author_id: requesterId, body, plain_body: body, html_body: html(body), public: true, created_at: created }]
     if (follow) {
       comments[id].push({ id: commentId++, author_id: agent.id, body: 'Thanks, we are looking into it.', plain_body: 'Thanks, we are looking into it.', html_body: '<p>Thanks, we are looking into it.</p>', public: true, created_at: new Date(at - DAY).toISOString() })
+      // An internal note: the customer never sees it.
+      comments[id].push({ id: commentId++, author_id: agent.id, body: 'Checked their account: nothing odd.', plain_body: 'Checked their account: nothing odd.', html_body: '<p>Checked their account: nothing odd.</p>', public: false, created_at: new Date(at - DAY + MIN).toISOString() })
       comments[id].push({ id: commentId++, author_id: requesterId, body: follow, plain_body: follow, html_body: html(follow), public: true, created_at: new Date(at).toISOString() })
     }
   }

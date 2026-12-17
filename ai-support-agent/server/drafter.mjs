@@ -178,7 +178,8 @@ export function createCannedDrafter({ fail = () => null, delayMs = 0 } = {}) {
       return {
         reply,
         citedIds: [best.id],
-        confidence: shared >= 4 ? 'high' : shared >= 3 ? 'medium' : 'low',
+        // Two shared words is a guess; the subject matching the title too makes it likelier.
+        confidence: shared >= 4 ? 'high' : shared >= 3 || words(ticket.subject).has([...words(best.title)][0]) ? 'medium' : 'low',
         tone: angry ? 'angry' : 'calm',
         reason: `The article "${best.title}" shares ${shared} words with the question.`,
       }
