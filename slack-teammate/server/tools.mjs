@@ -99,7 +99,8 @@ export async function runReadTool(name, input, ctx) {
     const messages = ctx.threadMessages || (await slack.readThread(truto, ctx.slack.id, channel, ts))
     const where = ctx.channelName?.(channel) || channel
     const lines = messages.map((m) => `${userName(ctx, m.user)}: ${m.text}`)
-    return { content: `Thread in #${where}, ${messages.length} messages:\n${lines.join('\n')}`, read: { app: 'Slack', what: `#${where} thread · ${messages.length} messages` }, messages }
+    const count = `${messages.length} ${messages.length === 1 ? 'message' : 'messages'}`
+    return { content: `Thread in #${where}, ${count}:\n${lines.join('\n')}`, read: { app: 'Slack', what: `#${where} thread · ${count}` }, messages }
   }
   if (name === 'search_issues') {
     const filters = { text: input.text, label: input.label, openOnly: input.open_only !== false }

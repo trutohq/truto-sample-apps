@@ -21,4 +21,7 @@ await startDev({
   label: `Slack teammate${config.anthropicKey ? '' : ' (no ANTHROPIC_API_KEY: it answers only the four examples)'}`,
   port: config.port,
   apiPort: Number(process.env.API_PORT) || 3001,
+}).catch((error) => {
+  console.error(`✗ ${error.message}`)
+  process.exit(1)
 })

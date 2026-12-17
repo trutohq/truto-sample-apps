@@ -34,6 +34,9 @@ await startDev({
     demo: true,
     restoreDemoAccount: (integration) => fake.restore(integration),
   },
+}).catch((error) => {
+  console.error(`✗ ${error.message}`)
+  process.exit(1)
 })
 
 // A moment after it starts, Priya mentions the teammate in #launch, so the
