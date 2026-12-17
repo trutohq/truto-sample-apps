@@ -9,7 +9,7 @@ export async function startDev({ config, label, apiPort = 3001, port = config.po
   const app = createApp({ config: { ...config, port: apiPort, pagePorts: [port] } })
   let api
   await new Promise((resolve) => (api = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: apiPort }, resolve)))
-  process.env.CRM_API_PORT = String(apiPort)
+  process.env.AGENT_API_PORT = String(apiPort)
   const vite = await createServer({ server: { host: '127.0.0.1', port, strictPort: true } })
   await vite.listen()
   console.log(`${label} on http://127.0.0.1:${port}`)

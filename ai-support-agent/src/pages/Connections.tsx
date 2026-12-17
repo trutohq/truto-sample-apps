@@ -1,0 +1,70 @@
+// Connections: connect, reconnect or disconnect Zendesk and Intercom.
+import { ErrorBox, Loading } from '@/components/states'
+import { useAccounts, useConnect, useDisconnect } from '@/lib/hooks'
+import type { AppStatus } from '@/lib/types'
+
+export function Connections() {
+  const accounts = useAccounts()
+  if (accounts.isPending) return <Loading />
+  if (accounts.isError) return <ErrorBox error={accounts.error} onRetry={() => accounts.refetch()} />
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-gray-600">Connect one help desk or both.</p>
+      <ul className="divide-y divide-gray-200">
+        {accounts.data.apps.map((a) => (
+          <AppRow key={a.key} app={a} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AppRow({ app }: { app: AppStatus }) {
+  const connect = useConnect()
+  const disconnect = useDisconnect()
+  const busy = connect.isPending || disconnect.isPending
+  const status = !app.account ? 'Not connected' : app.account.status === 'connected' ? 'Connected' : 'Needs reconnecting'
+  return (
+    <li className="space-y-2 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="font-medium">{app.label}</div>
+          <div className="text-gray-600">
+            {app.description} · {status}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          {!app.account && (
+            <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={busy} onClick={() => connect.mutate({ integration: app.integration })}>
+              {connect.isPending ? 'Connecting…' : 'Connect'}
+            </button>
+          )}
+          {app.account?.status === 'reconnect' && (
+            <button
+              type="button"
+              className="rounded border border-gray-400 px-3 py-1"
+              disabled={busy}
+              onClick={() => connect.mutate({ integration: app.integration, accountId: app.account!.id })}
+            >
+              {connect.isPending ? 'Connecting…' : 'Reconnect'}
+            </button>
+          )}
+          {app.account && (
+            <button
+              type="button"
+              className="rounded border border-gray-400 px-3 py-1"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm(`Disconnect ${app.label}? The app forgets what it read from it.`)) disconnect.mutate(app.account!.id)
+              }}
+            >
+              {disconnect.isPending ? 'Disconnecting…' : 'Disconnect'}
+            </button>
+          )}
+        </div>
+      </div>
+      {connect.isError && <ErrorBox error={connect.error} />}
+      {disconnect.isError && <ErrorBox error={disconnect.error} />}
+    </li>
+  )
+}
