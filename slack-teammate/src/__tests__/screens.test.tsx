@@ -314,6 +314,8 @@ describe('Activity', () => {
     expect(card.id).toBe('act_2')
     expect(screen.getByRole('link', { name: 'Activity (1 waiting)' })).toBeTruthy()
     expect(document.title).toBe('Slack teammate (1 waiting)')
+    // On a phone the log scrolls inside its own box, never the whole page.
+    expect(screen.getByRole('table').parentElement?.className).toContain('overflow-x-auto')
     const rows = screen.getAllByRole('row')
     expect(rows).toHaveLength(3)
     expect(within(rows[1]).getByText('Searched 4 issues')).toBeTruthy()

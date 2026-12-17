@@ -95,7 +95,9 @@ export function createCannedBrain() {
       const description = `From the Slack thread in #${where}:\n${messages.map((m) => `${name(m)}: ${clip(plain(m.text, ctx), 400)}`).join('\n')}`.slice(0, 3000)
       const action = await hooks.saveWrite('create_issue', { title, description })
       actions.push(action)
-      return answer(`I wrote up the bug for ${action.target.label}. It is filed after the person who runs the teammate confirms it.`)
+      // In Chat the reader is the one who confirms; in Slack someone else does.
+      const when = action.where === 'Chat' ? 'It is filed once you press Confirm.' : 'It is filed after the person who runs the teammate confirms it.'
+      return answer(`I wrote up the bug for ${action.target.label}. ${when}`)
     } catch (error) {
       if (error instanceof WriteSetupError) return answer(error.message)
       const app = intent === 'find_doc' ? 'Google Drive' : intent === 'blockers' ? trackerLabel(ctx) : reads.length ? trackerLabel(ctx) : 'Slack'

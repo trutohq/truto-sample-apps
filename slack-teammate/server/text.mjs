@@ -15,9 +15,14 @@ export function slackPlain(text, { users = {}, botUserId = null } = {}) {
 }
 
 // The first sentence, cut at the last word break before `n` characters.
+// A short opener ("Hi team.", "e.g.") is skipped for the sentence after it.
 export function titleOf(s, n = 80) {
-  const t = String(s || '').replace(/\s+/g, ' ').trim()
-  const sentence = t.match(/^.+?[.!?](?=\s|$)/)?.[0] || t
+  let t = String(s || '').replace(/\s+/g, ' ').trim()
+  let sentence = t.match(/^.+?[.!?](?=\s|$)/)?.[0] || t
+  while (sentence.length < t.length && (sentence.length < 15 || sentence.split(' ').length <= 3)) {
+    t = t.slice(sentence.length).trim()
+    sentence = t.match(/^.+?[.!?](?=\s|$)/)?.[0] || t
+  }
   if (sentence.length <= n) return sentence
   const cut = sentence.slice(0, n - 1)
   const space = cut.lastIndexOf(' ')

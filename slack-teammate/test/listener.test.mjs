@@ -125,6 +125,8 @@ describe('the Slack listener', () => {
     assert.equal(issue.target.label, 'Jira · ATLAS · Bug')
     assert.match(reply.input.text, /Waiting for the person who runs the teammate to confirm: http:\/\/127\.0\.0\.1:3000\/activity#act_/)
     assert.ok(reply.input.text.includes(issue.id))
+    // In Slack someone else confirms, so the answer says who.
+    assert.ok(reply.input.text.includes('It is filed after the person who runs the teammate confirms it.'))
     assert.equal(callsTo(t.truto, /^\/proxy\/issues$/).filter((c) => c.method === 'POST').length, 0)
     assert.equal(chatCalls().length, 0)
   })

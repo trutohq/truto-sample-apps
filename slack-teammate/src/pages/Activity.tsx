@@ -35,6 +35,8 @@ export function Activity() {
         {log.length === 0 ? (
           <Empty>Nothing yet.</Empty>
         ) : (
+          // The table never makes the page wider than a phone; it scrolls on its own.
+          <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-gray-300">
@@ -54,12 +56,13 @@ export function Activity() {
                   <td className="py-1 pr-3 break-words">{e.what}</td>
                   <td className="py-1">
                     {RESULT[e.result]}
-                    {e.detail && <div className="text-gray-600">{e.detail}</div>}
+                    {e.detail && <div className="break-words text-gray-600">{e.detail}</div>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
     </div>

@@ -6,6 +6,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { NO_KEY } from '../server/canned.mjs'
+import { titleOf } from '../server/text.mjs'
 import { VALID_TOKEN } from './fake-truto.mjs'
 import { callsTo, startApp } from './helpers.mjs'
 
@@ -27,6 +28,13 @@ const askAboutThread = async (t, text) => {
   return ask(t, text, { thread: { channel: LAUNCH, ts: checkout(t).ts } })
 }
 const issuePosts = (t) => callsTo(t.truto, /^\/proxy\/issues$/).filter((c) => c.method === 'POST')
+
+test('a bug title skips a short opener such as a greeting or "e.g."', () => {
+  assert.equal(titleOf('Hi team. Checkout fails on Safari when a saved card is used. Seen twice.'), 'Checkout fails on Safari when a saved card is used.')
+  assert.equal(titleOf('e.g. the button fails on every phone we tried'), 'the button fails on every phone we tried')
+  assert.equal(titleOf('Hi team.'), 'Hi team.')
+  assert.equal(titleOf('Checkout fails on Safari. Seen twice.'), 'Checkout fails on Safari.')
+})
 
 describe('the four examples, without an AI key', () => {
   test('what is blocking the launch reads Jira', () =>
@@ -68,7 +76,8 @@ describe('the four examples, without an AI key', () => {
       assert.equal(action.target.accountId, undefined)
       // The first sentence, cut at a word break, never mid-word.
       assert.equal(action.input.title, 'Checkout fails with a saved card on Safari 18: the Pay button spins and then…')
-      assert.match(r.json.text, /It is filed after the person who runs the teammate confirms it\.$/)
+      // In Chat the reader is the one who confirms.
+      assert.match(r.json.text, /\. It is filed once you press Confirm\.$/)
       assert.match(action.input.description, /^From the Slack thread in #launch:\nLena Park: Checkout fails/)
       assert.equal(issuePosts(t).length, 0)
 
