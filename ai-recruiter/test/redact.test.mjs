@@ -91,9 +91,11 @@ test('work words that only look like traits stay', () => {
 const NAMES = [
   'Emma Chen', 'Ruby Chen', 'Chris Go', 'Grace White', 'Faith Okoro', 'Sam Temple', 'Jack Black', 'Ava Young', 'Christian Bale', 'Lina Arab',
   'Julia Park', 'Taylor Swift', 'Ji-ho No', 'Henry Lacks', 'Ava Little', 'José García', 'Zoë Müller', 'Thảo Nguyễn', "Sean O'Brien", "Ana D'Souza",
-  'J. R. Smith', 'Will Chen', 'Grant Chen',
+  'J. R. Smith', 'Will Chen', 'Grant Chen', 'Kim No', 'Mia No', 'Leo Lacks', 'Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir',
+  'Michał Kowalski',
 ]
-const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '')
+const PLAIN_LETTERS = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', đ: 'd', Đ: 'D', ı: 'i' }
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁøØđĐı]/g, (c) => PLAIN_LETTERS[c])
 const spelledOut = (s) => plain(s.replace(/ü/g, 'ue').replace(/ö/g, 'oe').replace(/ä/g, 'ae'))
 const reversed = (full) => {
   const parts = full.split(' ')
@@ -114,6 +116,8 @@ const PART_FORMS = [
   ({ last }) => `Spoke to Mr ${last}. Strong on Kubernetes.`,
   () => 'No Kubernetes experience. PostgreSQL daily.',
   () => 'Lacks Kubernetes experience. Little Go. Will lead the PostgreSQL migration; can grant access.',
+  ({ first }) => `Called ${plain(first)}. No Kubernetes experience.`,
+  ({ first }) => `Spoke to ${plain(first)}, no Kubernetes yet.`,
 ]
 
 test('every name sends what Emma Chen sends, or is checked by hand', async () => {
@@ -137,7 +141,7 @@ test('every name sends what Emma Chen sends, or is checked by hand', async () =>
         const label = `${name}: ${form({ full: 'F L', first: 'F', last: 'L' })}`
         if (full) assert.equal(got, emma, label)
         else assert.ok(got === 'check by hand' || got === emma, label)
-        assert.ok(got === 'check by hand' || !/Emma|Chen|Jose|Garcia|Zoe|Mueller|Muller|Thao|Nguyen|Brien|Souza|Smith/i.test(JSON.parse(got).input.applicant.notes.join(' ')), label)
+        assert.ok(got === 'check by hand' || !/Emma|Chen|Jose|Garcia|Zoe|Mueller|Muller|Thao|Nguyen|Brien|Souza|Smith|Lukasz|Nowak|Soren|Berg|Dang|Minh|Isil|Demir|Michal|Kowalski/i.test(JSON.parse(got).input.applicant.notes.join(' ')), label)
       }
     }
   }
@@ -146,6 +150,11 @@ test('every name sends what Emma Chen sends, or is checked by hand', async () =>
   assert.equal(await outcome('Henry Lacks', PART_FORMS[4]), 'check by hand')
   assert.equal(await outcome('Will Chen', PART_FORMS[4]), 'check by hand')
   assert.notEqual(await outcome('Emma Chen', PART_FORMS[3]), 'check by hand')
+  for (const name of ['Kim No', 'Ji-ho No', 'Leo Lacks']) assert.equal(await outcome(name, PART_FORMS[5]), 'check by hand', name)
+  assert.equal(await outcome('Mia No', PART_FORMS[6]), 'check by hand')
+  for (const name of ['Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir']) {
+    assert.equal(await outcome(name, ({ first }) => `Called ${plain(first)} about PostgreSQL.`), 'check by hand', name)
+  }
 })
 
 test('a part of the name alone stays, and asks for a check by hand', async () => {

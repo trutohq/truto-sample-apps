@@ -132,7 +132,14 @@ const CLAUSE_END = /(\.(?=\s|$)|[;!?,()\n/]|\s[-–—]\s)/
 // "No" or "Faith" can be ordinary words, and taking them out would change the
 // meaning. When a part of the name is still in the text after this, the
 // applicant is not scored and reads "Check by hand" (see nameLeftIn).
-export const fold = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC')
+// Letters NFD does not split get their plain base from this table.
+const PLAIN = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', đ: 'd', Đ: 'D', ð: 'd', Ð: 'D', ı: 'i', æ: 'ae', Æ: 'Ae', œ: 'oe', Œ: 'Oe', ß: 'ss', ẞ: 'Ss', þ: 'th', Þ: 'Th' }
+export const fold = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[łŁøØđĐðÐıæÆœŒßẞþÞ]/g, (c) => PLAIN[c])
+    .normalize('NFC')
 
 const SPELLED_OUT = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }
 const spellings = (name) =>
@@ -151,7 +158,22 @@ function fullNameRules(name) {
     const orders = words.length > 1 ? [parts, [...last, ...parts.slice(0, parts.length - last.length)]] : [parts]
     // An initial's own dot goes with it ("Smith, J. R.: …"), but not a full stop.
     const dot = (o) => (o.at(-1).length === 1 ? '(?:\\.(?=[,:;)]))?' : '')
-    return orders.map((o) => new RegExp(`${NOT_WORD_BEFORE}${o.map(escape).join("[\\s.,'’-]+")}${NOT_WORD_AFTER}${dot(o)}`, 'giu'))
+    // The name written as a name: between parts only spaces, a hyphen or an
+    // apostrophe; "." only after a 1-letter part (J. R.); "," only after the
+    // surname in the last-first order.
+    const join = (o, commaAfter) =>
+      o
+        .map((p, i) => {
+          if (i === o.length - 1) return escape(p)
+          const seps = ["[\\s'’-]+"]
+          if (p.length === 1) seps.push("\\.[\\s'’-]*")
+          if (i === commaAfter) seps.push(',\\s*')
+          return `${escape(p)}(?:${seps.join('|')})`
+        })
+        .join('')
+    return orders.map(
+      (o, k) => new RegExp(`${NOT_WORD_BEFORE}${join(o, k === 1 ? last.length - 1 : -1)}${NOT_WORD_AFTER}${dot(o)}`, 'giu'),
+    )
   })
 }
 

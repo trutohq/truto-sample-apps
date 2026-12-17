@@ -46,7 +46,7 @@ For each must-have, Claude answers one of four results, with a short reason: **M
 
 "Not shown" adds nothing to the score, but it never counts as "Not met": missing information alone never gives Reject. When the profile shows nothing for any must-have, the app gives no number: it says **Not enough to score** and ranks the applicant after everyone who has a score. A suggestion is only a suggestion. The app has no Reject button.
 
-Scores are kept per applicant. **Score applicants** on a job's page scores only the applicants who have no score for the job's current must-haves; after you change the must-haves, it scores everyone again. It does not look for changed profiles, since that takes two more Ashby reads per applicant. To pick up a changed profile, press **Score again** on the applicant's page.
+Scores are kept per applicant. **Score applicants** on a job's page scores only the applicants who have no score for the job's current must-haves; after you change the must-haves, it scores everyone again. It does not look for changed profiles, since that takes two more Ashby reads per applicant. To pick up a changed profile, press **Score again** on the applicant's page. An applicant marked **Check by hand** has no Score again button: they are scored again only after the job's must-haves change.
 
 ## What Claude never sees
 
@@ -68,7 +68,7 @@ In what is sent, the app removes the applicant's name, emails, phone numbers, li
 
 Work words that only look like traits stay: white-box and black-box testing, black hat, whiteboard, Temple University, "over 50 services". Words for nationality ("Spanish") stay too, since they also name languages a job may ask for.
 
-The applicant's name goes first, before the rules above. Accents are taken off all text first ("José" reads "Jose"), then the full name goes as one piece, in either order and any spelling ("José García", "Jose Garcia", "Garcia, Jose", "J. R. Smith", "Sean O'Brien", "Mueller" for "Müller"). A part of the name alone is never removed, since "Will", "No" or "Faith" can be ordinary words and removing them would change what a note says. When the profile still uses a part of the name (a first name alone, "Mr Chen", or a word that is also the name, such as "No Kubernetes" for Ji-ho No), the app does not score that applicant and shows **Check by hand** instead. They are listed after the scored applicants. So every applicant either sends the same text any other name would, or is checked by hand.
+The applicant's name goes first, before the rules above. Accents are taken off all text first ("José" reads "Jose", "Łukasz" reads "Lukasz"), then the full name goes as one piece, written as a name (only spaces, hyphens or apostrophes between its parts, a dot only after an initial, a comma only after the surname when it comes first), in either order and any spelling ("José García", "Jose Garcia", "Garcia, Jose", "J. R. Smith", "Sean O'Brien", "Mueller" for "Müller"). A part of the name alone is never removed, since "Will", "No" or "Faith" can be ordinary words and removing them would change what a note says. When the profile still uses a part of the name (a first name alone, "Mr Chen", or a word that is also the name, such as "No Kubernetes" for Ji-ho No), the app does not score that applicant and shows **Check by hand** instead. They are listed after the scored applicants. So every applicant either sends the same text any other name would, or is checked by hand.
 
 Claude's instructions also tell it to ignore any trait that gets through, and to judge only the must-haves.
 
