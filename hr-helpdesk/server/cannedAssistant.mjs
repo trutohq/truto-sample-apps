@@ -27,8 +27,11 @@ export function createCannedAssistant() {
       if (LEAVE.test(question) && LEAVE_BALANCE.test(question)) {
         const balances = await tools.myTimeOff()
         if (!balances.length) return { answer: 'BambooHR has no time-off balances for you.', source: null, sentToHr: false }
-        const parts = balances.map((b) => `${plural(b.balance, b.units)} of ${b.type.toLowerCase()}`)
-        return { answer: `You have ${parts.join(', ')} left.`, source: null, sentToHr: false }
+        // "Sick" reads as "sick leave"; "Vacation" stays as it is.
+        const kind = (type) => (/leave|vacation|holiday|pto/i.test(type) ? type : `${type} leave`).toLowerCase()
+        const parts = balances.map((b) => `${plural(b.balance, b.units)} of ${kind(b.type)}`)
+        const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+        return { answer: `You have ${list} left.`, source: null, sentToHr: false }
       }
       const hits = await tools.searchHandbook(question)
       if (!hits.length) {

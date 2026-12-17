@@ -42,7 +42,7 @@ describe('asking', () => {
     const { ask, truto } = await start()
     const r = await ask('How many vacation days do I have left?')
     assert.equal(r.status, 200)
-    assert.match(r.json.answer, /^You have \d+ days? of vacation/)
+    assert.match(r.json.answer, /^You have \d+ days? of vacation and \d+ days? of sick leave left\.$/)
     const balances = callsTo(truto, /^\/proxy\/time_off_balances/)
     assert.equal(balances.length, 1)
     assert.equal(balances[0].query.employee_id, ASKER)

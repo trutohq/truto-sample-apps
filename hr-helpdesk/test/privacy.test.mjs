@@ -37,7 +37,7 @@ test('a demo session leaves no personal data or secret in the log', async () => 
 
 test('with the AI, neither the key nor what it said reaches the log', async () => {
   const fake = await startFakeAnthropic({
-    script: (_body, turn) => (turn === 0 ? toolUse('my_time_off', {}) : text('Priya, you have 12 days of Vacation left.')),
+    script: (_body, turn) => (turn === 0 ? toolUse('t1', 'my_time_off') : text('Priya, you have 12 days of Vacation left.')),
   })
   running.push(fake)
   const client = new Anthropic({ apiKey: VALID_AI_KEY, baseURL: fake.url, maxRetries: 0 })
@@ -45,6 +45,7 @@ test('with the AI, neither the key nor what it said reaches the log', async () =
   running.push(r)
   const answer = await r.ask(SECRET_QUESTION)
   assert.equal(answer.status, 200)
+  assert.equal(r.logs.includes('truto GET /proxy/time_off_balances 200'), true)
   assertClean(r.logs)
 })
 
