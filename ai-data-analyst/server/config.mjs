@@ -1,6 +1,6 @@
 // Reads the app's settings from the environment (`node --env-file=.env`).
 export const DEFAULT_API_URL = 'https://api.truto.one'
-export const DEFAULT_TENANT_ID = 'acme-analyst-demo'
+export const DEFAULT_TENANT_ID = 'ai-data-analyst'
 export const DEFAULT_MODEL = 'claude-opus-5-5'
 export const DEFAULT_ANTHROPIC_URL = 'https://api.anthropic.com'
 

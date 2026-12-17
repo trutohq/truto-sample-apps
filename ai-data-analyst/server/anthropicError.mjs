@@ -13,8 +13,10 @@ export class AnalystError extends Error {
   }
 }
 
+export const NO_KEY_MESSAGE = 'Free questions need an Anthropic API key. Add ANTHROPIC_API_KEY to the .env file, then restart the app.'
+
 const PLAIN = {
-  no_key: 'Free questions need an Anthropic API key. Add ANTHROPIC_API_KEY to the .env file, then restart the app.',
+  no_key: NO_KEY_MESSAGE,
   anthropic_key: 'Anthropic didn\'t accept the API key. Check ANTHROPIC_API_KEY in the .env file, then restart the app.',
   anthropic_permission: 'This Anthropic API key may not use the model the app asks for. Check ANTHROPIC_MODEL in the .env file, or the key\'s workspace.',
   anthropic_model: 'Anthropic doesn\'t know the model the app asks for. Check ANTHROPIC_MODEL in the .env file.',
