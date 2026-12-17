@@ -46,6 +46,7 @@ export function Deals() {
 }
 
 const money = (amount: number | null) => (amount === null ? '—' : amount.toLocaleString('en-GB'))
+const quiet = (days: number | null) => (days === null || days === 0 ? 'today' : days === 1 ? '1 day ago' : `${days} days ago`)
 
 function DealRow({ deal: d, canChangeStage }: { deal: Deal; canChangeStage: boolean }) {
   const change = useChangeStage()
@@ -88,7 +89,7 @@ function DealRow({ deal: d, canChangeStage }: { deal: Deal; canChangeStage: bool
       </td>
       <td className="py-2 pr-4">{money(d.amount)}</td>
       <td className="py-2 pr-4">
-        {d.lastTouch ? `${formatDay(d.lastTouch)} (${d.daysQuiet} ${d.daysQuiet === 1 ? 'day' : 'days'} ago)` : 'None in 30 days'}
+        {d.lastTouch ? `${formatDay(d.lastTouch)} (${quiet(d.daysQuiet)})` : 'None in 30 days'}
       </td>
       <td className="py-2 pr-4">{d.nextMeeting ? `${formatTime(d.nextMeeting.start)} · ${d.nextMeeting.title}` : '—'}</td>
       <td className="py-2">
