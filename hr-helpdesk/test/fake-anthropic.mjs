@@ -2,7 +2,7 @@
 // The real Anthropic SDK talks to it (baseURL). It refuses what the API
 // refuses, each rule with its source (platform.claude.com/docs/en/api/messages
 // and the API's errors page):
-// - A missing or wrong x-api-key: 401 authentication_error.
+// - A missing or wrong key (x-api-key, or Authorization: Bearer): 401 authentication_error.
 // - No model, no max_tokens, or no messages: 400 invalid_request_error.
 // - thinking.budget_tokens on Opus 5.5: 400 (adaptive thinking only).
 // - A forced tool_choice ("any" or "tool") with thinking on: 400.
@@ -26,7 +26,9 @@ export async function startFakeAnthropic({ script, faults = [] } = {}) {
     let raw = ''
     for await (const chunk of req) raw += chunk
     if (req.method !== 'POST' || !req.url.startsWith('/v1/messages')) return refuse(res, 404, 'not_found_error', 'Not found')
-    if (req.headers['x-api-key'] !== VALID_AI_KEY) return refuse(res, 401, 'authentication_error', 'invalid x-api-key')
+    // SDK 1.x sends the key as a bearer token; older clients send x-api-key.
+    const key = req.headers['x-api-key'] || (req.headers.authorization || '').replace(/^Bearer /, '')
+    if (key !== VALID_AI_KEY) return refuse(res, 401, 'authentication_error', 'invalid x-api-key')
     let body
     try {
       body = JSON.parse(raw)
