@@ -14,6 +14,7 @@ import { AppError } from './errors.mjs'
 import { createListener } from './listener.mjs'
 import { plainError } from './plainError.mjs'
 import { createStore } from './store.mjs'
+import { slackPlain, titleOf } from './text.mjs'
 import { MAX_TEXT, prepareWrite } from './tools.mjs'
 import { createTrutoClient, TrutoApiError } from './truto.mjs'
 
@@ -137,10 +138,15 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
 
   // A Slack mention: the brain answers, and the answer waits for a confirm
   // before it is posted in the thread.
-  async function answerMention({ account, channel, channelName, threadTs, message, thread, users }) {
+  async function answerMention({ account, channel, channelName, threadTs, message, thread, users, botUserId }) {
     const where = `#${channelName}`
     const who = users[message.user] || message.user
     const text = message.text.replace(/<@[A-Z0-9]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    // The thread, named by its first words, so two replies waiting in one channel differ.
+    const parent = thread?.find((m) => m.ts === threadTs) || (message.ts === threadTs ? message : null)
+    const threadText = parent ? slackPlain(parent.text, { users, botUserId }) : listener.threads().find((t) => t.channel === channel && t.ts === threadTs)?.text
+    const threadLabel = `Slack · #${channelName} thread${threadText ? ` "${titleOf(threadText, 50)}"` : ''}`
+    const inReplyTo = { who, text: slackPlain(message.text, { users, botUserId }).slice(0, 500) }
     await store.update((d) => actions.activity(d, { where, app: 'Slack', what: `${who} asked: ${text.slice(0, 200)}`, result: 'read' }))
     const ctx = { ...(await contextFor({ channel, ts: threadTs })), threadMessages: thread }
     let result
@@ -159,7 +165,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     await actions.create({
       kind: 'post_message',
       input: { text: reply.slice(0, MAX_TEXT) },
-      target: { app: 'Slack', accountId: account.id, channel, threadTs, label: `Slack · #${channelName} thread` },
+      target: { app: 'Slack', accountId: account.id, channel, threadTs, label: threadLabel, inReplyTo },
       where,
     })
   }
@@ -302,10 +308,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       if (!(error instanceof TrutoApiError && error.status === 404)) throw error
     }
     forgetAccounts()
-    await actions.cancelForAccount(accountId)
+    const cancelled = await actions.cancelForAccount(accountId)
     await store.update((data) => delete data.slack[accountId])
     if (account.integration?.name === 'slack') listener.reset()
-    return c.json({ disconnected: accountId })
+    return c.json({ disconnected: accountId, cancelled })
   })
 
   // `npm run demo` only: Connect puts the sample account back. Anywhere else 404.

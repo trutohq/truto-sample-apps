@@ -66,7 +66,9 @@ describe('the four examples, without an AI key', () => {
       assert.equal(action.status, 'pending')
       assert.equal(action.target.label, 'Jira · ATLAS · Bug')
       assert.equal(action.target.accountId, undefined)
-      assert.match(action.input.title, /^Checkout fails with a saved card on Safari 18/)
+      // The first sentence, cut at a word break, never mid-word.
+      assert.equal(action.input.title, 'Checkout fails with a saved card on Safari 18: the Pay button spins and then…')
+      assert.match(r.json.text, /It is filed after the person who runs the teammate confirms it\.$/)
       assert.match(action.input.description, /^From the Slack thread in #launch:\nLena Park: Checkout fails/)
       assert.equal(issuePosts(t).length, 0)
 
@@ -259,8 +261,14 @@ describe('the server\'s own rules', () => {
       const { json } = await askAboutThread(t, 'file a bug from this thread')
       const r = await t.call('DELETE', '/api/accounts/ia_jira_northwind', undefined, ORIGIN)
       assert.equal(r.status, 200)
+      assert.equal(r.json.cancelled, 1)
       assert.equal(t.truto.state.accounts.some((a) => a.id === 'ia_jira_northwind'), false)
       assert.equal((await t.call('GET', `/api/actions/${json.actions[0].id}`)).json.action.status, 'cancelled')
+      // The log says it was cancelled, and why.
+      const row = (await t.call('GET', '/api/activity')).json.activity[0]
+      assert.equal(row.result, 'cancelled')
+      assert.equal(row.detail, 'Jira was disconnected')
+      assert.equal(row.actionId, json.actions[0].id)
       const accounts = (await t.call('GET', '/api/accounts')).json
       assert.equal(accounts.apps.find((a) => a.key === 'jira').account, null)
       assert.equal((await t.call('DELETE', '/api/accounts/ia_nope', undefined, ORIGIN)).status, 404)

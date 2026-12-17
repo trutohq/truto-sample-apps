@@ -132,12 +132,21 @@ export function createActions({ store, truto, now = () => Date.now(), log = cons
         return a
       })
     },
-    // Disconnect: what waits to be written to that account is cancelled.
+    // Disconnect: what waits to be written to that account is cancelled, with
+    // a row in the log and a note for the conversation, as cancel() does.
+    // Answers how many were cancelled.
     async cancelForAccount(accountId) {
-      await store.update((data) => {
+      return store.update((data) => {
+        let count = 0
         for (const a of Object.values(data.actions)) {
-          if (a.status === 'pending' && a.target.accountId === accountId) Object.assign(a, { status: 'cancelled', doneAt: new Date(now()).toISOString() })
+          if (a.status !== 'pending' || a.target.accountId !== accountId) continue
+          Object.assign(a, { status: 'cancelled', doneAt: new Date(now()).toISOString() })
+          const detail = `${a.target.app} was disconnected`
+          activity(data, { where: a.where, app: a.target.app, what: what(a), result: 'cancelled', detail, actionId: a.id })
+          noteFor(data, a, a.kind === 'create_issue' ? `${detail}, so the issue "${a.input.title}" was cancelled; it was not filed.` : `${detail}, so the Slack message was cancelled; it was not posted.`)
+          count++
         }
+        return count
       })
     },
     activity,

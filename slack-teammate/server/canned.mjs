@@ -2,6 +2,7 @@
 // demo`): it knows the four examples, runs the same tools Claude would, and
 // writes its answers from what they read. Anything else gets one sentence.
 import { plainError } from './plainError.mjs'
+import { plural, titleOf } from './text.mjs'
 import { runReadTool, trackerLabel, WriteSetupError } from './tools.mjs'
 
 export const NO_KEY = 'I can\'t answer that without an AI key. Try one of the examples.'
@@ -10,7 +11,8 @@ const clip = (s, n) => {
   const t = String(s || '').replace(/\s+/g, ' ').trim()
   return t.length > n ? `${t.slice(0, n - 1)}…` : t
 }
-// Slack's <@U123> mentions and <url|label> links, as plain words.
+// Slack's <@U123> mentions and <url|label> links, as plain words. The
+// teammate's own mention is left out: "<@bot> what's blocking?" reads as the question.
 const plain = (text, ctx) =>
   String(text || '')
     .replace(/<@([A-Z0-9]+)>/g, (_, id) => (id === ctx.botUserId ? '' : `@${ctx.users?.[id] || id}`))
@@ -74,7 +76,7 @@ export function createCannedBrain() {
         const { docs } = await read('search_docs', { text: words })
         if (!docs.length) return answer(`No doc in Google Drive mentions "${words}".`)
         const lines = docs.slice(0, 5).map((d) => `• ${d.name}${d.modified ? ` (changed ${formatDay(d.modified)})` : ''}${d.url ? `: ${d.url}` : ''}`)
-        return answer(`I found ${docs.length} doc${docs.length === 1 ? '' : 's'} for "${words}":\n${lines.join('\n')}`)
+        return answer(`I found ${plural(docs.length, 'doc')} for "${words}":\n${lines.join('\n')}`)
       }
       const { messages } = await read('read_slack_thread', {})
       if (!messages.length) return answer('That thread has no messages I can read.')
@@ -83,17 +85,17 @@ export function createCannedBrain() {
         const people = [...new Set(messages.map(name))]
         const first = messages[0]
         const last = messages[messages.length - 1]
-        const parts = [`${messages.length} message${messages.length === 1 ? '' : 's'} from ${people.join(', ')}.`, `${name(first)} started it: "${clip(plain(first.text, ctx), 200)}"`]
+        const parts = [`${plural(messages.length, 'message')} from ${people.join(', ')}.`, `${name(first)} started it: "${clip(plain(first.text, ctx), 200)}"`]
         if (messages.length > 1) parts.push(`The latest, from ${name(last)}: "${clip(plain(last.text, ctx), 200)}"`)
         return answer(parts.join('\n'))
       }
       // file_bug: the thread's first message is the title; the description quotes the thread.
       const where = ctx.channelName?.(ctx.thread.channel) || ctx.thread.channel
-      const title = clip(plain(messages[0].text, ctx), 80) || 'Bug from Slack'
+      const title = titleOf(plain(messages[0].text, ctx)) || 'Bug from Slack'
       const description = `From the Slack thread in #${where}:\n${messages.map((m) => `${name(m)}: ${clip(plain(m.text, ctx), 400)}`).join('\n')}`.slice(0, 3000)
       const action = await hooks.saveWrite('create_issue', { title, description })
       actions.push(action)
-      return answer(`I wrote up the bug for ${action.target.label}. It is filed once you press Confirm.`)
+      return answer(`I wrote up the bug for ${action.target.label}. It is filed after the person who runs the teammate confirms it.`)
     } catch (error) {
       if (error instanceof WriteSetupError) return answer(error.message)
       const app = intent === 'find_doc' ? 'Google Drive' : intent === 'blockers' ? trackerLabel(ctx) : reads.length ? trackerLabel(ctx) : 'Slack'

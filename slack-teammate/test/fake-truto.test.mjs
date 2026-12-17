@@ -106,6 +106,20 @@ describe('the stand-in for Truto', () => {
       assert.equal(outside.body.error, 'not_in_channel')
     })
 
+    test('with slackOkFalse, a refusal is Slack\'s own shape: 200 with ok false; ratelimited stays 429', async () => {
+      const other = await startFakeTruto({ now: () => clock, slackOkFalse: true, slackDistributed: true })
+      try {
+        const get = (path) => fetch(`${other.url}/proxy/${path}&integrated_account_id=ia_slack_northwind`, { headers: { Authorization: `Bearer ${VALID_TOKEN}` } })
+        const refused = await get('conversation-history?channel=C04RANDOM')
+        assert.equal(refused.status, 200)
+        assert.deepEqual(await refused.json(), { ok: false, error: 'not_in_channel' })
+        const limited = await get(`conversation-history?channel=${LAUNCH}`)
+        assert.equal(limited.status, 429)
+      } finally {
+        await other.close()
+      }
+    })
+
     test('history lists top-level messages after oldest, newest first, with thread counts', async () => {
       const oldest = `${Math.floor((NOW - 7 * 86_400_000) / 1000)}.000000`
       const r = await call('GET', slack(`conversation-history?channel=${LAUNCH}&oldest=${oldest}`))

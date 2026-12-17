@@ -47,7 +47,7 @@ Truto's Proxy API has no Slack events, so the teammate polls. Every `SLACK_POLL_
 ### Slack's limits
 
 - `SLACK_APP_MODE=internal` (the default) is an app for your own workspace. Slack lets it read about 50 times a minute.
-- `SLACK_APP_MODE=distributed` is an app that other workspaces install, outside the Slack Marketplace. Since 29 May 2025, Slack lets such an app read history and replies once a minute, 15 messages at a time. The teammate then reads one channel or thread a minute, and the Connections page says how long answers take. A mention in a thread is answered from the thread's first message and the new replies only.
+- `SLACK_APP_MODE=distributed` is an app that other workspaces install, outside the Slack Marketplace. Since 29 May 2025, Slack lets such an app read history and replies once a minute, 15 messages at a time. The teammate then reads one channel or thread a minute, and the Connections page says how long answers take. A mention in a thread is answered from the thread's first message and the new replies only. Each read of a channel gets its 15 newest top-level messages, so it sees only the threads among them, even inside `SLACK_THREAD_DAYS`. A thread with more than 15 new replies is read 15 at a time, a minute apart.
 
 When Slack says "too many reads", the teammate waits as long as Slack asks, then goes on where it stopped.
 
@@ -83,12 +83,15 @@ Each problem shows one plain sentence, on the page or in the chat:
 - Claude refuses the key, is overloaded, or is down. The next question works again.
 - A question it can't answer: it says so, and does not guess.
 
+Disconnecting an app cancels what waits to be written to it, and the Activity log says so.
+
 A confirmed write that fails can be confirmed again. Truto keeps an answer for 24 hours under each write's idempotency key, so a write whose answer never came is sent with the same key and lands once.
 
 ## For developers
 
 - `server/`: the Hono server. `truto.mjs` is the Truto client (paging, 429 retry, plain errors). `apps/` holds the calls for each app. `brain.mjs` is the conversation with Claude. `tools.mjs` holds its tools. `listener.mjs` polls Slack. `actions.mjs` holds the writes that wait for a Confirm.
 - `src/`: the React pages. The data is in `lib/hooks.ts`, and the components stay thin.
+- The data file (`DATA_FILE`, default `.data/teammate.json`, readable only by your user) keeps each conversation with Claude, including what the teammate read for it: Slack threads, issues and doc text. It never keeps a token or a key.
 - `test/`: stand-ins for Truto and Anthropic that refuse what the real APIs refuse, each with a test, and the server's tests. `npm test` runs them and the pages' tests.
 
 Not yet checked against the live services:

@@ -130,6 +130,7 @@ describe('the teammate with Claude', () => {
     ['a wrong key', () => text('x'), 'sk-ant-wrong', /Claude didn't accept the teammate's key\. Check ANTHROPIC_API_KEY/],
     ['Claude being overloaded', () => failure(529, 'overloaded_error'), undefined, /Claude is busy right now/],
     ['a server error at Claude', () => failure(500, 'api_error'), undefined, /Claude isn't answering right now/],
+    ['a rate limit at Claude', () => failure(429, 'rate_limit_error'), undefined, /Claude is getting too many requests from this key/],
   ]) {
     test(`${name} shows one sentence, and the conversation stays usable`, async () => {
       let broken = true
@@ -145,6 +146,33 @@ describe('the teammate with Claude', () => {
       assert.equal(again.status, 200, again.text)
     })
   }
+
+  test('when Claude can\'t be reached, one sentence says to check the connection', async () => {
+    t = await startApp({ claude: { reply: () => text('x') } })
+    await t.anthropic.close()
+    const r = await t.call('POST', '/api/chat', { text: 'hello' }, ORIGIN)
+    assert.equal(r.status, 502)
+    assert.equal(r.json.code, 'ai_unreachable')
+    assert.match(r.json.error, /The teammate couldn't reach Claude/)
+  })
+
+  test('an answer cut at max_tokens keeps its text and says it was cut short', async () => {
+    t = await startApp({ claude: { reply: () => ({ content: [{ type: 'text', text: 'The first part' }], stop_reason: 'max_tokens' }) } })
+    const r = await t.call('POST', '/api/chat', { text: 'hello' }, ORIGIN)
+    assert.equal(r.status, 200)
+    assert.equal(r.json.text, 'The first part (The answer was cut short.)')
+  })
+
+  test('a tool call cut at max_tokens is not run, and one sentence says why', async () => {
+    t = await startApp({
+      claude: { reply: () => ({ ...toolUse('create_issue', { title: 'Half' }, 'toolu_cut'), stop_reason: 'max_tokens' }) },
+    })
+    const r = await t.call('POST', '/api/chat', { text: 'file a bug' }, ORIGIN)
+    assert.equal(r.status, 502)
+    assert.equal(r.json.code, 'ai_too_long')
+    assert.equal(t.anthropic.state.requests.length, 1)
+    assert.equal((await t.call('GET', '/api/activity')).json.pending.length, 0)
+  })
 
   test('a refusal is one sentence', async () => {
     t = await startApp({ claude: { reply: () => ({ content: [], stop_reason: 'refusal' }) } })

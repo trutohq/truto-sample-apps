@@ -20,8 +20,9 @@
 // Marketplace may read history and replies once a minute, 15 messages at a
 // time (Slack's rule of 29 May 2025). In distributed mode the listener makes
 // at most one read a minute, round-robin over channels and changed threads.
-import { listChannels, listUsers, botUserId, readHistory, readThread, slackCode } from './apps/slack.mjs'
+import { listChannels, listUsers, botUserId, readHistory, readThreadPage, slackCode } from './apps/slack.mjs'
 import { plainError } from './plainError.mjs'
+import { plural, slackPlain } from './text.mjs'
 import { TrutoApiError } from './truto.mjs'
 
 export const DISTRIBUTED_GAP_MS = 60_000
@@ -69,7 +70,7 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
     const reads = distributed ? Math.max(queue.length, listening) : 0
     const minutes = Math.ceil(Math.max(pausedUntil - now(), 0) / 60_000) + reads
     if (pausedUntil > now() || (distributed && minutes >= 2)) {
-      return { ...base, state: 'limited', sentence: `Slack is limiting reads; answers can take ${minutes} minute${minutes === 1 ? '' : 's'}.` }
+      return { ...base, state: 'limited', sentence: `Slack is limiting reads; answers can take ${plural(minutes, 'minute')}.` }
     }
     return { ...base, state: 'listening', sentence: `Listening in ${names} · about ${perDay.toLocaleString('en-US')} Truto calls a day`, problem }
   }
@@ -197,7 +198,15 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
       ...threads.filter((t) => t.channel !== channel),
       ...messages
         .filter((m) => !m.threadTs || m.threadTs === m.ts)
-        .map((m) => ({ channel, channelName: channelName(channel), ts: m.ts, text: clip(m.text, 120), user: users[m.user] || m.user, replyCount: m.replyCount })),
+        .map((m) => ({
+          channel,
+          channelName: channelName(channel),
+          ts: m.ts,
+          text: clip(slackPlain(m.text, { users, botUserId: bot }), 120),
+          user: users[m.user] || m.user,
+          replyCount: m.replyCount,
+          replies: m.replyCount ? plural(m.replyCount, 'reply', 'replies') : null,
+        })),
     ]
       .sort((a, b) => (a.ts < b.ts ? 1 : -1))
       .slice(0, 50)
@@ -205,18 +214,24 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
     await prune(account, windowStart)
   }
 
-  async function readReplies(account, { channel, ts, latestReply, after }) {
+  async function readReplies(account, job) {
+    const { channel, ts, latestReply, after, more: continued } = job
     // An internal app reads the whole thread, so the answer sees all of it. A
     // distributed app reads only the new replies (15 at most a minute): the
-    // answer sees the thread's first message and those replies.
-    const messages = await readThread(truto, account.id, channel, ts, { ...(distributed ? { oldest: after } : {}), ...readOptions() })
+    // answer sees the thread's first message and those replies. A read that
+    // goes on where the last one stopped also starts after `after`.
+    const { messages, more } = await readThreadPage(truto, account.id, channel, ts, { ...(distributed || continued ? { oldest: after } : {}), ...readOptions() })
     const state = (await store.load()).slack[account.id]
     for (const m of messages) {
       if (m.ts === ts || m.ts <= after) continue
       if (isMention(m) && !state.handled[`${channel}|${m.ts}`]) await handle(account, channel, m, ts, messages)
     }
-    const newest = messages.reduce((max, m) => (m.ts > max ? m.ts : max), latestReply)
+    // Seen: only up to the newest reply this read got. When it stopped at its
+    // limit, the next read of this thread goes on from there.
+    const read = messages.reduce((max, m) => (m.ts !== ts && m.ts > max ? m.ts : max), after)
+    const newest = more ? read : read > latestReply ? read : latestReply
     await store.update((data) => (data.slack[account.id].threads[`${channel}|${ts}`] = newest))
+    if (more && read > after) queue.push({ ...job, after: read, more: true })
   }
 
   const isMention = (m) => Boolean(bot) && m.user !== bot && !m.botId && m.text.includes(`<@${bot}>`)

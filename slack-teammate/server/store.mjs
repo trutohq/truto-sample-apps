@@ -4,7 +4,9 @@
 // - actions: the writes waiting for a confirm, and how each one ended;
 // - conversations: each chat's turns with Claude, which only ever grow;
 // - slack: per Slack account, what the listener has seen already.
-// It never keeps a token, a key, or the text of a document it read.
+// It never keeps a token or a key. It does keep what the teammate read for
+// Claude (Slack threads, issues, and up to 8,000 characters of each doc it
+// opened), inside the conversations.
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 

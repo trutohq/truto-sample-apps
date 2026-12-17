@@ -49,6 +49,10 @@ export async function startFakeTruto({
   delayMs = 0,
   // Slack's limit for a commercially distributed app outside the Marketplace.
   slackDistributed = false,
+  // Slack's own shape for a refusal: HTTP 200 with { ok: false, error }, as
+  // Truto would send it if it passed Slack's answer on as it is. Slack's
+  // ratelimited stays a 429 (Slack sends that one as HTTP 429).
+  slackOkFalse = false,
   port = 0,
 } = {}) {
   const state = {
@@ -183,7 +187,8 @@ export async function startFakeTruto({
   // Slack's Web API, as the Proxy API passes it on. Slack refuses with
   // { ok: false, error: "<name>" }; Truto passes that on as the app's error.
   function slack({ account, data, resource, method, url, body, answer, appError }) {
-    const slackError = (error, extra = {}, status = 400, headers) => appError(status, { ok: false, error, message: error, ...extra }, headers)
+    const slackError = (error, extra = {}, status = 400, headers) =>
+      slackOkFalse && status !== 429 ? answer(200, { ok: false, error, ...extra }) : appError(status, { ok: false, error, message: error, ...extra }, headers)
     const channelOf = (id) => data.channels.find((c) => c.id === id)
     const needs = (scope) => {
       if (!account.missingScopes?.includes(scope)) return false

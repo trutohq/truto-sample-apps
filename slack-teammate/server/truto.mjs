@@ -175,11 +175,13 @@ export function createTrutoClient({
 
   // Follows next_cursor, with the same query, until it is null or `max` items
   // are read. Answers { items, more }: `more` is true when the list stopped at `max`.
-  async function listPages(path, query = {}, { max = Infinity, retryRateLimit = true } = {}) {
+  // `check(page)` sees each page before its items are taken, and may throw.
+  async function listPages(path, query = {}, { max = Infinity, retryRateLimit = true, check } = {}) {
     const items = []
     let cursor
     do {
       const page = await request('GET', path, { query: { ...query, next_cursor: cursor }, retryRateLimit })
+      check?.(page)
       items.push(...(Array.isArray(page?.result) ? page.result : []))
       cursor = page?.next_cursor || undefined
     } while (cursor && items.length < max)

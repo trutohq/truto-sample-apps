@@ -5,6 +5,7 @@ import * as drive from './apps/drive.mjs'
 import * as jira from './apps/jira.mjs'
 import * as linear from './apps/linear.mjs'
 import * as slack from './apps/slack.mjs'
+import { plural } from './text.mjs'
 
 export const WRITE_TOOLS = new Set(['create_issue', 'post_slack_message'])
 
@@ -99,7 +100,7 @@ export async function runReadTool(name, input, ctx) {
     const messages = ctx.threadMessages || (await slack.readThread(truto, ctx.slack.id, channel, ts))
     const where = ctx.channelName?.(channel) || channel
     const lines = messages.map((m) => `${userName(ctx, m.user)}: ${m.text}`)
-    const count = `${messages.length} ${messages.length === 1 ? 'message' : 'messages'}`
+    const count = plural(messages.length, 'message')
     return { content: `Thread in #${where}, ${count}:\n${lines.join('\n')}`, read: { app: 'Slack', what: `#${where} thread · ${count}` }, messages }
   }
   if (name === 'search_issues') {
@@ -111,7 +112,7 @@ export async function runReadTool(name, input, ctx) {
     const label = trackerLabel(ctx)
     return {
       content: JSON.stringify({ tracker: label, count: issues.length, more, issues }),
-      read: { app: label, what: `${issues.length} issue${issues.length === 1 ? '' : 's'}` },
+      read: { app: label, what: plural(issues.length, 'issue') },
       issues,
     }
   }
@@ -122,7 +123,7 @@ export async function runReadTool(name, input, ctx) {
   }
   if (name === 'search_docs') {
     const { docs } = await drive.searchDocs(truto, ctx.drive.id, input.text)
-    return { content: JSON.stringify({ count: docs.length, docs }), read: { app: 'Google Drive', what: `${docs.length} doc${docs.length === 1 ? '' : 's'}` }, docs }
+    return { content: JSON.stringify({ count: docs.length, docs }), read: { app: 'Google Drive', what: plural(docs.length, 'doc') }, docs }
   }
   if (name === 'read_doc') {
     const { text, cut } = await drive.readDoc(truto, ctx.drive.id, input.file_id)

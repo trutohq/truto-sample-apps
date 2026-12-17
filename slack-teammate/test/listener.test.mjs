@@ -34,6 +34,14 @@ describe('the Slack listener', () => {
     assert.equal(waiting.length, 1)
     assert.equal(waiting[0].kind, 'post_message')
     assert.match(waiting[0].input.text, /4 open issues are marked as blockers/)
+    assert.deepEqual(waiting[0].target.inReplyTo, { who: 'Priya Shah', text: '@teammate what\'s blocking the launch?' })
+    // The Chat page's thread list shows names, not Slack's <@id> markup.
+    const threads = (await t.call('GET', '/api/threads')).json.threads
+    const asked = threads.find((x) => x.ts === waiting[0].target.threadTs)
+    assert.equal(asked.text, '@teammate what\'s blocking the launch?')
+    assert.equal(asked.replies, null)
+    assert.ok(threads.some((x) => x.replies === '1 reply'))
+    assert.ok(threads.filter((x) => x.replyCount > 1).every((x) => x.replies === `${x.replyCount} replies`))
     assert.equal(chatCalls().length, 0)
     assert.equal(t.truto.state.slackPosts.length, 0)
 
@@ -55,6 +63,9 @@ describe('the Slack listener', () => {
     assert.equal(waiting.length, 1)
     assert.equal(waiting[0].target.threadTs, parent.ts)
     assert.match(waiting[0].input.text, /6 messages from Lena Park, Marco Rossi, Tom Becker/)
+    // The waiting reply says who asked what, and names the thread by its first words.
+    assert.deepEqual(waiting[0].target.inReplyTo, { who: 'Tom Becker', text: '@teammate summarise this thread' })
+    assert.equal(waiting[0].target.label, 'Slack · #launch thread "Checkout fails with a saved card on Safari 18…"')
     // The thread it read for the mention is the one the answer used: one replies call.
     assert.equal(callsTo(t.truto, /conversation-replies/).length, 1)
   })
@@ -154,6 +165,29 @@ describe('the Slack listener', () => {
     assert.deepEqual(callsTo(t.truto, /conversation-history/).map((c) => c.query.channel), ['C01LAUNCH'])
   })
 
+  test('Slack\'s "200, ok: false" refusal: not_in_channel marks that channel with its problem', async () => {
+    t = await startApp({ fake: { slackOkFalse: true } })
+    await t.app.listener.poll()
+    const slack = t.truto.state.accounts.find((a) => a.id === 'ia_slack_northwind')
+    slack.data.channels.find((c) => c.id === LAUNCH).member = false
+    t.clock.now += 60_000
+    await t.app.listener.poll()
+    const { json } = await t.call('GET', '/api/accounts')
+    const problems = Object.fromEntries(json.slack.channels.map((c) => [c.name, c.problem]))
+    assert.match(problems.launch, /Invite @teammate to #launch/)
+    assert.equal(problems.eng, null)
+    assert.equal(json.slack.state, 'listening')
+  })
+
+  test('Slack\'s "200, ok: false" refusal: missing_scope stops the listener and says why', async () => {
+    t = await startApp({ fake: { slackOkFalse: true } })
+    t.truto.state.accounts.find((a) => a.id === 'ia_slack_northwind').missingScopes = ['channels:history']
+    await t.app.listener.poll()
+    const { json } = await t.call('GET', '/api/accounts')
+    assert.equal(json.slack.state, 'stopped')
+    assert.match(json.slack.sentence, /Slack did not give the teammate all the access it needs/)
+  })
+
   test('on a plan limit it stops polling and says why, until "Start listening again"', async () => {
     t = await startApp({ fake: { faults: [{ path: '/proxy/conversation-history', status: 402, times: 1 }] } })
     await t.app.listener.poll()
@@ -233,6 +267,26 @@ describe('the Slack listener, as a distributed app', () => {
       callsTo(t.truto, /^\/proxy\/conversation-/).map((c) => `${c.path.slice(20)}:${c.query.channel}`),
       ['history:C01LAUNCH', 'history:C02ENG', 'history:C01LAUNCH', 'history:C02ENG', 'replies:C01LAUNCH']
     )
+  })
+
+  test('answers a mention after more than 15 new replies: it reads on from where it stopped', async () => {
+    t = await startApp(distributed)
+    await t.app.listener.poll()
+    t.clock.now += 60_000
+    await t.app.listener.poll()
+    const parent = parentOf(t.truto, LAUNCH, 'Checkout fails')
+    for (let i = 0; i < 17; i++) t.truto.slackSay({ channel: LAUNCH, user: 'U05LENA', text: `Still failing, try ${i + 1}.`, threadTs: parent.ts, at: t.clock.now + 1000 })
+    t.truto.slackSay({ channel: LAUNCH, user: 'U04TOM', text: `${MENTION} summarise this thread`, threadTs: parent.ts, at: t.clock.now + 2000 })
+    for (let i = 0; i < 8; i++) {
+      t.clock.now += 61_000
+      await t.app.listener.poll()
+    }
+    const waiting = await pending()
+    assert.equal(waiting.length, 1)
+    // The second replies read starts after the last reply the first one read.
+    const replies = callsTo(t.truto, /conversation-replies/)
+    assert.ok(replies.length >= 2)
+    assert.ok(replies[1].query.oldest > replies[0].query.oldest)
   })
 
   test('callsPerDay: channels × polls, capped at one read a minute when distributed', () => {
