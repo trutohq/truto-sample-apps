@@ -15,7 +15,8 @@ const good = { model: 'claude-opus-5-5', max_tokens: 100, messages: [{ role: 'us
 async function send(body, headers = {}) {
   const res = await fetch(`${fake.url}/v1/messages`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': VALID_KEY, 'anthropic-version': '2023-06-01', ...headers },
+    // A header given as undefined is left out.
+    headers: Object.fromEntries(Object.entries({ 'content-type': 'application/json', 'x-api-key': VALID_KEY, 'anthropic-version': '2023-06-01', ...headers }).filter(([, v]) => v !== undefined)),
     body: JSON.stringify(body),
   })
   return { status: res.status, body: await res.json() }
@@ -32,6 +33,12 @@ describe('Anthropic stand-in refusals', () => {
     const r = await send(good, { 'x-api-key': 'wrong' })
     assert.equal(r.status, 401)
     assert.deepEqual([r.body.type, r.body.error.type], ['error', 'authentication_error'])
+    const bearer = await send(good, { 'x-api-key': undefined, authorization: 'Bearer wrong' })
+    assert.equal(bearer.status, 401)
+  })
+  test('the key as a Bearer header, as the SDK 1.x sends it, is taken too', async () => {
+    const r = await send(good, { 'x-api-key': undefined, authorization: `Bearer ${VALID_KEY}` })
+    assert.equal(r.status, 200)
   })
   test('no anthropic-version header: 400', async () => {
     const res = await fetch(`${fake.url}/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': VALID_KEY }, body: JSON.stringify(good) })

@@ -5,8 +5,9 @@
 // can check what the app sent.
 //
 // Rules, and where they come from:
-// - x-api-key missing or wrong: 401 authentication_error
-//   (docs.anthropic.com/en/api/errors).
+// - The key, in x-api-key or as "Authorization: Bearer <key>" (how
+//   @anthropic-ai/sdk 1.x sends it), missing or wrong: 401
+//   authentication_error (docs.anthropic.com/en/api/errors).
 // - anthropic-version missing: 400 invalid_request_error (docs.anthropic.com/en/api/versioning).
 // - model, max_tokens or messages missing; the first message not from the
 //   user: 400 (docs.anthropic.com/en/api/messages).
@@ -30,7 +31,8 @@ function refusal(status, type, message) {
 
 // The first rule the request breaks, or null.
 export function checkRequest(headers, body) {
-  if (headers['x-api-key'] !== VALID_KEY) return refusal(401, 'authentication_error', 'invalid x-api-key')
+  const bearer = /^Bearer (.+)$/.exec(headers.authorization || '')?.[1]
+  if ((headers['x-api-key'] ?? bearer) !== VALID_KEY) return refusal(401, 'authentication_error', 'invalid x-api-key')
   if (!headers[ANTHROPIC_VERSION_HEADER]) return refusal(400, 'invalid_request_error', 'anthropic-version: header is required')
   if (!body || typeof body !== 'object') return refusal(400, 'invalid_request_error', 'The request body is not valid JSON.')
   for (const field of ['model', 'max_tokens', 'messages']) {
@@ -111,7 +113,13 @@ export async function startFakeAnthropic({ script = [], faults = [], port = 0 } 
     }
     const current = script[Math.min(step, script.length - 1)]
     step += 1
-    const blocks = typeof current === 'function' ? current(body) : current || [text('No script.')]
+    let blocks
+    try {
+      blocks = typeof current === 'function' ? current(body) : current || [text('No script.')]
+    } catch (error) {
+      // A broken test script answers at once instead of leaving the call hanging.
+      return send(500, { type: 'error', error: { type: 'api_error', message: `Test script failed: ${error.message}` } })
+    }
     send(200, message(body, blocks, blocks.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn'))
   })
   server.on('connection', (s) => {
