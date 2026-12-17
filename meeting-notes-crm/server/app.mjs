@@ -426,7 +426,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     if (!ids.length) throw new AppError(400, 'Tick at least one change to apply.', 'nothing_ticked')
     const { s, meeting, key } = await requireMeeting(c)
     const proposal = await store.get('proposals', key)
-    if (!proposal || !proposal.dealId) throw new AppError(409, 'Write the summary first.', 'no_proposal')
+    if (!proposal) throw new AppError(409, 'Write the summary first.', 'no_proposal')
+    if (!proposal.dealId) throw new AppError(409, 'Pick a deal for this meeting, then write the summary again.', 'no_deal')
     if (!s.crm) throw new AppError(409, 'Connect HubSpot or Salesforce to apply changes.', 'not_connected')
     if (proposal.crmAccountId !== s.crm.accountId) {
       throw new AppError(409, `These changes were written for another ${s.crm.label} account. Write the summary again.`, 'other_account')
