@@ -15,17 +15,20 @@ export function App() {
   const refresh = useRefresh()
   return (
     <div className="mx-auto max-w-6xl p-4">
-      <header className="mb-6 flex flex-wrap items-center gap-4 border-b border-gray-300 pb-3">
+      {/* On a phone: the title and Refresh on one row, the pages and the demo label under them. */}
+      <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-300 pb-3">
         <h1 className="text-xl font-semibold">AI support agent</h1>
-        <nav className="flex gap-3 text-sm">
-          {LINKS.map((l) => (
-            <NavLink key={l.to} to={l.to} end className={({ isActive }) => (isActive ? 'font-semibold underline' : 'underline')}>
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-3 text-sm">
-          {accounts.data?.demo && <span className="text-gray-600">Demo: sample data</span>}
+        <div className="order-last flex w-full items-center gap-3 text-sm sm:order-none sm:w-auto sm:flex-1">
+          <nav className="flex gap-3">
+            {LINKS.map((l) => (
+              <NavLink key={l.to} to={l.to} end className={({ isActive }) => (isActive ? 'font-semibold underline' : 'underline')}>
+                {l.label}
+              </NavLink>
+            ))}
+          </nav>
+          {accounts.data?.demo && <span className="ml-auto text-gray-600">Demo: sample data</span>}
+        </div>
+        <div className="ml-auto flex items-center text-sm sm:ml-0">
           <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
             {refresh.isPending ? 'Refreshing…' : 'Refresh'}
           </button>

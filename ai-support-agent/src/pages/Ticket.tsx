@@ -7,6 +7,10 @@ import { customerName, ErrorBox, formatTime, Loading } from '@/components/states
 import { useTicket } from '@/lib/hooks'
 import type { Message } from '@/lib/types'
 
+// The help desk's status, as a label.
+const STATUS_LABELS: Record<string, string> = { new: 'New', open: 'Open', pending: 'Pending', hold: 'On hold', solved: 'Solved', closed: 'Closed', snoozed: 'Snoozed' }
+const statusLabel = (status: string) => STATUS_LABELS[status] || (status ? status[0].toUpperCase() + status.slice(1) : '')
+
 export function Ticket() {
   const { app = '', id = '' } = useParams()
   const ticket = useTicket(app, id)
@@ -26,7 +30,7 @@ export function Ticket() {
             <p className="text-sm text-gray-600">
               {customerName(ticket.data.customer)}
               {ticket.data.customer?.email && ticket.data.customer.name ? ` (${ticket.data.customer.email})` : ''} · {ticket.data.appLabel} #{ticket.data.id} ·{' '}
-              {ticket.data.status}
+              {statusLabel(ticket.data.status)}
             </p>
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
@@ -37,7 +41,8 @@ export function Ticket() {
                 <p className="text-sm text-gray-600">This ticket has no messages the app can show.</p>
               )}
             </section>
-            <DraftPanel key={`${ticket.data.key}:${ticket.data.draft.reply ?? ''}`} ticket={ticket.data} />
+            {/* A new post starts the panel afresh; a new draft doesn't, so typed text stays. */}
+            <DraftPanel key={`${ticket.data.key}:${ticket.data.post?.state === 'posted' ? ticket.data.post.at : ''}`} ticket={ticket.data} />
           </div>
         </>
       )}

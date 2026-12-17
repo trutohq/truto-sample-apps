@@ -1,7 +1,8 @@
 // What the app keeps between restarts, in a local JSON file only the
 // computer's user can read (a real app would use its database): the replies
 // it posted, or is posting, and the tickets handed to a person, by account and
-// ticket. It keeps no message text and no draft.
+// ticket. Of message text, it keeps only the last reply it posted on each
+// ticket, so the Ticket page can show it; it keeps no draft.
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 

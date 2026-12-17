@@ -82,6 +82,15 @@ export function clip(text, max) {
   return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value
 }
 
+// Like clip, but cuts at the last word break that fits, for a heading.
+export function clipWords(text, max) {
+  const value = String(text || '')
+  if (value.length <= max) return value
+  const cut = value.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
 // The newest messages whose text fits in `maxChars`, oldest first. Each
 // message is cut to MAX_MESSAGE_CHARS first. `dropped` counts the older
 // messages left out.

@@ -22,7 +22,10 @@ export const safeUrl = (url: string | null) => {
 
 export function DraftPanel({ ticket }: { ticket: TicketResponse }) {
   const { draft, post, handed } = ticket
-  const [text, setText] = useState(draft.reply || '')
+  // What the person typed. Until they type, the box shows Claude's draft, so a
+  // draft that arrives later fills it; once they type, their text stays.
+  const [typed, setTyped] = useState<string | null>(null)
+  const text = typed ?? draft.reply ?? ''
   const [isPublic, setIsPublic] = useState(false)
   const posting = usePost(ticket.app, ticket.id)
   const redraft = useRedraft(ticket.app, ticket.id)
@@ -40,6 +43,18 @@ export function DraftPanel({ ticket }: { ticket: TicketResponse }) {
           Posted as {post.isPublic ? 'a public reply' : 'an internal note'} on {formatTime(post.at)}.
           {ticket.demo && ' In the demo, nothing was sent.'}
         </p>
+        {post.text && <p className="whitespace-pre-wrap break-words rounded border border-gray-300 p-3">{post.text}</p>}
+        {posting.isError && <ErrorBox error={posting.error} />}
+        {!post.isPublic && post.text && (
+          <button
+            type="button"
+            className="rounded border border-gray-400 px-3 py-1 disabled:opacity-50"
+            disabled={posting.isPending}
+            onClick={() => posting.mutate({ text: post.text!, public: true })}
+          >
+            {posting.isPending ? 'Posting…' : 'Post as public reply'}
+          </button>
+        )}
       </section>
     )
   }
@@ -112,7 +127,7 @@ export function DraftPanel({ ticket }: { ticket: TicketResponse }) {
           value={text}
           disabled={busy}
           placeholder={drafting ? '' : 'Write the reply.'}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => setTyped(e.target.value)}
         />
       </div>
 
@@ -155,7 +170,13 @@ export function DraftPanel({ ticket }: { ticket: TicketResponse }) {
             Hand to human
           </button>
         )}
-        <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={busy || drafting || redraft.isPending} onClick={() => redraft.mutate()}>
+        <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={busy || drafting || redraft.isPending}
+          onClick={() => {
+            // Asking for a new draft puts Claude's text back in the box.
+            setTyped(null)
+            redraft.mutate()
+          }}
+        >
           Draft again
         </button>
       </div>

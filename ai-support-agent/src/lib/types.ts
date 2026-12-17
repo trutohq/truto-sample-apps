@@ -86,6 +86,8 @@ export interface Post {
   state: 'posted' | 'unconfirmed'
   isPublic: boolean
   at: string
+  // The text that was posted; null for a post saved before the app kept it.
+  text: string | null
 }
 
 export interface Handed {

@@ -118,17 +118,32 @@ const TICKET = 'GET /api/tickets/zendesk/1309'
 const POST = 'POST /api/tickets/zendesk/1309/post'
 
 describe('Inbox', () => {
-  test('shows open tickets newest first, what counts as open, and each state', async () => {
+  test('shows open tickets newest first, and each state', async () => {
     serve({ 'GET /api/accounts': accounts(), 'GET /api/inbox': inbox() })
     open('/')
     expect(await screen.findByText('I want to cancel and stop being charged')).toBeTruthy()
-    expect(screen.getByText('Open means Zendesk tickets that are New or Open, and Intercom conversations that are open.')).toBeTruthy()
     const items = screen.getAllByRole('listitem')
     expect(within(items[0]).getByText(/Draft ready · high confidence/)).toBeTruthy()
     expect(within(items[1]).getByText('Needs a human')).toBeTruthy()
     expect(within(items[1]).getByText('The customer sounds angry.')).toBeTruthy()
-    expect(screen.getByText(/2 open · 1 with a draft ready · 1 need a human/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '2 open' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '1 with a draft ready' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '1 need a human' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'I want to cancel and stop being charged' }).getAttribute('href')).toBe('/tickets/zendesk/1309')
+  })
+
+  test('the counts filter the list', async () => {
+    serve({ 'GET /api/accounts': accounts(), 'GET /api/inbox': inbox() })
+    open('/')
+    await userEvent.click(await screen.findByRole('button', { name: '1 need a human' }))
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByText('Export to CSV is broken')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '1 need a human' }).getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: '1 with a draft ready' }))
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByText('I want to cancel and stop being charged')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: '2 open' }))
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
   })
 
   test('nothing connected: one sentence and the way to Connections', async () => {
@@ -136,7 +151,6 @@ describe('Inbox', () => {
     open('/')
     expect(await screen.findByText('Connect Zendesk or Intercom to see your open tickets here.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Go to Connections' })).toBeTruthy()
-    expect(screen.queryByText(/Open means/)).toBeNull()
   })
 
   test('one help desk only: works alone and says how to add the other', async () => {
@@ -145,7 +159,6 @@ describe('Inbox', () => {
     expect(await screen.findByText('I want to cancel and stop being charged')).toBeTruthy()
     expect(screen.getByText(/Only Zendesk is connected/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Connect Intercom' })).toBeTruthy()
-    expect(screen.getByText('Open means Zendesk tickets that are New or Open.')).toBeTruthy()
   })
 
   test('empty help center: says every ticket needs a human, and the tickets stay on screen', async () => {
@@ -253,14 +266,15 @@ describe('Ticket', () => {
     expect(screen.getByText('Data link').closest('a')).toBeNull()
   })
 
-  test('Approve and post sends the edited reply as an internal note, then shows it posted', async () => {
-    let posted = false
+  test('Approve and post sends the edited reply as an internal note, shows it posted, then can post it publicly', async () => {
+    let post: TicketResponse['post'] = null
     const calls = serve({
       'GET /api/accounts': accounts(),
-      [TICKET]: () => json(ticket(posted ? { post: { state: 'posted', isPublic: false, at: '2026-12-17T09:05:00.000Z' } } : {})),
-      [POST]: () => {
-        posted = true
-        return json({ post: { state: 'posted', isPublic: false, at: '2026-12-17T09:05:00.000Z' } })
+      [TICKET]: () => json(ticket({ post })),
+      [POST]: (body) => {
+        const b = body as { text: string; public: boolean }
+        post = { state: 'posted', isPublic: b.public, at: b.public ? '2026-12-17T09:06:00.000Z' : '2026-12-17T09:05:00.000Z', text: b.text }
+        return json({ post })
       },
     })
     open('/tickets/zendesk/1309')
@@ -269,8 +283,35 @@ describe('Ticket', () => {
     await userEvent.type(box, 'Done: your plan is cancelled.')
     await userEvent.click(screen.getByRole('button', { name: 'Approve and post' }))
     expect(await screen.findByText(/Posted as an internal note/)).toBeTruthy()
-    expect(calls.filter((c) => c.key === POST).map((c) => c.body)).toEqual([{ text: 'Done: your plan is cancelled.', public: false }])
+    expect(screen.getByText('Done: your plan is cancelled.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Approve and post' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Post as public reply' }))
+    expect(await screen.findByText(/Posted as a public reply/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Post as public reply' })).toBeNull()
+    expect(calls.filter((c) => c.key === POST).map((c) => c.body)).toEqual([
+      { text: 'Done: your plan is cancelled.', public: false },
+      { text: 'Done: your plan is cancelled.', public: true },
+    ])
+  })
+
+  test('text the person types while Claude writes the first draft stays when the draft arrives', async () => {
+    let ready = false
+    serve({
+      'GET /api/accounts': accounts(),
+      [TICKET]: () => json(ticket({ draft: ready ? draft() : draft({ state: 'drafting', reply: null, sources: [], confidence: null }) })),
+    })
+    open('/tickets/zendesk/1309')
+    await screen.findByText('Claude is writing a draft…')
+    await userEvent.type(screen.getByLabelText('Reply text'), 'My own answer to Diego')
+    ready = true
+    expect(await screen.findByText('Confidence: High', {}, { timeout: 4000 })).toBeTruthy()
+    expect((screen.getByLabelText('Reply text') as HTMLTextAreaElement).value).toBe('My own answer to Diego')
+  })
+
+  test('the ticket\'s status shows as a label', async () => {
+    serve({ 'GET /api/accounts': accounts(), [TICKET]: ticket({ status: 'new' }) })
+    open('/tickets/zendesk/1309')
+    expect(await screen.findByText(/Zendesk #1309 · New$/)).toBeTruthy()
   })
 
   test('a public reply only when the person picks it', async () => {
@@ -314,7 +355,7 @@ describe('Ticket', () => {
   })
 
   test('an unconfirmed post saved on the server shows the same choice after a reload', async () => {
-    serve({ 'GET /api/accounts': accounts(), [TICKET]: ticket({ post: { state: 'unconfirmed', isPublic: false, at: '2026-12-17T09:05:00.000Z' } }) })
+    serve({ 'GET /api/accounts': accounts(), [TICKET]: ticket({ post: { state: 'unconfirmed', isPublic: false, at: '2026-12-17T09:05:00.000Z', text: null } }) })
     open('/tickets/zendesk/1309')
     expect(await screen.findByText(/couldn't confirm the last reply reached Zendesk/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'I checked: post again' })).toBeTruthy()

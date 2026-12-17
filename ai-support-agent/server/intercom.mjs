@@ -2,7 +2,7 @@
 // Help Center articles, and a reply as an admin. The resource names are those
 // of Truto's Intercom integration (truto.one/integrations/detail/intercom);
 // the shapes are Intercom's own (developers.intercom.com/docs/references/rest-api).
-import { htmlToText, MAX_ARTICLES, MAX_TICKETS, safeLink, tidy, toIso } from './helpdesk.mjs'
+import { clipWords, htmlToText, MAX_ARTICLES, MAX_TICKETS, safeLink, tidy, toIso } from './helpdesk.mjs'
 
 export const APP = 'intercom'
 export const LABEL = 'Intercom'
@@ -34,7 +34,7 @@ const asTicket = (c) => {
     key: `${APP}:${c.id}`,
     app: APP,
     id: String(c.id),
-    subject: tidy(c.title || htmlToText(c.source?.subject) || '') || first.split('\n')[0].slice(0, 80) || '(no subject)',
+    subject: tidy(c.title || htmlToText(c.source?.subject) || '') || clipWords(first.split('\n')[0], 80) || '(no subject)',
     status: c.state,
     requesterId: author.id ? String(author.id) : null,
     customer,

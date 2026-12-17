@@ -58,6 +58,20 @@ describe('reading open tickets', () => {
       assert.equal(tickets[0].id, '1309')
     }))
 
+  test('an Intercom conversation with no title takes its first line, cut at a word with an ellipsis', () =>
+    withApp({ autoDrafts: 0 }, async (t) => {
+      const { tickets } = await inbox(t)
+      const cut = tickets.filter((x) => x.app === 'intercom' && x.subject.endsWith('…'))
+      assert.ok(cut.length > 0)
+      for (const x of cut) {
+        const { json } = await t.call('GET', `/api/tickets/intercom/${x.id}`)
+        const first = json.messages[0].text.split('\n')[0]
+        assert.ok(x.subject.length <= 80)
+        // What is left before the ellipsis ends where a word ends.
+        assert.ok(first.startsWith(`${x.subject.slice(0, -1)} `), x.subject)
+      }
+    }))
+
   test('what a customer wrote shows as text: no script, no image, no HTML', () =>
     withApp({ autoDrafts: 0 }, async (t) => {
       const { json } = await t.call('GET', '/api/tickets/intercom/950')
@@ -191,6 +205,27 @@ describe('drafts', () => {
       assert.equal((await t.call('GET', '/api/tickets/zendesk/1309')).json.draft.state, 'ready')
     })
   })
+
+  test('a Refresh after the help desk changed a ticket, with nothing new from the customer, keeps its draft', () => {
+    let calls = 0
+    const canned = createCannedDrafter()
+    const drafter = { draft: (input) => (input.ticket.id === '1309' && calls++, canned.draft(input)) }
+    return withApp({ drafter }, async (t) => {
+      await ready(t)
+      assert.equal(calls, 1)
+      const before = (await t.call('GET', '/api/tickets/zendesk/1309')).json.draft.reply
+      // An agent tags or assigns the ticket: its updated_at moves, no new comment.
+      const zendesk = t.truto.state.accounts.find((a) => a.id === 'acct-zendesk').data
+      const tk = zendesk.tickets.find((x) => String(x.id) === '1309')
+      tk.updated_at = new Date(Date.parse(tk.updated_at) + 60_000).toISOString()
+      await ready(t)
+      assert.equal(calls, 1)
+      const after = (await t.call('GET', '/api/tickets/zendesk/1309')).json
+      assert.equal(after.draft.state, 'ready')
+      assert.equal(after.draft.reply, before)
+      assert.equal(after.updatedAt, tk.updated_at)
+    })
+  })
 })
 
 describe('posting a reply', () => {
@@ -248,14 +283,42 @@ describe('posting a reply', () => {
       assert.equal(callsTo(t.truto, /^\/proxy\/tickets\/1309$/).filter((c) => c.method === 'PATCH').length, 1)
     }))
 
-  test('after Posted, a second post is refused, even with other words', () =>
+  test('after Posted, the same reply to the same place is refused', () =>
     withApp({}, async (t) => {
       await ready(t)
       assert.equal((await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'First' })).status, 200)
-      const again = await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'Second' })
+      const again = await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'First' })
       assert.equal(again.status, 409)
       assert.equal(again.json.error, 'This reply is already posted.')
       assert.equal(callsTo(t.truto, /^\/proxy\/tickets\/1309$/).filter((c) => c.method === 'PATCH').length, 1)
+    }))
+
+  test('after an internal note, the same text can go out as a public reply, once', () =>
+    withApp({}, async (t) => {
+      await ready(t)
+      const note = await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'Your plan is cancelled.' })
+      assert.equal(note.status, 200)
+      assert.equal(note.json.post.text, 'Your plan is cancelled.')
+      const pub = await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'Your plan is cancelled.', public: true })
+      assert.equal(pub.status, 200)
+      assert.equal((await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'Your plan is cancelled.', public: true })).status, 409)
+      assert.equal((await t.call('POST', '/api/tickets/zendesk/1309/post', { text: 'Your plan is cancelled.' })).status, 409)
+      const patches = callsTo(t.truto, /^\/proxy\/tickets\/1309$/).filter((c) => c.method === 'PATCH')
+      assert.deepEqual(patches.map((c) => c.body.ticket.comment.public), [false, true])
+      // Each went with its own Idempotency-Key, so Truto doesn't answer the public reply with the note's answer.
+      const keys = patches.map((c) => c.headers['idempotency-key'])
+      assert.equal(new Set(keys).size, 2)
+      const view = (await t.call('GET', '/api/tickets/zendesk/1309')).json.post
+      assert.deepEqual([view.state, view.isPublic, view.text], ['posted', true, 'Your plan is cancelled.'])
+    }))
+
+  test('Intercom: a note, then the same text as a public reply, each reach Intercom once', () =>
+    withApp({}, async (t) => {
+      await ready(t)
+      assert.equal((await t.call('POST', '/api/tickets/intercom/951/post', { text: 'Hello' })).status, 200)
+      assert.equal((await t.call('POST', '/api/tickets/intercom/951/post', { text: 'Hello', public: true })).status, 200)
+      const sent = callsTo(t.truto, /^\/proxy\/conversations\/reply$/)
+      assert.deepEqual(sent.map((c) => c.body.message_type), ['note', 'comment'])
     }))
 
   test('Posted lasts across a restart of the app (the store keeps it)', () =>
@@ -266,7 +329,8 @@ describe('posting a reply', () => {
       assert.equal(statSync(file).mode & 0o777, 0o600)
       const saved = JSON.parse(readFileSync(file, 'utf8'))
       assert.equal(saved.posts['acct-zendesk']['1309'].state, 'posted')
-      assert.doesNotMatch(readFileSync(file, 'utf8'), /First/)
+      // Only the last posted reply's text is kept, for the Ticket page.
+      assert.equal(saved.posts['acct-zendesk']['1309'].text, 'First')
     }))
 
   test('a lost connection: the app can\'t tell if it posted, and asks to check before posting again', () =>

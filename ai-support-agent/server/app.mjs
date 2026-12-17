@@ -290,7 +290,9 @@ export function createApp({
   async function writeDraft(def, source, ticket) {
     const detail = await readDetail(def, source, ticket)
     const basedOn = detail.lastCustomerId
-    const old = drafts.get(ticket.key)
+    // While drafting, the record holds the draft from before in `previous`.
+    const current = drafts.get(ticket.key)
+    const old = current?.state === 'drafting' ? current.previous : current
     // The customer wrote nothing new since the last draft: keep it.
     if (old && old.state === 'ready' && old.basedOn === basedOn && !old.redo) return { ...old, updatedAt: ticket.updatedAt }
     const base = { basedOn, updatedAt: ticket.updatedAt, at: new Date(now()).toISOString() }
@@ -404,7 +406,7 @@ export function createApp({
     if (!post) return null
     const current = !detail || detail.lastCustomerId === post.lastCustomerId
     if (!current && post.state === 'posted') return null
-    return { state: post.state === 'posting' ? 'unconfirmed' : post.state, isPublic: post.isPublic, at: post.at }
+    return { state: post.state === 'posting' ? 'unconfirmed' : post.state, isPublic: post.isPublic, at: post.at, text: post.text ?? null }
   }
 
   function draftView(record) {
@@ -557,9 +559,14 @@ export function createApp({
           'unconfirmed'
         )
       }
-      if (before?.state === 'posted' && before.lastCustomerId === last) throw new AppError(409, 'This reply is already posted.', 'already_posted')
-      const key = `ai-support-${sha(`${ticket.id}|${last}|${sha(text)}`).slice(0, 40)}`
-      const record = { lastCustomerId: last, isPublic, at: new Date(now()).toISOString() }
+      // Each reply posted since the customer last wrote, by its text and where
+      // it went: the same reply is refused, the note's text as a public reply is not.
+      const hash = sha(text)
+      // (A post saved before this list existed counts as this text, where it went.)
+      const sent = before?.lastCustomerId !== last ? [] : before.sent || (before.state === 'posted' ? [{ hash, isPublic: before.isPublic }] : [])
+      if (sent.some((s) => s.hash === hash && s.isPublic === isPublic)) throw new AppError(409, 'This reply is already posted.', 'already_posted')
+      const key = `ai-support-${sha(`${ticket.id}|${last}|${isPublic ? 'public' : 'note'}|${hash}`).slice(0, 40)}`
+      const record = { lastCustomerId: last, isPublic, text, sent, at: new Date(now()).toISOString() }
       await store.setPost(source.accountId, ticket.id, { ...record, state: 'posting' })
       if (config.demo === true) {
         // `npm run demo` never sends anything: the reply is marked posted here only.
@@ -591,10 +598,10 @@ export function createApp({
           throw error
         }
       }
-      await store.setPost(source.accountId, ticket.id, { ...record, state: 'posted' })
+      await store.setPost(source.accountId, ticket.id, { ...record, sent: [...sent, { hash, isPublic }], state: 'posted' })
       await store.setHanded(source.accountId, ticket.id, null)
       log(`Posted ${isPublic ? 'a public reply' : 'an internal note'} on ${def.label} ticket ${ticket.id}.`)
-      return c.json({ post: { state: 'posted', isPublic, at: record.at } })
+      return c.json({ post: { state: 'posted', isPublic, at: record.at, text } })
     } finally {
       posting.delete(lock)
     }

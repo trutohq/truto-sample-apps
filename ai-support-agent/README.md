@@ -50,9 +50,11 @@ Both help desks are searched for open tickets, newest first, so a long history o
 
 **What Claude sees.** For each draft: the 8 articles that fit the ticket best, each cut to 3,000 characters, and the newest messages that fit in 12,000 characters. Claude answers with the reply, the ids of the articles it used, a confidence level and the customer's tone. An article id the app didn't send is dropped.
 
-**Posting once.** While a reply is posting, a second click is refused. After it is posted, the same reply is refused with "This reply is already posted." until the customer writes again. Each post carries an Idempotency-Key made of the ticket, the customer's last message and the reply, so Truto doesn't send it twice. If the app can't tell whether a post reached the help desk, it says so and asks you to look before you post again.
+**Open tickets.** Open means Zendesk tickets that are New or Open, and Intercom conversations that are open.
 
-The app keeps what it posted and handed in `.data/support.json` (readable by you only). Disconnect deletes the account in Truto and forgets what the app read from it, after you confirm.
+**Posting once.** While a reply is posting, a second click is refused. After it is posted, the same reply to the same place is refused with "This reply is already posted." until the customer writes again. After an internal note, the Ticket page shows the note and offers Post as public reply, so the same text can still go to the customer. Each post carries an Idempotency-Key made of the ticket, the customer's last message, note or public, and the reply, so Truto doesn't send it twice. If the app can't tell whether a post reached the help desk, it says so and asks you to look before you post again.
+
+The app keeps what it posted (the last reply's text included) and handed in `.data/support.json` (readable by you only). Disconnect deletes the account in Truto and forgets what the app read from it, after you confirm.
 
 ## When something goes wrong
 
