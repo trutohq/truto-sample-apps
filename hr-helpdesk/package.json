@@ -24,8 +24,8 @@
     "demo": "node scripts/demo.mjs",
     "build": "tsc --noEmit -p . && vite build",
     "start": "node --env-file=.env server/main.mjs",
-    "test": "node --test test/*.test.mjs && vitest run",
-    "test:server": "node --test test/*.test.mjs",
+    "test": "node --test --test-force-exit --test-timeout=20000 test/*.test.mjs && vitest run",
+    "test:server": "node --test --test-force-exit --test-timeout=20000 test/*.test.mjs",
     "test:pages": "vitest run",
     "lint": "eslint src"
   },

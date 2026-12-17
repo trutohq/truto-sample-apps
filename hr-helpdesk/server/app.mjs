@@ -59,7 +59,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     sleep,
     log,
     timeoutMs: callTimeoutMs,
-    onCall: ({ method, path, status }) => log(`truto ${method} ${path.replace(/^(\/proxy\/[^/]+)\/.+$/, '$1/:id')} ${status ?? 'no answer'}`),
+    onCall: ({ method, path, status }) => log(`truto ${method} ${path.replace(/^(\/proxy\/[^/]+|\/integrated-account)\/.+$/, '$1/:id')} ${status ?? 'no answer'}`),
   })
   const inbox = createInbox(config.dataFile, { now })
   const origins = allowedOrigins([config.port, ...(config.pagePorts || [])])
@@ -111,8 +111,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       }
       return c.json({ ...plain, truto_status: error.status }, 502)
     }
+    // Its message may hold someone's data, so it stays out of the log and the answer.
     log(`Unexpected error: ${error.name}`)
-    return c.json(plainError(error), 500)
+    const { details: _details, ...plain } = plainError(error)
+    return c.json(plain, 500)
   })
 
   async function tenantAccounts() {
