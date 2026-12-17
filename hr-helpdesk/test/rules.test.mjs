@@ -18,6 +18,12 @@ describe('the pay rule', () => {
     'When will my missing bonus be paid?',
     'Was I PAID right?',
     'Can you check my wages and taxes?',
+    // A payday question that names a shortfall is still about an amount.
+    'When is payday? My last one was short',
+    // Leave or a cost, but with an amount or a mistake: still HR's.
+    'Was my paid leave paid wrong?',
+    'The company didn\'t pay for my taxi and I am owed $40',
+    'I wasn\'t paid for last week',
   ]
   for (const q of pay) test(`"${q}" is a pay question`, () => assert.equal(isPayQuestion(q), true))
 
@@ -31,6 +37,14 @@ describe('the pay rule', () => {
     'When is payday?',
     'When do we get paid?',
     'What date is the next pay day?',
+    // "paid" in a kind of leave, and "pay for" (who covers a cost), are policy.
+    'Is parental leave paid?',
+    'How many days of paid time off do I have left?',
+    'How many paid holidays are there?',
+    'Is sick leave fully paid?',
+    'Does the company pay for a taxi to the airport?',
+    'Who pays for my laptop?',
+    'Will the company pay for my train ticket?',
   ]
   for (const q of notPay) test(`"${q}" is not a pay question`, () => assert.equal(isPayQuestion(q), false))
 })
@@ -51,6 +65,14 @@ describe('the colleague-name rule', () => {
     assert.equal(namedColleague('Can I take leave in May? Will Grace mark it?', staff, asker.id), null)
     const words = new Set('may june april august grace will mark rose joy hope faith summer autumn bill pat sue art guy'.split(' '))
     assert.deepEqual(staff.filter((e) => words.has(e.firstName.toLowerCase())), [])
+  })
+  test('in a real directory, a first name that is a common word or a month only counts as a full name', () => {
+    const real = [asker, { id: '901', name: 'Will Turner', firstName: 'Will' }, { id: '902', name: 'May Chen', firstName: 'May' }]
+    for (const q of ['Will my vacation carry over?', 'Can I take leave in May?', 'May I work from home on Fridays?']) {
+      assert.equal(namedColleague(q, real, asker.id), null, q)
+    }
+    assert.equal(namedColleague('How much leave has May Chen got?', real, asker.id)?.id, '902')
+    assert.equal(namedColleague('is will turner off?', real, asker.id)?.id, '901')
   })
   test('the asker\'s own name is skipped', () => {
     assert.equal(namedColleague(`Hi, I'm ${asker.name}. How many days do I have?`, staff, asker.id), null)

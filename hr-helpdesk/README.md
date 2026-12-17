@@ -35,8 +35,8 @@ The sample has no sign-in: "Asking as" picks the employee. It answers only on yo
 
 ## How it answers
 
-1. A question about pay (salary, paycheck, wages, bonus, tax and so on, as whole words) goes to the HR inbox at once and never reaches Claude. "When is payday?" is policy, so the handbook answers it, unless it also names an amount or a mistake.
-2. A question that names a colleague (full name, or first name as a whole word) gets a plain no, before anything is read. The asker's own name is fine.
+1. A question about pay (salary, paycheck, wages, bonus, tax and so on, as whole words) goes to the HR inbox at once and never reaches Claude. "When is payday?", "Is parental leave paid?" and "Does the company pay for a taxi?" are policy, so the handbook answers them, unless they also name an amount or a mistake.
+2. A question that names a colleague (full name, or first name as a whole word) gets a plain no, before anything is read. The asker's own name is fine, and a first name that is also a common word or a month (Will, May) only counts as part of a full name.
 3. Otherwise Claude answers with three tools: `my_time_off` (the asker's own balances; it takes no employee id), `search_handbook`, and `hand_to_hr` for questions no policy covers or when the asker wants a person.
 
 | App | Truto Proxy resources | What it reads |
@@ -45,6 +45,10 @@ The sample has no sign-in: "Asking as" picks the employee. It answers only on yo
 | Google Drive | `files`, `file_exports` | The Google Docs in the handbook folder, as plain text |
 
 The HR inbox is kept in `.data/inbox.json` (readable by you only).
+
+## Why BambooHR first
+
+BambooHR connects with an API key, so there is no OAuth app to register before the first try. Truto's docs cover its employee and time-off resources, and its keys don't expire, unlike Rippling's tokens. Another HR system (Gusto, Rippling) is one more file in `server/hr/` with the same three reads (`listEmployees`, `getEmployee`, `getMyTimeOff`), and one more row in `HR_ADAPTERS` in `server/hr/index.mjs`.
 
 ## When something goes wrong
 

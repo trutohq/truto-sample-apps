@@ -66,7 +66,7 @@ Working from another country needs HR's approval first, for up to 20 working day
 The company pays for a desk chair and a monitor for your home desk once every three years.`],
   ['Expenses', `Claim work expenses in the finance tool within 30 days, with a receipt.
 
-Travel: book economy fares. A taxi is fine when no train or bus goes there, or after 9pm. Meals on work trips are covered up to 40 a day.
+Travel: book economy fares. The company pays for a taxi, to the airport too, when no train or bus goes there, or after 9pm. Meals on work trips are covered up to 40 a day.
 
 Your manager approves each claim. Claims are repaid with the next monthly pay run.`],
   ['Pay and payroll dates', `Payday is the last working day of each month. If it falls on a weekend or a public holiday, you are paid the working day before.

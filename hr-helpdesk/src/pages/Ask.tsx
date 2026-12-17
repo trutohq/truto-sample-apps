@@ -9,10 +9,18 @@ const EXAMPLES = ['How many leave days do I have left?', 'What\'s the parental l
 
 export function Ask() {
   const accounts = useAccounts()
-  const hrConnected = accounts.data?.apps.find((a) => a.key === 'hr')?.account?.status === 'connected'
+  const hr = accounts.data?.apps.find((a) => a.key === 'hr')
+  const hrConnected = hr?.account?.status === 'connected'
   const employees = useEmployees(hrConnected)
   if (accounts.isPending) return <Loading />
   if (accounts.isError) return <ErrorBox error={accounts.error} onRetry={() => accounts.refetch()} />
+  if (hr?.account?.status === 'reconnect') {
+    return (
+      <p className="text-sm">
+        {hr.label} needs reconnecting. Open <Link to="/connections" className="underline">Connections</Link> and press Reconnect.
+      </p>
+    )
+  }
   if (!hrConnected) {
     return (
       <p className="text-sm">
@@ -27,7 +35,7 @@ export function Ask() {
 }
 
 function Conversation({ employees }: { employees: { id: string; name: string; jobTitle: string | null }[] }) {
-  const conversation = useConversation(employees[0].id)
+  const conversation = useConversation(employees.map((e) => e.id))
   const [draft, setDraft] = useState('')
   const send = () => {
     if (!draft.trim()) return
@@ -97,12 +105,12 @@ function TurnView({ turn }: { turn: Turn }) {
     <div className="space-y-2 text-sm">
       <div>
         <div className="font-medium">You</div>
-        <p className="whitespace-pre-wrap">{turn.question}</p>
+        <p className="whitespace-pre-wrap wrap-anywhere">{turn.question}</p>
       </div>
       {turn.answer && (
         <div>
           <div className="font-medium">HR helpdesk</div>
-          <p className="whitespace-pre-wrap">{turn.answer.answer}</p>
+          <p className="whitespace-pre-wrap wrap-anywhere">{turn.answer.answer}</p>
           {turn.answer.source && (
             <p className="text-gray-600">
               Source:{' '}
@@ -111,7 +119,7 @@ function TurnView({ turn }: { turn: Turn }) {
               </a>
             </p>
           )}
-          {turn.answer.sentToHr && <p className="text-gray-600">Sent to HR.</p>}
+          {turn.answer.sentToHr && !/\bto HR\b/i.test(turn.answer.answer) && <p className="text-gray-600">Sent to HR.</p>}
         </div>
       )}
       {turn.error != null && <ErrorBox error={turn.error} />}

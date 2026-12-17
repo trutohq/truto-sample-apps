@@ -1,4 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router'
+import { ConversationProvider } from '@/lib/conversation'
 import { useAccounts } from '@/lib/hooks'
 import { Ask } from '@/pages/Ask'
 import { Connections } from '@/pages/Connections'
@@ -26,12 +27,14 @@ export function App() {
         {accounts.data?.demo && <span className="ml-auto text-sm text-gray-600">Demo: sample company, canned answers.</span>}
       </header>
       <main>
-        <Routes>
-          <Route path="/" element={<Ask />} />
-          <Route path="/inbox" element={<Inbox />} />
-          <Route path="/connections" element={<Connections />} />
-          <Route path="*" element={<p className="text-sm">This page doesn't exist.</p>} />
-        </Routes>
+        <ConversationProvider>
+          <Routes>
+            <Route path="/" element={<Ask />} />
+            <Route path="/inbox" element={<Inbox />} />
+            <Route path="/connections" element={<Connections />} />
+            <Route path="*" element={<p className="text-sm">This page doesn't exist.</p>} />
+          </Routes>
+        </ConversationProvider>
       </main>
     </div>
   )

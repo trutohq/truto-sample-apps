@@ -91,17 +91,59 @@ describe('Ask', () => {
     expect(screen.getByText('No questions yet.')).toBeTruthy()
   })
 
-  test('a question sent to HR says so', async () => {
-    serve({
-      'GET /api/accounts': accounts(),
-      'GET /api/employees': employees,
-      'POST /api/ask': { answer: 'I don\'t answer pay questions, so I sent yours to HR.', source: null, sentToHr: true },
-    })
+  test('a question sent to HR says so once', async () => {
+    const answers = [
+      { answer: 'I don\'t answer pay questions, so I sent yours to HR.', source: null, sentToHr: true },
+      { answer: 'Someone will get back to you.', source: null, sentToHr: true },
+    ]
+    serve({ 'GET /api/accounts': accounts(), 'GET /api/employees': employees, 'POST /api/ask': () => json(answers.shift()) })
     open('/')
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'My payslip looks wrong' }))
     await user.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText('I don\'t answer pay questions, so I sent yours to HR.')).toBeTruthy()
+    expect(screen.queryByText('Sent to HR.')).toBeNull()
+    // An answer that doesn't say it gets the line.
+    await user.type(screen.getByPlaceholderText('Ask about leave, pay or policy'), 'I want to talk to a person{Enter}')
     expect(await screen.findByText('Sent to HR.')).toBeTruthy()
+  })
+
+  test('the conversation and the asker stay when you go to HR inbox and back', async () => {
+    serve({
+      'GET /api/accounts': accounts(),
+      'GET /api/employees': employees,
+      'GET /api/inbox': { items: [] },
+      'POST /api/ask': { answer: 'Ten days.', source: null, sentToHr: false },
+    })
+    open('/')
+    const user = userEvent.setup()
+    await user.selectOptions(await screen.findByLabelText('Asking as'), '102')
+    await user.type(screen.getByPlaceholderText('Ask about leave, pay or policy'), 'How long is sick leave?{Enter}')
+    expect(await screen.findByText('Ten days.')).toBeTruthy()
+    await user.click(screen.getByRole('link', { name: 'HR inbox' }))
+    expect(await screen.findByText('Nothing for HR yet.')).toBeTruthy()
+    await user.click(screen.getByRole('link', { name: 'Ask' }))
+    expect(await screen.findByText('Ten days.')).toBeTruthy()
+    expect(screen.getByText('How long is sick leave?')).toBeTruthy()
+    expect((screen.getByLabelText('Asking as') as HTMLSelectElement).value).toBe('102')
+  })
+
+  test('a long word in a question or an answer wraps', async () => {
+    const url = `https://example.com/${'a'.repeat(120)}`
+    serve({ 'GET /api/accounts': accounts(), 'GET /api/employees': employees, 'POST /api/ask': { answer: url, source: null, sentToHr: false } })
+    open('/')
+    const user = userEvent.setup()
+    await user.type(await screen.findByPlaceholderText('Ask about leave, pay or policy'), `Is ${url} allowed?{Enter}`)
+    expect((await screen.findByText(url)).className).toContain('wrap-anywhere')
+    expect(screen.getByText(`Is ${url} allowed?`).className).toContain('wrap-anywhere')
+  })
+
+  test('BambooHR needs reconnecting: the same sentence as Connections, and the staff list is never asked for', async () => {
+    const calls = serve({ 'GET /api/accounts': accounts({ hr: { id: 'ia_hr', status: 'reconnect' } }) })
+    open('/')
+    expect(await screen.findByText(/BambooHR needs reconnecting\. Open/)).toBeTruthy()
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Connections' })).toBeTruthy()
+    expect(calls.some((c) => c.key === 'GET /api/employees')).toBe(false)
   })
 
   test('while it waits, the button reads Sending…', async () => {
@@ -172,6 +214,14 @@ describe('HR inbox', () => {
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['When', 'Who', 'Question', 'Why it\'s here'])
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell')[3].textContent)).toEqual(['No policy covers it', 'About pay'])
+    expect(table.classList.contains('hidden') && table.classList.contains('sm:table')).toBe(true)
+    // On a phone, each item is a block with its reason first.
+    const list = screen.getByRole('list')
+    expect(list.className).toContain('sm:hidden')
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^No policy covers it.*Tomasz Kowalczyk.*Can I bring my dog\?$/),
+      expect.stringMatching(/^About pay.*Priya Raman.*My paycheck is short$/),
+    ])
   })
 
   test('empty', async () => {

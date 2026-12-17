@@ -78,6 +78,27 @@ describe('asking', () => {
     assert.equal((await call('GET', '/api/inbox')).json.items.length, 0)
   })
 
+  test('"paid" in a kind of leave, and "pay for", are policy questions, not pay', async () => {
+    const { ask, call, truto } = await start()
+    const parental = await ask('Is parental leave paid?')
+    assert.equal(parental.json.sentToHr, false)
+    assert.equal(parental.json.source.title, 'Parental leave')
+    const balance = await ask('How many days of paid time off do I have left?')
+    assert.match(balance.json.answer, /^You have \d+ days? of vacation/)
+    assert.equal(callsTo(truto, /^\/proxy\/time_off_balances/).length, 1)
+    const taxi = await ask('Does the company pay for a taxi to the airport?')
+    assert.equal(taxi.json.sentToHr, false)
+    assert.equal(taxi.json.source.title, 'Expenses')
+    assert.equal((await call('GET', '/api/inbox')).json.items.length, 0)
+  })
+
+  test('a payday question that says the pay was short goes to HR as "About pay"', async () => {
+    const { ask, call } = await start()
+    const r = await ask('When is payday? My last one was short')
+    assert.deepEqual(r.json, { answer: SAY.pay, source: null, sentToHr: true })
+    assert.equal((await call('GET', '/api/inbox')).json.items[0].reason, HR_REASONS.pay)
+  })
+
   test('payday goes to the handbook, not to HR', async () => {
     const { ask } = await start()
     const r = await ask('When is payday?')
