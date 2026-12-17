@@ -20,11 +20,11 @@ export async function startApp({ fake = {}, app = {}, token = VALID_TOKEN, mustH
   }
   const logs = []
   const server = createApp({
-    config: { token, anthropicKey: null, apiUrl: truto.url, tenantId: TENANT_ID, dataFile, port: 3000, pagePorts: [5173], ...(app.config || {}) },
     now: () => NOW,
     sleep: async () => {},
     log: (line) => logs.push(line),
     ...app,
+    config: { token, anthropicKey: null, apiUrl: truto.url, tenantId: TENANT_ID, dataFile, port: 3000, pagePorts: [5173], ...(app.config || {}) },
   })
   // `app.request` sends no Host header: the app answers only on this computer.
   const call = async (method, path, body, headers = {}) => {

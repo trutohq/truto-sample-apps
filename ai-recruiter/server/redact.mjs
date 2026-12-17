@@ -7,9 +7,11 @@
 // gender or race). Sent: the job title, the must-haves, the current
 // position, company, tags and the notes in Ashby, each through redactText.
 //
-// redactText removes, as "[removed]":
-// - the applicant's own name, emails, phone numbers and web links;
-// - gender: pronouns, honorifics, gendered words, gender identity;
+// redactText removes, as "[removed]", word by word: the applicant's own
+// name, emails, phone numbers, web links, years, pronouns and honorifics.
+// It removes the whole clause (up to a comma, full stop, bracket or the
+// like) that mentions any of these:
+// - gender: gendered words, gender identity;
 // - age: "34 years old", "aged 52", "born 1980", any year from 1940 to 2039
 //   (birth, graduation and "class of" years), generation words;
 // - marital and family status, pregnancy and parental leave;
@@ -26,13 +28,12 @@ const words = (list) => list.map((w) => w.trim()).filter(Boolean)
 // Each entry is a word or phrase; spaces match any spacing or a hyphen.
 const TRAIT_PHRASES = {
   gender: words([
-    'he', 'she', 'him', 'her', 'his', 'hers', 'himself', 'herself', 'mr', 'mrs', 'ms', 'miss', 'mx', 'sir', 'madam', 'ma\'am',
     'man', 'woman', 'men', 'women', 'male', 'female', 'boy', 'girl', 'boys', 'girls', 'gentleman', 'gentlemen', 'lady', 'ladies',
     'guy', 'gal', 'transgender', 'trans', 'nonbinary', 'non binary', 'cisgender', 'gender', 'pronouns', 'she her', 'he him', 'they them',
   ]),
   family: words([
     'married', 'divorced', 'widowed', 'widow', 'widower', 'spouse', 'wife', 'husband', 'fiance', 'fiancee',
-    'mother', 'father', 'mom', 'mum', 'dad', 'parent', 'parents', 'son', 'daughter', 'sons', 'daughters', 'child', 'children', 'kids',
+    'mother', 'father', 'mom', 'mum', 'dad', 'parents', 'son', 'daughter', 'sons', 'daughters', 'child', 'children', 'kids',
     'pregnant', 'pregnancy', 'expecting a baby', 'maternity', 'paternity', 'parental leave', 'maternity leave', 'paternity leave',
     'childcare', 'family status', 'marital status',
   ]),
@@ -62,7 +63,7 @@ const TRAIT_PHRASES = {
     'medical leave', 'sick leave', 'impairment', 'impaired', 'health condition', 'medical condition',
   ]),
   orientation: words([
-    'gay', 'lesbian', 'bisexual', 'queer', 'lgbt', 'lgbtq', 'lgbtqia', 'homosexual', 'heterosexual', 'sexual orientation', 'pride',
+    'gay', 'lesbian', 'bisexual', 'queer', 'lgbt', 'lgbtq', 'lgbtqia', 'homosexual', 'heterosexual', 'sexual orientation',
   ]),
   military: words([
     'veteran', 'veterans', 'military', 'army', 'navy', 'air force', 'marines', 'marine corps', 'national guard', 'service member',
@@ -79,21 +80,37 @@ const ALL_PHRASES = Object.values(TRAIT_PHRASES)
   .sort((a, b) => b.length - a.length)
 const TRAITS = new RegExp(`(?<![\\w'])(?:${ALL_PHRASES.map(phrase).join('|')})(?![\\w'])`, 'gi')
 
-const PATTERNS = [
+// Removed word by word: contact details, years, and the pronouns and
+// honorifics, so "She led the rewrite" keeps "led the rewrite".
+const WORD_PATTERNS = [
   /[\w.+-]+@[\w-]+(\.[\w-]+)+/g, // emails
   /\b(?:https?:\/\/|www\.)\S+/gi, // links
   /\b[\w-]+\.(?:com|io|net|org|me|dev|co)\/\S*/gi, // bare links (linkedin.com/in/…)
   /(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)[\s.-]?)?\d{2,4}[\s.-]\d{3,4}[\s.-]\d{3,4}\b/g, // phone numbers
-  /\b\d{1,3}\s*(?:-\s*)?(?:years?|yrs?|y\/o)[\s-]*old\b/gi, // 34 years old, 34-year-old
-  /\b\d{1,3}\s*y\/?o\b/gi, // 34yo, 34 y/o
-  /\b(?:age|aged|ages)\s*:?\s*\d{1,3}\b/gi, // age 52, aged: 52
-  /\b(?:in\s+(?:my|their|his|her)\s+)?(?:early|mid|late)?[\s-]*(?:twenties|thirties|forties|fifties|sixties|seventies)\b/gi,
-  /\b(?:in\s+(?:my|their|his|her)\s+)\d0s\b/gi, // in my 50s
-  /\b(?:born|b\.)\s+(?:in\s+|on\s+)?[A-Z][\w-]*(?:\s+[A-Z][\w-]*)?/g, // born in Lagos, born 1980 (the year goes below)
-  /\b(?:class\s+of|graduated(?:\s+in)?|grad(?:uation)?(?:\s+year)?:?|alumn(?:us|a|i|ae))\s*'?\d{2,4}\b/gi, // class of '88
   /'\d{2}\b/g, // '88
   /\b(?:19[4-9]\d|20[0-3]\d)s?\b/g, // any year from 1940 to 2039, and decades (1980s)
 ]
+const PRONOUNS = new RegExp(
+  `(?<![\\w'])(?:${['he', 'she', 'him', 'her', 'his', 'hers', 'himself', 'herself', 'mr', 'mrs', 'ms', 'miss', 'mx', 'sir', 'madam', 'ma\'am'].map(escape).join('|')})\\.?(?![\\w'])`,
+  'gi',
+)
+
+// A clause that matches one of these goes whole: "Uses a wheelchair" and
+// "Is deaf" both become "[removed]", so the words around a trait can't tell
+// one applicant from another either.
+const CLAUSE_PATTERNS = [
+  /\b\d{1,3}\s*(?:-\s*)?(?:years?|yrs?|y\/o)[\s-]*old\b/i, // 34 years old, 34-year-old
+  /\b\d{1,3}\s*y\/?o\b/i, // 34yo, 34 y/o
+  /\b(?:age|aged|ages)\s*:?\s*\d{1,3}\b/i, // age 52, aged: 52
+  /\b(?:twenties|thirties|forties|fifties|sixties|seventies)\b/i,
+  /\bin\s+(?:my|their|his|her)\s+\d0s\b/i, // in my 50s
+  /\bborn\b/i, // born in Lagos, born 1980
+  /\b(?:class\s+of|graduated|graduation|grad\s+year|alumn(?:us|a|i|ae))\b/i, // class of '88
+]
+
+// Clauses end at . ; ! ? , ( ) a line break or a dash between spaces. A dot
+// inside a word (Node.js) does not end one.
+const CLAUSE_END = /(\.(?=\s|$)|[;!?,()\n/]|\s[-–—]\s)/
 
 // The applicant's own name parts, as whole words.
 function nameRule(name) {
@@ -104,15 +121,25 @@ function nameRule(name) {
   return parts.length ? new RegExp(`(?<!\\w)(?:${parts.join('|')})(?!\\w)`, 'gi') : null
 }
 
+const hasTrait = (clause) => {
+  TRAITS.lastIndex = 0
+  return TRAITS.test(clause) || CLAUSE_PATTERNS.some((p) => p.test(clause))
+}
+
 export function redactText(text, { name } = {}) {
   let out = String(text || '')
+  // Contact details first, so a link's dots and slashes don't split clauses.
+  for (const pattern of WORD_PATTERNS.slice(0, 4)) out = out.replace(pattern, REMOVED)
+  out = out
+    .split(CLAUSE_END)
+    .map((part, i) => (i % 2 === 0 && hasTrait(part) ? `${part.match(/^\s*/)[0]}${REMOVED}` : part))
+    .join('')
   const own = nameRule(name)
   if (own) out = out.replace(own, REMOVED)
-  for (const pattern of PATTERNS) out = out.replace(pattern, REMOVED)
-  out = out.replace(TRAITS, REMOVED)
-  // "born" alone, after its place went.
-  out = out.replace(/\bborn\b/gi, REMOVED)
-  // Runs of removals (and the punctuation between them) read as one.
+  for (const pattern of WORD_PATTERNS.slice(4)) out = out.replace(pattern, REMOVED)
+  out = out.replace(PRONOUNS, REMOVED)
+  // "([removed])" is a removal too; runs of removals (and the punctuation between them) read as one.
+  out = out.replace(new RegExp(`\\(\\s*${escape(REMOVED)}\\s*\\)`, 'g'), REMOVED)
   out = out.replace(new RegExp(`${escape(REMOVED)}(?:[\\s,;/&()+-]*${escape(REMOVED)})+`, 'g'), REMOVED)
   return out.replace(/\s+/g, ' ').trim()
 }

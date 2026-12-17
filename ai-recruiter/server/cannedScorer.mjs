@@ -15,7 +15,7 @@ const STOP = new Set(
 
 export function keyWords(mustHave) {
   return [...new Set(String(mustHave).toLowerCase().split(/[^a-z0-9+#.]+/).map((w) => w.replace(/\.+$/, '')))].filter(
-    (w) => w.length >= 2 && !STOP.has(w) && !/^\d+$/.test(w)
+    (w) => w.length >= 2 && !STOP.has(w) && !/^[\d+#.]+$/.test(w)
   )
 }
 

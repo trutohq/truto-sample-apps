@@ -17,7 +17,7 @@ export function plainError(error, appName = null) {
         details: error.message,
       }
     }
-    return { error: `Ashby refused this request:${error.messages[0] || 'no reason given'}.`, code: 'ats_refused', details: error.message }
+    return { error: `Ashby refused this request: ${error.messages[0] || 'no reason given'}.`, code: 'ats_refused', details: error.message }
   }
   if (!(error instanceof TrutoApiError)) {
     return { error: 'Something went wrong while reading your data. Try again.', code: 'unexpected', details: error?.message || String(error) }
