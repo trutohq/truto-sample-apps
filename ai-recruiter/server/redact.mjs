@@ -184,15 +184,25 @@ function fullNameRules(name) {
 // of the name, initials too, once the full name is out. It reads the
 // text before any other rule, so a part inside a removed clause counts too.
 // The app then asks for a check by hand.
+// Words that turn evidence around. A name with one of them as a part
+// ("Kim No", "Leo Lacks") cannot be removed safely even when written in full,
+// since the same word may belong to the sentence after it.
+const TURNING_WORDS = new Set(['no', 'not', 'never', 'none', 'nor', 'without', 'lack', 'lacks', 'little', 'few', 'less', 'hardly', 'barely', 'will'])
+
 export function nameLeftIn({ candidate, notes = [] }) {
   const name = candidate?.name
   const parts = [...new Set(spellings(name).flatMap(partsOf))]
   if (!parts.length) return false
+  const turning = parts.some((p) => TURNING_WORDS.has(p.toLowerCase()))
   const rule = new RegExp(`${NOT_WORD_BEFORE}(?:${parts.map(escape).join('|')})${NOT_WORD_AFTER}`, 'iu')
   const texts = [candidate?.position, candidate?.company, ...(candidate?.tags || []), ...notes.slice(0, MAX_NOTES).map((n) => n?.text)]
   return texts.some((t) => {
     let out = fold(t)
-    for (const full of fullNameRules(name)) out = out.replace(full, REMOVED)
+    for (const full of fullNameRules(name)) {
+      const removed = out.replace(full, REMOVED)
+      if (turning && removed !== out) return true
+      out = removed
+    }
     return rule.test(out)
   })
 }

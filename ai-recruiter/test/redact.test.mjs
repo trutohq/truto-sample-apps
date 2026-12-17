@@ -94,6 +94,7 @@ const NAMES = [
   'J. R. Smith', 'Will Chen', 'Grant Chen', 'Kim No', 'Mia No', 'Leo Lacks', 'Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir',
   'Michał Kowalski', 'Ana Never', 'Mia Not',
 ]
+const TURNING = /\b(no|not|never|lacks|little|will)\b/i
 const PLAIN_LETTERS = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', đ: 'd', Đ: 'D', ı: 'i' }
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁøØđĐı]/g, (c) => PLAIN_LETTERS[c])
 const spelledOut = (s) => plain(s.replace(/ü/g, 'ue').replace(/ö/g, 'oe').replace(/ä/g, 'ae'))
@@ -145,7 +146,9 @@ test('every name sends what Emma Chen sends, or is checked by hand', async () =>
       for (const name of NAMES) {
         const got = await outcome(name, form)
         const label = `${name}: ${form({ full: 'F L', first: 'F', last: 'L' })}`
-        if (full) assert.equal(got, emma, label)
+        // A name with a word that turns evidence around ("Kim No") is checked by hand when written in full.
+        if (full && !TURNING.test(name)) assert.equal(got, emma, label)
+        else if (full) assert.ok(got === 'check by hand' || got === emma, label)
         else assert.ok(got === 'check by hand' || got === emma, label)
         assert.ok(got === 'check by hand' || !/Emma|Chen|Jose|Garcia|Zoe|Mueller|Muller|Thao|Nguyen|Brien|Souza|Smith|Lukasz|Nowak|Soren|Berg|Dang|Minh|Isil|Demir|Michal|Kowalski/i.test(JSON.parse(got).input.applicant.notes.join(' ')), label)
       }
@@ -161,6 +164,15 @@ test('every name sends what Emma Chen sends, or is checked by hand', async () =>
   for (const [name, i] of [['Leo Lacks', 7], ['Henry Lacks', 7], ['Kim No', 8], ['Kim No', 9], ['Kim No', 10], ['Ana Never', 11], ['Mia Not', 11], ['Will Chen', 12]]) {
     assert.equal(await outcome(name, PART_FORMS[i]), 'check by hand', `${name} ${i}`)
   }
+  // A note that writes the name exactly as the record does, next to a turning word.
+  for (const [name, text] of [
+    ['Kim J No', 'Called Kim J. No Kubernetes experience. PostgreSQL daily.'],
+    ['Leo J Lacks', 'Called Leo J. Lacks Kubernetes experience. PostgreSQL daily.'],
+    ['Leo Lacks', 'LEO LACKS KUBERNETES EXPERIENCE. PostgreSQL daily.'],
+    ['Leo Lacks', 'Phone Screen: Leo Lacks Kubernetes Experience. PostgreSQL daily.'],
+    ['leo lacks', 'leo lacks kubernetes experience. PostgreSQL daily.'],
+    ['kim no', 'kim no longer uses kubernetes. PostgreSQL daily.'],
+  ]) assert.equal(await outcome(name, () => text), 'check by hand', `${name}: ${text}`)
   for (const name of ['Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir']) {
     assert.equal(await outcome(name, ({ first }) => `Called ${plain(first)} about PostgreSQL.`), 'check by hand', name)
   }
