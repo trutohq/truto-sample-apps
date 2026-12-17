@@ -1,6 +1,6 @@
 # AGENTS.md: truto-sample-apps
 
-Sample apps that call the Truto API (https://api.truto.one). Each folder is a separate project with its own `package.json` and README. Read the sample's own AGENTS.md before you change it, where it has one (`partner-demo/` and `chasewell/` have none: read their README, and `chasewell/SETUP.md`).
+Sample apps that call the Truto API (https://api.truto.one). Each folder is a separate project with its own `package.json` and README. Read the sample's own AGENTS.md before you change it, where it has one (`partner-demo/`, `chasewell/` and `ai-data-analyst/` have none: read their README, and `chasewell/SETUP.md`).
 
 ## Pick a sample
 
@@ -8,6 +8,7 @@ Sample apps that call the Truto API (https://api.truto.one). Each folder is a se
 - Answer support tickets with an AI agent: `ticket-auto-reply/` (unified ticketing API).
 - Give an AI agent access to a customer's app over MCP: `customer-mcp-server/`.
 - A full web app with Truto's connect flow, the Proxy API and MCP: `partner-demo/` and `chasewell/`.
+- Answer questions about a customer's HubSpot, Stripe and Zendesk data with Claude (Proxy API, read-only): `ai-data-analyst/`.
 
 `demo-crm-hr/` is not a sample app: it is a fake CRM and HR API with made-up data, plus the Truto integration files that connect it to Truto. Read its AGENTS.md before you change it.
 

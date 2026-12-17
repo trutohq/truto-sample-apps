@@ -4,6 +4,7 @@ import { cell, columnLabel } from '@/lib/format'
 import { RowsTable } from './RowsTable'
 
 const COLOR = '#2563eb'
+const compact = (n: number) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 export function Chart({ chart }: { chart: ChartData }) {
   return (
@@ -18,7 +19,7 @@ export function Chart({ chart }: { chart: ChartData }) {
               <BarChart data={chart.rows} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey={chart.x} tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} tickFormatter={compact} />
                 <Tooltip formatter={(v) => cell(v as number)} />
                 <Bar dataKey={chart.y} name={columnLabel(chart.y)} fill={COLOR} />
               </BarChart>
@@ -26,7 +27,7 @@ export function Chart({ chart }: { chart: ChartData }) {
               <LineChart data={chart.rows} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey={chart.x} tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 12 }} tickFormatter={compact} />
                 <Tooltip formatter={(v) => cell(v as number)} />
                 <Line dataKey={chart.y} name={columnLabel(chart.y)} stroke={COLOR} dot={false} />
               </LineChart>

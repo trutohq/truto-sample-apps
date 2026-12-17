@@ -12,6 +12,7 @@ Sample projects that run on [Truto](https://truto.one). Start from one when you 
 | [customer-mcp-server](customer-mcp-server) | Give an AI agent (Claude Code, Cursor, any MCP client) read-only access to one customer's connected app through a short-lived Truto MCP server. Node.js and the MCP SDK. Runs on the Free plan. |
 | [partner-demo](partner-demo) | A client app for agencies: users connect HubSpot and QuickBooks, see contacts with unpaid invoices, and give an AI agent read-only access through each account's MCP server. Runs on the Free plan. Its [SETUP.md](partner-demo/SETUP.md) is a prompt that rebuilds it on your own Truto account with your coding agent. |
 | [chasewell](chasewell) | Chasewell, an AI collections assistant for a small business: who owes money, how late they are and who to chase first, from HubSpot and QuickBooks. Writes reminder notes to HubSpot and gives an AI agent read-only MCP servers. Try it with sample data in one command. Runs on the Free plan. Its [SETUP.md](chasewell/SETUP.md) is a prompt that rebuilds it on your own Truto account with your coding agent. |
+| [ai-data-analyst](ai-data-analyst) | Ask questions about a customer's HubSpot deals, Stripe revenue and Zendesk tickets in plain words. Claude answers with numbers worked out by tools over the data, a chart and the rows behind it. Read-only, through the Proxy API. Try it with sample data in one command, with no Anthropic key. Runs on the Free plan. |
 
 Not a sample to start from, but a fake app to try Truto against:
 
