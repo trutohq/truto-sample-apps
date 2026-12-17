@@ -2,7 +2,7 @@
 // Google Drive, and where the teammate listens in Slack.
 import { useState } from 'react'
 import { ErrorBox, Loading } from '@/components/states'
-import { useAccounts, useConnect, useDisconnect, useResumeListening } from '@/lib/hooks'
+import { useAccounts, useActivity, useConnect, useDisconnect, useResumeListening } from '@/lib/hooks'
 import type { AppStatus, SlackStatus } from '@/lib/types'
 
 export function Connections() {
@@ -47,6 +47,7 @@ function AppRow({ app, slack }: { app: AppStatus; slack: SlackStatus | null }) {
   const connect = useConnect()
   const disconnect = useDisconnect()
   const [asking, setAsking] = useState(false)
+  const waiting = (useActivity().data?.pending || []).filter((a) => a.target.app === app.label).length
   const busy = connect.isPending || disconnect.isPending
   const status = !app.account ? 'Not connected' : app.account.status === 'connected' ? 'Connected' : 'Reconnect needed'
   return (
@@ -83,7 +84,10 @@ function AppRow({ app, slack }: { app: AppStatus; slack: SlackStatus | null }) {
       </div>
       {asking && app.account && (
         <div role="dialog" aria-label={`Disconnect ${app.label}`} className="mt-2 rounded border border-gray-400 p-3">
-          <p>Disconnect {app.label}? The teammate stops reading and writing it.</p>
+          <p>
+            Disconnect {app.label}? The teammate stops reading and writing it.
+            {waiting > 0 && ` ${waiting === 1 ? '1 write waits' : `${waiting} writes wait`} for a confirm there; disconnecting cancels ${waiting === 1 ? 'it' : 'them'}.`}
+          </p>
           <div className="mt-2 flex gap-2">
             <button
               type="button"

@@ -2,7 +2,7 @@
 // "summarise this thread" and "file a bug from this thread".
 import { useState, type FormEvent } from 'react'
 import { PendingAction } from '@/components/PendingAction'
-import { Empty, ErrorBox } from '@/components/states'
+import { Empty, ErrorBox, WithLinks } from '@/components/states'
 import { useChat, useThreads, type ChatTurn } from '@/lib/hooks'
 import type { Thread } from '@/lib/types'
 
@@ -28,9 +28,9 @@ export function Chat() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3 text-sm">
-        <label className="flex flex-col gap-1">
+        <label className="flex w-full min-w-0 flex-col gap-1">
           Thread
-          <select className="max-w-md rounded border border-gray-400 px-2 py-1" value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <select className="w-full max-w-md rounded border border-gray-400 px-2 py-1" value={picked} onChange={(e) => setPicked(e.target.value)}>
             <option value="">No thread</option>
             {list.map((t) => (
               <option key={threadKey(t)} value={threadKey(t)}>
@@ -93,7 +93,7 @@ export function Chat() {
 
 function threadLabel(t: Thread) {
   const text = t.text.length > 60 ? `${t.text.slice(0, 59)}…` : t.text
-  return `#${t.channelName || t.channel} · ${t.user}: ${text}${t.replyCount ? ` (${t.replyCount} replies)` : ''}`
+  return `#${t.channelName || t.channel} · ${t.user}: ${text}${t.replies ? ` (${t.replies})` : ''}`
 }
 
 function Turn({ turn }: { turn: ChatTurn }) {
@@ -101,7 +101,7 @@ function Turn({ turn }: { turn: ChatTurn }) {
   return (
     <li className="text-sm">
       <div className="font-medium">{turn.who === 'you' ? 'You' : 'Teammate'}</div>
-      <p className="whitespace-pre-wrap">{turn.text}</p>
+      <p className="whitespace-pre-wrap break-words">{turn.who === 'teammate' ? <WithLinks text={turn.text} /> : turn.text}</p>
       {turn.who === 'teammate' && turn.reads.length > 0 && (
         <p className="mt-1 text-gray-600">Read: {turn.reads.map((r) => `${r.app} · ${r.what}`).join('; ')}</p>
       )}

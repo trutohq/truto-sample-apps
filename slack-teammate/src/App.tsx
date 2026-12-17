@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import { NavLink, Route, Routes } from 'react-router'
-import { useAccounts } from '@/lib/hooks'
+import { useAccounts, useActivity } from '@/lib/hooks'
 import { Activity } from '@/pages/Activity'
 import { Chat } from '@/pages/Chat'
 import { Connections } from '@/pages/Connections'
@@ -12,6 +13,11 @@ const LINKS = [
 
 export function App() {
   const accounts = useAccounts()
+  const waiting = useActivity().data?.pending.length ?? 0
+  const count = waiting > 0 ? ` (${waiting} waiting)` : ''
+  useEffect(() => {
+    document.title = `Slack teammate${count}`
+  }, [count])
   return (
     <div className="mx-auto max-w-4xl p-4">
       <header className="mb-6 flex flex-wrap items-center gap-4 border-b border-gray-300 pb-3">
@@ -20,6 +26,7 @@ export function App() {
           {LINKS.map((l) => (
             <NavLink key={l.to} to={l.to} end className={({ isActive }) => (isActive ? 'font-semibold underline' : 'underline')}>
               {l.label}
+              {l.to === '/activity' && count}
             </NavLink>
           ))}
         </nav>

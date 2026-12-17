@@ -12,10 +12,18 @@ export function PendingAction({ action: initial }: { action: Action }) {
   const issue = action.kind === 'create_issue'
   return (
     <section id={action.id} aria-label={issue ? 'Issue to file' : 'Slack reply to post'} className="rounded border border-gray-400 p-3 text-sm">
-      {action.status === 'pending' && <p className="font-medium">Waiting for your confirm</p>}
+      <p className="font-medium">{issue ? 'Issue to file' : 'Slack reply to post'}</p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         <dt className="text-gray-600">{issue ? 'Files in' : 'Channel'}</dt>
-        <dd>{action.target.label}</dd>
+        <dd className="break-words">{action.target.label}</dd>
+        {action.target.inReplyTo && (
+          <>
+            <dt className="text-gray-600">In reply to</dt>
+            <dd className="break-words">
+              {action.target.inReplyTo.who}: {action.target.inReplyTo.text}
+            </dd>
+          </>
+        )}
         {issue ? (
           <>
             <dt className="text-gray-600">Title</dt>

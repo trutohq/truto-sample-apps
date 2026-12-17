@@ -25,7 +25,8 @@ export type AccountsResponse = {
   apps: AppStatus[]
 }
 
-export type Thread = { channel: string; channelName: string | null; ts: string; text: string; user: string; replyCount: number }
+// `replies`: the count in words ("1 reply", "4 replies"), or null for none.
+export type Thread = { channel: string; channelName: string | null; ts: string; text: string; user: string; replyCount: number; replies: string | null }
 export type ThreadsResponse = { threads: Thread[]; slack: SlackStatus }
 
 export type Action = {
@@ -33,7 +34,8 @@ export type Action = {
   kind: 'create_issue' | 'post_message'
   status: 'pending' | 'done' | 'cancelled'
   input: { title?: string; description?: string; text?: string }
-  target: { app: string; label: string; channel?: string }
+  // inReplyTo: for a Slack reply, who asked and what.
+  target: { app: string; label: string; channel?: string; inReplyTo?: { who: string; text: string } }
   where: string
   createdAt: string
   doneAt: string | null

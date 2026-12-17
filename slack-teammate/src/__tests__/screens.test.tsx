@@ -46,7 +46,7 @@ const accounts = (over: Partial<AccountsResponse> = {}): AccountsResponse => ({
 
 const threads: ThreadsResponse = {
   slack: slack(),
-  threads: [{ channel: 'C01LAUNCH', channelName: 'launch', ts: '1765900000.000100', text: 'Checkout fails on Safari', user: 'Lena Park', replyCount: 4 }],
+  threads: [{ channel: 'C01LAUNCH', channelName: 'launch', ts: '1765900000.000100', text: 'Checkout fails on Safari', user: 'Lena Park', replyCount: 4, replies: '4 replies' }],
 }
 
 const action = (over: Partial<Action> = {}): Action => ({
@@ -126,7 +126,7 @@ describe('Chat', () => {
     await userEvent.type(screen.getByPlaceholderText('Message @teammate'), 'File a bug from this thread')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     const card = await screen.findByRole('region', { name: 'Issue to file' })
-    expect(within(card).getByText('Waiting for your confirm')).toBeTruthy()
+    expect(within(card).getByText('Issue to file')).toBeTruthy()
     expect(within(card).getByText('Jira · ATLAS · Bug')).toBeTruthy()
     expect(within(card).getByText('Checkout fails on Safari')).toBeTruthy()
     expect(calls.some((c) => c.key.endsWith('/confirm'))).toBe(false)
@@ -174,6 +174,17 @@ describe('Chat', () => {
     await userEvent.type(screen.getByPlaceholderText('Message @teammate'), 'Find the pricing doc')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText('Here it is.')).toBeTruthy()
+  })
+
+  test('"the Connections page" in an answer is a link there', async () => {
+    const answer: ChatResponse = { conversation_id: 'c1', text: 'Connect Google Drive on the Connections page first.', reads: [], actions: [], brain: 'canned' }
+    serve({ 'GET /api/accounts': accounts(), 'GET /api/threads': threads, 'POST /api/chat': answer })
+    open('/')
+    await userEvent.type(screen.getByPlaceholderText('Message @teammate'), 'Find the pricing doc')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const link = await screen.findByRole('link', { name: 'Connections page' })
+    expect(link.getAttribute('href')).toBe('/connections')
+    expect(link.closest('p')?.textContent).toBe('Connect Google Drive on the Connections page first.')
   })
 
   test("when the server is down, it says so in one sentence", async () => {
@@ -226,6 +237,17 @@ describe('Connections', () => {
     await waitFor(() => expect(calls.filter((c) => c.key === 'DELETE /api/accounts/ia_jira')).toHaveLength(1))
   })
 
+  test('Disconnect says how many waiting writes it cancels', async () => {
+    serve({ 'GET /api/accounts': accounts(), 'GET /api/activity': { pending: [action(), action({ id: 'act_3' })], activity: [] } })
+    open('/connections')
+    await screen.findByRole('link', { name: 'Activity (2 waiting)' })
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Disconnect' }))[1])
+    const dialog = screen.getByRole('dialog', { name: 'Disconnect Jira' })
+    expect(dialog.querySelector('p')?.textContent).toBe(
+      'Disconnect Jira? The teammate stops reading and writing it. 2 writes wait for a confirm there; disconnecting cancels them.'
+    )
+  })
+
   test('in the demo, Connect uses sample data', async () => {
     const calls = serve({ 'GET /api/accounts': accounts(), 'POST /api/demo/connect': { connected: 'linear' } })
     open('/connections')
@@ -268,7 +290,13 @@ describe('Activity', () => {
   })
 
   test('a Slack reply waiting, and the log of reads and writes', async () => {
-    const reply = action({ id: 'act_2', kind: 'post_message', input: { text: 'Filed ATLAS-51.' }, target: { app: 'Slack', label: '#launch', channel: 'C01LAUNCH' }, where: '#launch' })
+    const reply = action({
+      id: 'act_2',
+      kind: 'post_message',
+      input: { text: 'Filed ATLAS-51.' },
+      target: { app: 'Slack', label: '#launch', channel: 'C01LAUNCH', inReplyTo: { who: 'Priya', text: "@teammate what's blocking the launch?" } },
+      where: '#launch',
+    })
     const body: ActivityResponse = {
       pending: [reply],
       activity: [
@@ -281,7 +309,11 @@ describe('Activity', () => {
     const card = await screen.findByRole('region', { name: 'Slack reply to post' })
     expect(within(card).getByText('#launch')).toBeTruthy()
     expect(within(card).getByText('Filed ATLAS-51.')).toBeTruthy()
+    expect(within(card).getByText('In reply to')).toBeTruthy()
+    expect(within(card).getByText("Priya: @teammate what's blocking the launch?")).toBeTruthy()
     expect(card.id).toBe('act_2')
+    expect(screen.getByRole('link', { name: 'Activity (1 waiting)' })).toBeTruthy()
+    expect(document.title).toBe('Slack teammate (1 waiting)')
     const rows = screen.getAllByRole('row')
     expect(rows).toHaveLength(3)
     expect(within(rows[1]).getByText('Searched 4 issues')).toBeTruthy()

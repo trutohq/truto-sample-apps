@@ -1,6 +1,26 @@
 // What every screen shows while it loads and when it fails. Plain on purpose: design comes later.
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '@/lib/api'
+
+// A sentence that sends the person to the Connections page, with that name as a link.
+export function WithLinks({ text }: { text: string }) {
+  const parts = text.split('Connections page')
+  return (
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <Link className="underline" to="/connections">
+              Connections page
+            </Link>
+          )}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  )
+}
 
 export function Loading() {
   return <p role="status" className="text-sm text-gray-600">Loading…</p>
@@ -16,7 +36,9 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const details = error instanceof ApiError ? error.details : null
   return (
     <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm">
-      <p>{message}</p>
+      <p>
+        <WithLinks text={message} />
+      </p>
       {(onRetry || details) && (
         <div className="mt-2 flex gap-3">
           {onRetry && (
