@@ -122,7 +122,7 @@ export function createAshby(truto, accountId) {
     },
     async listNotes(candidateId) {
       const { items } = await list('/proxy/candidate_notes', { candidateId }, { max: MAX_NOTES })
-      return items.map((n) => ({ id: n.id, text: String(n.content || '').replace(/<[^>]+>/g, ' '), at: n.createdAt || null }))
+      return items.map((n) => ({ id: n.id, text: String(n.content || '').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').trim(), at: n.createdAt || null }))
     },
     // application.changeStage: applicationId and interviewStageId only. The app
     // never sends archiveReasonId or archiveEmail, so Ashby sends no email.
