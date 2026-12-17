@@ -92,7 +92,7 @@ const NAMES = [
   'Emma Chen', 'Ruby Chen', 'Chris Go', 'Grace White', 'Faith Okoro', 'Sam Temple', 'Jack Black', 'Ava Young', 'Christian Bale', 'Lina Arab',
   'Julia Park', 'Taylor Swift', 'Ji-ho No', 'Henry Lacks', 'Ava Little', 'José García', 'Zoë Müller', 'Thảo Nguyễn', "Sean O'Brien", "Ana D'Souza",
   'J. R. Smith', 'Will Chen', 'Grant Chen', 'Kim No', 'Mia No', 'Leo Lacks', 'Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir',
-  'Michał Kowalski',
+  'Michał Kowalski', 'Ana Never', 'Mia Not',
 ]
 const PLAIN_LETTERS = { ł: 'l', Ł: 'L', ø: 'o', Ø: 'O', đ: 'd', Đ: 'D', ı: 'i' }
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[łŁøØđĐı]/g, (c) => PLAIN_LETTERS[c])
@@ -118,6 +118,12 @@ const PART_FORMS = [
   () => 'Lacks Kubernetes experience. Little Go. Will lead the PostgreSQL migration; can grant access.',
   ({ first }) => `Called ${plain(first)}. No Kubernetes experience.`,
   ({ first }) => `Spoke to ${plain(first)}, no Kubernetes yet.`,
+  ({ first }) => `${first} lacks Kubernetes experience.`,
+  ({ first }) => `${first} no longer uses Kubernetes.`,
+  ({ first }) => `Called ${first}\nNo Kubernetes experience.`,
+  ({ first }) => `Called ${first} - no Kubernetes yet.`,
+  ({ first }) => `${first} never used Kubernetes; not on PostgreSQL.`,
+  ({ last }) => `${last} will lead Kubernetes rollout.`,
 ]
 
 test('every name sends what Emma Chen sends, or is checked by hand', async () => {
@@ -152,6 +158,9 @@ test('every name sends what Emma Chen sends, or is checked by hand', async () =>
   assert.notEqual(await outcome('Emma Chen', PART_FORMS[3]), 'check by hand')
   for (const name of ['Kim No', 'Ji-ho No', 'Leo Lacks']) assert.equal(await outcome(name, PART_FORMS[5]), 'check by hand', name)
   assert.equal(await outcome('Mia No', PART_FORMS[6]), 'check by hand')
+  for (const [name, i] of [['Leo Lacks', 7], ['Henry Lacks', 7], ['Kim No', 8], ['Kim No', 9], ['Kim No', 10], ['Ana Never', 11], ['Mia Not', 11], ['Will Chen', 12]]) {
+    assert.equal(await outcome(name, PART_FORMS[i]), 'check by hand', `${name} ${i}`)
+  }
   for (const name of ['Łukasz Nowak', 'Søren Berg', 'Đặng Minh', 'Işıl Demir']) {
     assert.equal(await outcome(name, ({ first }) => `Called ${plain(first)} about PostgreSQL.`), 'check by hand', name)
   }

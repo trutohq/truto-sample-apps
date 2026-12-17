@@ -149,7 +149,10 @@ const NOT_WORD_BEFORE = '(?<![\\p{L}\\p{N}])'
 const NOT_WORD_AFTER = '(?![\\p{L}\\p{N}])'
 
 function fullNameRules(name) {
-  return spellings(name).flatMap((spelling) => {
+  // As written in the record, or the whole name in capitals: a lower-case
+  // "lacks" is a word, not the name.
+  const written = [...new Set(spellings(name).flatMap((s) => [s, s.toUpperCase()]))]
+  return written.flatMap((spelling) => {
     const parts = partsOf(spelling)
     if (!parts.length) return []
     // Last, first: the last word of the name ("O'Brien") moves to the front whole.
@@ -158,21 +161,21 @@ function fullNameRules(name) {
     const orders = words.length > 1 ? [parts, [...last, ...parts.slice(0, parts.length - last.length)]] : [parts]
     // An initial's own dot goes with it ("Smith, J. R.: …"), but not a full stop.
     const dot = (o) => (o.at(-1).length === 1 ? '(?:\\.(?=[,:;)]))?' : '')
-    // The name written as a name: between parts only spaces, a hyphen or an
-    // apostrophe; "." only after a 1-letter part (J. R.); "," only after the
-    // surname in the last-first order.
+    // The name written as a name: between parts one space, hyphen or
+    // apostrophe, never a line break; ". " only after a 1-letter part (J. R.);
+    // ", " only after the surname in the last-first order.
     const join = (o, commaAfter) =>
       o
         .map((p, i) => {
           if (i === o.length - 1) return escape(p)
-          const seps = ["[\\s'’-]+"]
-          if (p.length === 1) seps.push("\\.[\\s'’-]*")
-          if (i === commaAfter) seps.push(',\\s*')
+          const seps = ["[ '’-]"]
+          if (p.length === 1) seps.push('\\. ?')
+          if (i === commaAfter) seps.push(', ?')
           return `${escape(p)}(?:${seps.join('|')})`
         })
         .join('')
     return orders.map(
-      (o, k) => new RegExp(`${NOT_WORD_BEFORE}${join(o, k === 1 ? last.length - 1 : -1)}${NOT_WORD_AFTER}${dot(o)}`, 'giu'),
+      (o, k) => new RegExp(`${NOT_WORD_BEFORE}${join(o, k === 1 ? last.length - 1 : -1)}${NOT_WORD_AFTER}${dot(o)}`, 'gu'),
     )
   })
 }
