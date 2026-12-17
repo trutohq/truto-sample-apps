@@ -224,6 +224,52 @@ describe('Meeting', () => {
     expect((screen.getByLabelText('Transcript') as HTMLTextAreaElement).value).toBe('Sample text.')
     expect(calls.some((c) => c.key.startsWith('PUT'))).toBe(false)
   })
+  // Every summary request goes through Write summary's rule: save the box
+  // first when it differs from the saved copy. Each way to ask for a summary
+  // is a case here.
+  test('Try again after a Claude error saves the edited box before it writes the summary', async () => {
+    let tries = 0
+    const edited = 'Dana: We can do $30,000. Dana: actually $40,000.'
+    const saved = view({ transcript: { text: edited, source: 'paste', name: null, savedAt: '2026-12-16T10:00:00.000Z' }, proposal: null })
+    const calls = serve({
+      ...base,
+      'GET /api/meetings/ev-acme': () => json(view({ proposal: null })),
+      'PUT /api/meetings/ev-acme/transcript': () => json(saved),
+      'POST /api/meetings/ev-acme/summary': () =>
+        ++tries === 1 ? json({ error: 'Claude is busy. Try again in a minute.', code: 'busy' }, 502) : json({ ...saved, proposal: { ...view().proposal!, summary: 'Now $40,000.' } }),
+    })
+    show('/meetings/ev-acme')
+    await userEvent.click(await screen.findByRole('button', { name: 'Write summary' }))
+    expect(await screen.findByText('Claude is busy. Try again in a minute.')).toBeTruthy()
+    await userEvent.type(screen.getByLabelText('Transcript'), ' Dana: actually $40,000.')
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Now $40,000.')).toBeTruthy()
+    const keys = calls.filter((c) => !c.key.startsWith('GET')).map((c) => c.key)
+    expect(keys).toEqual(['POST /api/meetings/ev-acme/summary', 'PUT /api/meetings/ev-acme/transcript', 'POST /api/meetings/ev-acme/summary'])
+    expect(calls.find((c) => c.key.startsWith('PUT'))!.body).toMatchObject({ text: edited })
+  })
+  test('Try again with the box unchanged writes the summary with no save', async () => {
+    let tries = 0
+    const calls = serve({
+      ...base,
+      'GET /api/meetings/ev-acme': () => json(view({ proposal: null })),
+      'POST /api/meetings/ev-acme/summary': () =>
+        ++tries === 1 ? json({ error: 'Claude is busy. Try again in a minute.', code: 'busy' }, 502) : json(view()),
+    })
+    show('/meetings/ev-acme')
+    await userEvent.click(await screen.findByRole('button', { name: 'Write summary' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Budget approved.')).toBeTruthy()
+    expect(calls.filter((c) => !c.key.startsWith('GET')).map((c) => c.key)).toEqual(['POST /api/meetings/ev-acme/summary', 'POST /api/meetings/ev-acme/summary'])
+  })
+  test('an edited box says the summary and changes come from the saved transcript', async () => {
+    serve({ ...base, 'GET /api/meetings/ev-acme': () => json(view()) })
+    show('/meetings/ev-acme')
+    const box = await screen.findByLabelText('Transcript')
+    expect(screen.queryByText('From the saved transcript. Write summary to update.')).toBeNull()
+    await userEvent.type(box, ' More.')
+    expect(screen.getByText('From the saved transcript. Write summary to update.')).toBeTruthy()
+  })
   test('the deal picker says Change deal when the meeting has one', async () => {
     serve({ ...base, 'GET /api/meetings/ev-acme': () => json(view()) })
     show('/meetings/ev-acme')

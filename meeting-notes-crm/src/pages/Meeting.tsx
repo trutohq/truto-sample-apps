@@ -212,7 +212,7 @@ function NotesSection({ id, view }: { id: string; view: MeetingView }) {
         {text.trim() && !view.aiReady && <span className="text-gray-600">Add ANTHROPIC_API_KEY to .env to write summaries.</span>}
       </div>
       {save.isError && <ErrorBox error={save.error} />}
-      {summarize.isError && <ErrorBox error={summarize.error} onRetry={() => summarize.mutate()} />}
+      {summarize.isError && <ErrorBox error={summarize.error} onRetry={write} />}
       {p && (
         <div className="space-y-3">
           <div>
@@ -243,6 +243,7 @@ function NotesSection({ id, view }: { id: string; view: MeetingView }) {
               <p className="text-gray-600">None found.</p>
             )}
           </div>
+          {changed && <p className="text-gray-600">From the saved transcript. Write summary to update.</p>}
         </div>
       )}
     </section>
