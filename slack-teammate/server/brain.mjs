@@ -11,7 +11,7 @@
 //   with Claude's answer and the next question can follow it.
 import Anthropic from '@anthropic-ai/sdk'
 import { aiError, plainError } from './plainError.mjs'
-import { runReadTool, toolsFor, validateInput, WRITE_TOOLS, WriteSetupError } from './tools.mjs'
+import { runReadTool, toolNames, toolsNamed, validateInput, WRITE_TOOLS, WriteSetupError } from './tools.mjs'
 
 export const MAX_STEPS = 10
 const MAX_TOKENS = 16000
@@ -49,7 +49,15 @@ export function createBrain({ client, model }) {
     if (conversation.notes?.length) intro.push({ type: 'text', text: `Since your last answer: ${conversation.notes.join(' ')}` })
     if (ctx.thread) intro.push({ type: 'text', text: `The person is asking about a Slack thread in #${ctx.channelName?.(ctx.thread.channel) || ctx.thread.channel}.` })
     messages.push({ role: 'user', content: [...intro, { type: 'text', text }] })
-    const tools = toolsFor(ctx)
+    // A conversation keeps every tool it was offered: its earlier turns may
+    // use one that does not fit now (no thread picked, an app disconnected),
+    // and the API refuses a tool_use whose tool is not in `tools`. Such a
+    // tool answers with an error result instead (runTool).
+    const now = toolNames(ctx)
+    const offered = [...new Set([...(conversation.tools || []), ...now])]
+    conversation.tools = offered
+    const tools = toolsNamed(offered)
+    ctx = { ...ctx, usable: new Set(now) }
     const fail = (error) => {
       messages.length = start
       throw error
@@ -104,6 +112,10 @@ async function runTool(use, ctx, hooks, reads, actions) {
   const result = (content, isError = false) => ({ type: 'tool_result', tool_use_id: use.id, content, ...(isError ? { is_error: true } : {}) })
   const invalid = validateInput(use.name, use.input)
   if (invalid) return result(invalid, true)
+  if (!ctx.usable.has(use.name)) {
+    const why = use.name === 'read_slack_thread' || use.name === 'post_slack_message' ? 'no Slack thread is picked for this question' : 'its app is not connected now'
+    return result(`${use.name} can't be used now: ${why}.`, true)
+  }
   try {
     if (WRITE_TOOLS.has(use.name)) {
       const action = await hooks.saveWrite(use.name, use.input)

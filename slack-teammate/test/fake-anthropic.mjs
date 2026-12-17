@@ -35,7 +35,9 @@ export async function startFakeAnthropic({ reply = () => text('Hello.'), port = 
     let raw = ''
     for await (const chunk of req) raw += chunk
     if (req.method !== 'POST' || new URL(req.url, 'http://127.0.0.1').pathname !== '/v1/messages') return refuse(res, 404, 'not_found_error', 'Not found')
-    if (req.headers['x-api-key'] !== VALID_KEY) return refuse(res, 401, 'authentication_error', 'invalid x-api-key')
+    // The SDK (1.22) sends the key as a Bearer token; older clients send x-api-key.
+    const key = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, '')
+    if (key !== VALID_KEY) return refuse(res, 401, 'authentication_error', 'invalid x-api-key')
     let body
     try {
       body = JSON.parse(raw)

@@ -67,7 +67,8 @@ export function toolNames(ctx) {
   return names
 }
 
-export const toolsFor = (ctx) => toolNames(ctx).map((name) => ({ name, ...DEFINITIONS[name] }))
+export const toolsFor = (ctx) => toolsNamed(toolNames(ctx))
+export const toolsNamed = (names) => names.filter((name) => DEFINITIONS[name]).map((name) => ({ name, ...DEFINITIONS[name] }))
 
 // Checks a tool's input against its schema. Answers a sentence, or null when it is fine.
 export function validateInput(name, input) {
