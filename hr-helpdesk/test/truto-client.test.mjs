@@ -114,6 +114,7 @@ describe('plain errors', () => {
     ['a Google scope missing', error(403, { truto_is_remote_error: true, truto_error_insight: { forbidden_error: { value: { refusal_basis: 'scopes_missing' } } } }), 'missing_scope'],
     ['an account Truto no longer has', error(404, { message: 'Integrated account not found' }), 'not_connected'],
     ['the Google connections used', error(400, { truto_error_code: 'truto_app_connection_limit', message: 'limit' }), 'connection_limit'],
+    ['no OAuth app set up in Truto', error(400, { truto_error_code: 'app_credentials_not_configured', message: 'no credentials' }), 'app_not_configured'],
     ['402', error(402, { truto_error_code: 'truto_app_balance_empty' }), 'plan_limit'],
     ['the Google free calls used', error(429, { truto_error_code: 'truto_app_call_limit' }), 'plan_limit'],
     ['the app is busy', error(429, { truto_is_remote_error: true }), 'app_busy'],
@@ -138,6 +139,14 @@ describe('plain errors', () => {
     assert.equal(plainError(error(402, {})).error, 'Your Truto plan doesn\'t include this call.')
     assert.equal(plainError(error(429, { truto_is_remote_error: true }), 'BambooHR').error, 'BambooHR is busy. Try again in a minute.')
     assert.equal(plainError(error(429, { truto_error_code: 'truto_app_call_limit' }), 'Google Drive').error, 'You\'ve used this month\'s Truto calls for Google Drive.')
+    assert.equal(
+      plainError(error(400, { truto_error_code: 'app_credentials_not_configured' }), 'Google Drive').error,
+      'Truto has no sign-in set up for Google Drive. Add the app\'s credentials in the Truto dashboard, then try again.',
+    )
+    assert.equal(
+      plainError(error(400, { truto_error_code: 'truto_app_connection_limit' }), 'Google Drive').error,
+      'Your Truto plan allows no more Google connections. Disconnect one in the Truto dashboard, or change your plan.',
+    )
     assert.equal(plainError(error(503, {})).error, 'Truto isn\'t answering right now. Try again in a few minutes.')
   })
 })

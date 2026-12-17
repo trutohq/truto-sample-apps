@@ -195,6 +195,17 @@ describe('connections', () => {
     assert.equal(truto.state.linkTokens.length, 0)
   })
 
+  test('Truto refusing the link token: one sentence that names the app', async () => {
+    const refusal = (code) => ({ path: '/link-token', method: 'POST', status: 400, body: { statusCode: 400, error: 'Bad Request', message: code, truto_error_code: code } })
+    const { call } = await start({ fake: { faults: [refusal('app_credentials_not_configured'), refusal('truto_app_connection_limit')] } })
+    const noApp = await call('POST', '/api/link-token', { integration: 'googledrive' })
+    assert.equal(noApp.status, 502)
+    assert.equal(noApp.json.error, 'Truto has no sign-in set up for Google Drive. Add the app\'s credentials in the Truto dashboard, then try again.')
+    const limit = await call('POST', '/api/link-token', { integration: 'googledrive' })
+    assert.equal(limit.json.code, 'connection_limit')
+    assert.equal(JSON.stringify(limit.json).includes('trtlnk_'), false)
+  })
+
   test('disconnect, then asking says to connect BambooHR', async () => {
     const { call, ask } = await start()
     assert.equal((await call('DELETE', '/api/accounts/ia_bamboohr_1')).status, 200)

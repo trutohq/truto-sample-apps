@@ -34,6 +34,15 @@ export function plainError(error, appName = null) {
       details,
     }
   }
+  // A 400 from a link token or Link when the integration has no OAuth app
+  // credentials set up in Truto (truto.one/docs, error codes).
+  if (error.code === 'app_credentials_not_configured') {
+    return {
+      error: `Truto has no sign-in set up for ${appName || 'this app'}. Add the app's credentials in the Truto dashboard, then try again.`,
+      code: 'app_not_configured',
+      details,
+    }
+  }
   // The free plan allows a set number of Google connections (Google guide, "Free limits").
   if (error.code === 'truto_app_connection_limit') {
     return {

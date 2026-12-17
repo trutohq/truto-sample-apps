@@ -257,11 +257,16 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       if (!accounts.some((a) => a.id === given && a.integration?.name === chosen.integration)) {
         throw new AppError(404, 'That account is not one of your connections.', 'not_found')
       }
-      const { link_token } = await truto.post('/link-token', { integrated_account_id: given, ...scopes })
-      return c.json({ link_token })
     }
-    const { link_token } = await truto.post('/link-token', { tenant_id: config.tenantId, ...scopes })
-    return c.json({ link_token })
+    // A refusal here names the app being connected (no account to look up yet).
+    try {
+      const { link_token } = await truto.post('/link-token', given ? { integrated_account_id: given, ...scopes } : { tenant_id: config.tenantId, ...scopes })
+      return c.json({ link_token })
+    } catch (error) {
+      if (!(error instanceof TrutoApiError)) throw error
+      const plain = plainError(error, chosen.label)
+      throw new AppError(502, plain.error, plain.code, plain.details)
+    }
   })
 
   app.delete('/api/accounts/:id', async (c) => {
