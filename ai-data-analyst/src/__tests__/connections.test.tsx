@@ -31,6 +31,10 @@ describe('Connections page', () => {
     expect(screen.getByText(/Only the first 5,000 of these were read: Zendesk tickets/)).toBeTruthy()
     expect(screen.getByText('Zendesk is busy. Try again in a minute.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Connect/ })).toBeNull()
+    // The raw words behind the read error open under "Show details".
+    expect(screen.queryByText('429 from Zendesk')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
+    expect(screen.getByText('429 from Zendesk')).toBeTruthy()
   })
 
   it('offers Reconnect when the app signed the account out', async () => {

@@ -1,5 +1,5 @@
 import { ErrorNote } from '@/components/ErrorNote'
-import type { Connection } from '@/lib/api'
+import { ApiError, type Connection } from '@/lib/api'
 import { useConnect, useConnections, useRefresh, useStatus } from '@/lib/hooks'
 
 export function Connections() {
@@ -71,7 +71,7 @@ function ConnectionRow({ connection, demo, busy, onConnect }: { connection: Conn
       {account && account.truncated.length > 0 && (
         <p className="text-xs text-amber-800">Only the first 5,000 of these were read: {account.truncated.join(', ')}.</p>
       )}
-      {account?.error && <ErrorNote error={Object.assign(new Error(account.error.error), { details: account.error.details || '' })} />}
+      {account?.error && <ErrorNote error={new ApiError(account.error.error, account.error.code, account.error.details)} />}
     </li>
   )
 }

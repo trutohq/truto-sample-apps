@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { APPS, renderApp, stubApi } from './render'
 
 // The same hostile ticket subject as the seed's (test/seed.mjs).
@@ -36,6 +36,16 @@ describe('Ask page', () => {
     expect(within(article).getAllByText(HOSTILE_SUBJECT).length).toBeGreaterThanOrEqual(2)
     expect(within(article).getByText(/Only the first 5,000 Zendesk tickets/)).toBeTruthy()
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ ready_made_id: 'open-tickets' })
+  })
+
+  it('brings the answer into view when a question starts', async () => {
+    stubApi({ 'GET /api/status': { demo: true, free_questions: false, apps: APPS }, 'GET /api/connections': connected, 'GET /api/questions': questions, 'POST /api/ask': { json: { answer } } })
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    renderApp('/ask')
+    await userEvent.click(await screen.findByRole('button', { name: 'Which customers have the most open tickets?' }))
+    await screen.findByRole('article', { name: 'Answer' })
+    const section = scroll.mock.contexts.at(-1) as Element
+    expect(section.getAttribute('aria-live')).toBe('polite')
   })
 
   it('turns free questions off with a plain note in the demo', async () => {

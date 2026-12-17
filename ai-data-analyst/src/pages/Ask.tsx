@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { AnswerView } from '@/components/AnswerView'
 import { ErrorNote } from '@/components/ErrorNote'
@@ -10,13 +10,25 @@ export function Ask() {
   const connections = useConnections()
   const ask = useAsk()
   const [question, setQuestion] = useState('')
+  const answerRef = useRef<HTMLElement>(null)
+
+  // On a phone the answer is below the questions: bring it into view when a
+  // question starts, and again when the answer (or an error) arrives.
+  function showAnswer() {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    answerRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  }
+  function start(input: Parameters<typeof ask.mutate>[0]) {
+    ask.mutate(input, { onSettled: () => requestAnimationFrame(showAnswer) })
+    showAnswer()
+  }
 
   const freeQuestions = status.data?.free_questions ?? false
   const connected = connections.data?.filter((c) => c.account).length ?? null
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (question.trim()) ask.mutate({ question: question.trim() })
+    if (question.trim()) start({ question: question.trim() })
   }
 
   return (
@@ -39,7 +51,7 @@ export function Ask() {
               <button
                 type="button"
                 disabled={ask.isPending}
-                onClick={() => ask.mutate({ ready_made_id: q.id })}
+                onClick={() => start({ ready_made_id: q.id })}
                 className="min-h-11 rounded border border-gray-300 px-3 py-2 text-left text-sm hover:bg-gray-50 disabled:opacity-50"
               >
                 {q.question}
@@ -83,7 +95,7 @@ export function Ask() {
         </form>
       </section>
 
-      <section aria-live="polite" className="space-y-3">
+      <section ref={answerRef} aria-live="polite" className="scroll-mt-4 space-y-3">
         {ask.isPending && <p className="text-sm text-gray-600">Working out the answer…</p>}
         {ask.error && <ErrorNote error={ask.error} />}
         {ask.data && !ask.isPending && <AnswerView answer={ask.data} />}

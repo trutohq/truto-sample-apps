@@ -101,10 +101,21 @@ export const TABLES = {
 
 // Keeps what was read for each account. `read(account)` reads it again from
 // Truto; a failed read keeps the last good data and remembers the error.
+// While a read of an account is in progress, another read of it waits for
+// that one instead of reading every list again.
 export function createDataset({ truto, today = () => new Date().toISOString().slice(0, 10), now = () => Date.now(), max = MAX_RECORDS }) {
   const byAccount = new Map()
+  const reading = new Map()
 
-  async function read(account) {
+  function read(account) {
+    const running = reading.get(account.id)
+    if (running) return running
+    const promise = readNow(account).finally(() => reading.delete(account.id))
+    reading.set(account.id, promise)
+    return promise
+  }
+
+  async function readNow(account) {
     const app = APPS.find((a) => a.integration === account.integration?.name)
     if (!app) return null
     const previous = byAccount.get(account.id)
@@ -122,6 +133,7 @@ export function createDataset({ truto, today = () => new Date().toISOString().sl
   return {
     read,
     get: (accountId) => byAccount.get(accountId) || null,
+    isReading: (accountId) => reading.has(accountId),
     // Drops what was read for accounts that are gone.
     keepOnly(accountIds) {
       for (const id of byAccount.keys()) if (!accountIds.includes(id)) byAccount.delete(id)

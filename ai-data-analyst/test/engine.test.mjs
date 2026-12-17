@@ -1,7 +1,7 @@
 // The query engine, the maths step and the number check.
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bucketOf, calculate, createResultStore, QueryError, runQuery } from '../server/query.mjs'
+import { bucketOf, calculate, createResultStore, MAX_RESULT_ROWS, QueryError, runQuery } from '../server/query.mjs'
 import { buildAnswer, numbersIn, numbersNotInData } from '../server/answer.mjs'
 
 const tables = {
@@ -46,6 +46,32 @@ describe('runQuery', () => {
     const outside = runQuery(tables, { table: 'invoices', filters: [{ column: 'company_domain', op: 'not_in_result', result_id: open.id }], metrics: [{ op: 'count' }] }, store)
     assert.equal(inside.rows[0].avg_days_late, 15)
     assert.equal(outside.rows[0].count, 1)
+  })
+  test('a join uses every value of a result with more groups than it shows', () => {
+    // 1,500 companies with an open ticket, one late invoice each: more than
+    // the MAX_RESULT_ROWS a result shows.
+    const n = MAX_RESULT_ROWS + 500
+    const big = {
+      tickets: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, is_open: true, company_domain: `c${i}.example` })),
+      invoices: Array.from({ length: n }, (_, i) => ({ id: `in${i}`, company_domain: `c${i}.example`, days_late: 3, currency: 'usd' })),
+    }
+    const store = createResultStore()
+    const open = runQuery(big, { table: 'tickets', group_by: ['company_domain'] }, store)
+    assert.equal(open.row_count, n)
+    assert.equal(open.rows.length, MAX_RESULT_ROWS)
+    const inside = runQuery(big, { table: 'invoices', filters: [{ column: 'company_domain', op: 'in_result', result_id: open.id }], metrics: [{ op: 'count' }] }, store)
+    const outside = runQuery(big, { table: 'invoices', filters: [{ column: 'company_domain', op: 'not_in_result', result_id: open.id }], metrics: [{ op: 'count' }] }, store)
+    assert.equal(inside.rows[0].count, n)
+    assert.equal(outside.rows[0].count, 0)
+    // A row past the shown ones can still be picked by value.
+    const last = calculate({ op: 'compare', values: [{ result_id: open.id, column: 'count', where: { column: 'company_domain', value: `c${n - 1}.example` } }] }, store)
+    assert.equal(last.rows[0].value, 1)
+  })
+  test('a join on a result with a limit uses only the rows the limit keeps', () => {
+    const store = createResultStore()
+    const top = runQuery(tables, { table: 'invoices', filters: [{ column: 'company_domain', op: 'not_empty' }], columns: ['company_domain'], sort: [{ column: 'days_late', direction: 'desc' }], limit: 1 }, store)
+    const inside = runQuery(tables, { table: 'invoices', filters: [{ column: 'company_domain', op: 'in_result', result_id: top.id }], metrics: [{ op: 'count' }] }, store)
+    assert.equal(inside.rows[0].count, 2)
   })
   test('refuses to add up amounts in different currencies', () => {
     const mixed = { charges: [...tables.charges, { id: 'ch5', status: 'succeeded', net_amount: 9, currency: 'eur', created_date: '2026-12-06' }] }

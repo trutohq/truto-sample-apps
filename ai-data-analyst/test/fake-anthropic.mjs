@@ -18,6 +18,9 @@
 //   4.7 and later: 400 (the Claude API skill's model-migration guide).
 // - tool_choice "any" or "tool" together with thinking: 400 (tool-use docs,
 //   "Forcing tool use").
+// - A strict tool whose schema has an object without additionalProperties
+//   false, or a number or string limit: 400 (the Claude API skill's
+//   tool-use concepts, "JSON Schema Limitations" for strict tool use).
 import { createServer } from 'node:http'
 
 export const VALID_KEY = 'test-anthropic-key'
@@ -27,6 +30,28 @@ const TOOL_NAME = /^[a-zA-Z0-9_-]{1,128}$/
 
 function refusal(status, type, message) {
   return { status, body: { type: 'error', error: { type, message }, request_id: `req_fake_${status}` } }
+}
+
+// A strict tool's schema: every object needs additionalProperties false, and
+// number and string limits (minimum, maxLength, ...) are not taken. Returns
+// what is wrong, or null.
+const STRICT_UNSUPPORTED = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength']
+function strictSchemaProblem(schema, path) {
+  if (!schema || typeof schema !== 'object') return null
+  for (const k of STRICT_UNSUPPORTED) if (k in schema) return `${path}.${k}: is not supported with strict`
+  if (schema.type === 'object' && schema.additionalProperties !== false) return `${path}: additionalProperties must be false with strict`
+  for (const [k, sub] of Object.entries(schema.properties || {})) {
+    const p = strictSchemaProblem(sub, `${path}.properties.${k}`)
+    if (p) return p
+  }
+  for (const key of ['items', 'anyOf', 'allOf']) {
+    const subs = Array.isArray(schema[key]) ? schema[key] : schema[key] ? [schema[key]] : []
+    for (const [i, sub] of subs.entries()) {
+      const p = strictSchemaProblem(sub, `${path}.${key}[${i}]`)
+      if (p) return p
+    }
+  }
+  return null
 }
 
 // The first rule the request breaks, or null.
@@ -42,6 +67,10 @@ export function checkRequest(headers, body) {
   if (body.messages[0].role !== 'user') return refusal(400, 'invalid_request_error', 'messages: first message must use the "user" role')
   for (const t of body.tools || []) {
     if (!TOOL_NAME.test(t.name || '')) return refusal(400, 'invalid_request_error', `tools: name "${t.name}" does not match ^[a-zA-Z0-9_-]{1,128}$`)
+    if (t.strict === true) {
+      const problem = strictSchemaProblem(t.input_schema, 'input_schema')
+      if (problem) return refusal(400, 'invalid_request_error', `tools.${t.name}.${problem}`)
+    }
   }
   const modern = /claude-(opus|sonnet|fable)-5|claude-opus-4-[789]/.test(String(body.model))
   if (modern) {

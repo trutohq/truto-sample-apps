@@ -59,6 +59,16 @@ describe('Anthropic stand-in refusals', () => {
   test('a tool name with a space: 400', async () => {
     assert.equal((await send({ ...good, tools: [{ name: 'bad name', input_schema: { type: 'object' } }] })).status, 400)
   })
+  test('a strict tool with an object that allows other properties: 400', async () => {
+    const tool = { name: 'a', strict: true, input_schema: { type: 'object', properties: { b: { type: 'object', properties: {}, additionalProperties: false }, c: { type: 'object', properties: {} } }, additionalProperties: false } }
+    const res = await send({ ...good, tools: [tool] })
+    assert.equal(res.status, 400)
+    assert.match(res.body.error.message, /properties\.c: additionalProperties must be false/)
+  })
+  test('a strict tool with a number limit: 400', async () => {
+    const tool = { name: 'a', strict: true, input_schema: { type: 'object', properties: { n: { type: 'integer', minimum: 1 } }, additionalProperties: false } }
+    assert.equal((await send({ ...good, tools: [tool] })).status, 400)
+  })
   test('temperature on Opus 5.5: 400', async () => {
     assert.equal((await send({ ...good, temperature: 0 })).status, 400)
   })

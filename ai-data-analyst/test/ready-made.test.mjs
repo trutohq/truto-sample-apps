@@ -165,3 +165,22 @@ describe('every ready-made answer', () => {
     })
   }
 })
+
+describe('ready-made answers with more rows than a result shows', () => {
+  test('late payment compares every company, also past the rows a result shows', () => {
+    // 1,500 companies with open tickets pay 10 days late; 1,500 without pay
+    // 2 days late. A join that saw only the first 1,000 companies would put
+    // 500 of them on the wrong side.
+    const n = 1500
+    const big = {
+      tickets: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, is_open: true, company_domain: `c${i}.example` })),
+      invoices: [
+        ...Array.from({ length: n }, (_, i) => ({ id: `a${i}`, company_domain: `c${i}.example`, days_late: 10 })),
+        ...Array.from({ length: n }, (_, i) => ({ id: `b${i}`, company_domain: `d${i}.example`, days_late: 2 })),
+      ],
+    }
+    const answer = answerReadyMade('tickets-late-payment', { tables: big, today, connected: ['stripe', 'zendesk'] })
+    assert.ok(answer.text.includes('(1,500 companies) paid 8 days later'), answer.text)
+    assert.ok(answer.text.includes('10 days after the due date, against 2 days'), answer.text)
+  })
+})

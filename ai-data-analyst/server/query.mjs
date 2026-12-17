@@ -19,14 +19,24 @@ const METRIC_OPS = ['count', 'sum', 'avg', 'min', 'max', 'count_distinct', 'medi
 const BUCKETS = ['day', 'week', 'month', 'quarter', 'year']
 const CALC_OPS = ['difference', 'ratio', 'percent_change', 'share', 'compare']
 
+// A result shows at most MAX_RESULT_ROWS rows, but the store also keeps every
+// row it matched (`allRows`), apart from what is shown. A join (in_result) and
+// a lookup by value (calculate's `where`) read those, so a large account never
+// loses the rows past the shown ones.
 export function createResultStore() {
   const results = new Map()
+  const everything = new Map()
   return {
-    add(result) {
+    add(result, allRows = result.rows) {
       const id = `r${results.size + 1}`
       const stored = { ...result, id }
       results.set(id, stored)
+      everything.set(id, allRows)
       return stored
+    },
+    allRows(id) {
+      const found = this.get(id)
+      return everything.get(found.id)
     },
     get(id) {
       const found = results.get(String(id))
@@ -98,7 +108,10 @@ export function runQuery(tables, spec, store) {
   const groupBy = asList(spec.group_by, 'group_by').map((g) => (typeof g === 'string' ? { column: g } : g))
   const metrics = asList(spec.metrics, 'metrics')
   const sort = asList(spec.sort, 'sort').map((s) => (typeof s === 'string' ? { column: s } : s))
-  const limit = spec.limit === undefined || spec.limit === null ? MAX_RESULT_ROWS : Math.max(1, Math.min(MAX_RESULT_ROWS, Math.floor(Number(spec.limit)) || MAX_RESULT_ROWS))
+  // `asked` is the limit the query gives (a top 5 stays 5 in a join);
+  // `limit` also caps what the result shows at MAX_RESULT_ROWS.
+  const asked = spec.limit === undefined || spec.limit === null ? Infinity : Math.max(1, Math.floor(Number(spec.limit)) || Infinity)
+  const limit = Math.min(asked, MAX_RESULT_ROWS)
 
   // Filters -----------------------------------------------------------------
   const tests = filters.map((f) => {
@@ -109,7 +122,7 @@ export function runQuery(tables, spec, store) {
       const source = store.get(f.result_id)
       const from = f.result_column || column
       if (!source.columns.includes(from)) throw new QueryError(`Result ${source.id} has no column "${from}". Its columns: ${source.columns.join(', ')}.`)
-      const values = new Set(source.rows.map((r) => r[from]).filter((v) => !empty(v)).map((v) => String(v).toLowerCase()))
+      const values = new Set(store.allRows(source.id).map((r) => r[from]).filter((v) => !empty(v)).map((v) => String(v).toLowerCase()))
       const inside = (row) => !empty(row[column]) && values.has(String(row[column]).toLowerCase())
       return op === 'in_result' ? inside : (row) => !empty(row[column]) && !inside(row)
     }
@@ -149,15 +162,19 @@ export function runQuery(tables, spec, store) {
     let list = matched
     if (sort.length) list = sortRows(list, sort, columns.concat(def.columns))
     const kept = list.slice(0, limit)
-    return store.add({
-      kind: 'rows',
-      table: spec.table,
-      columns,
-      rows: kept.map((row) => Object.fromEntries(columns.map((c) => [c, row[c] ?? null]))),
-      row_count: list.length,
-      sources: [{ table: spec.table, ids: kept.map((r) => r.id) }],
-      spec,
-    })
+    const pick = (row) => Object.fromEntries(columns.map((c) => [c, row[c] ?? null]))
+    return store.add(
+      {
+        kind: 'rows',
+        table: spec.table,
+        columns,
+        rows: kept.map(pick),
+        row_count: list.length,
+        sources: [{ table: spec.table, ids: kept.map((r) => r.id) }],
+        spec,
+      },
+      list.slice(0, asked).map(pick),
+    )
   }
 
   // Groups and metrics -----------------------------------------------------------
@@ -198,15 +215,18 @@ export function runQuery(tables, spec, store) {
   // Date buckets read best in time order; otherwise the order asked for.
   const order = sort.length ? sort : keys.length && groupBy[0].bucket ? [{ column: keys[0].name, direction: 'asc' }] : []
   const sorted = order.length ? sortRows(out, order, columns) : out
-  return store.add({
-    kind: 'aggregate',
-    table: spec.table,
-    columns,
-    rows: sorted.slice(0, limit),
-    row_count: sorted.length,
-    sources: [{ table: spec.table, ids: matched.map((r) => r.id) }],
-    spec,
-  })
+  return store.add(
+    {
+      kind: 'aggregate',
+      table: spec.table,
+      columns,
+      rows: sorted.slice(0, limit),
+      row_count: sorted.length,
+      sources: [{ table: spec.table, ids: matched.map((r) => r.id) }],
+      spec,
+    },
+    sorted.slice(0, asked),
+  )
 }
 
 function metric(m, rows, def) {
@@ -254,15 +274,17 @@ function valueOf(ref, store) {
   if (!ref || typeof ref !== 'object') throw new QueryError('Each value needs result_id and column.')
   const result = store.get(ref.result_id)
   if (!result.columns.includes(ref.column)) throw new QueryError(`Result ${result.id} has no column "${ref.column}". Its columns: ${result.columns.join(', ')}.`)
+  const all = store.allRows(result.id)
   let row
   if (ref.where && typeof ref.where === 'object') {
-    const [[col, want]] = Object.entries(ref.where)
-    row = result.rows.find((r) => same(r[col], want))
+    const { column: col, value: want } = ref.where
+    if (!result.columns.includes(col)) throw new QueryError(`where: result ${result.id} has no column "${col}". Its columns: ${result.columns.join(', ')}.`)
+    row = all.find((r) => same(r[col], want))
     if (!row) throw new QueryError(`Result ${result.id} has no row where ${col} is ${JSON.stringify(want)}.`)
   } else {
     const index = Number(ref.row ?? 0)
-    row = result.rows[index]
-    if (!row) throw new QueryError(`Result ${result.id} has no row ${index} (it has ${result.rows.length}).`)
+    row = all[index]
+    if (!row) throw new QueryError(`Result ${result.id} has no row ${index} (it has ${all.length}).`)
   }
   const value = row[ref.column]
   return { value: typeof value === 'number' ? value : value === null ? null : Number(value), result }

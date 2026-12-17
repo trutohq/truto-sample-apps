@@ -38,16 +38,23 @@ Finish by calling answer exactly once:
 - chart: the one result that shows the answer best. bar for a comparison of a few groups, line for a value over time, number for a single value, table for a list of records, none when no chart helps.
 - source_result_ids: the results the text's numbers come from.`
 
+// The tools are strict (strict: true, additionalProperties false on every
+// object), so Claude's tool input always matches the schema and no turn is
+// spent on a call the schema could have refused. Strict schemas take no
+// number or string limits; the engine still checks every value.
+const scalar = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'null' }] }
+
 const filterSchema = {
   type: 'object',
   properties: {
     column: { type: 'string' },
     op: { type: 'string', enum: ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'contains', 'is_empty', 'not_empty', 'in_result', 'not_in_result'] },
-    value: { description: 'The value to compare with. A list for in and not_in. Dates as YYYY-MM-DD.' },
+    value: { anyOf: [scalar, { type: 'array', items: scalar }], description: 'The value to compare with. A list for in and not_in. Dates as YYYY-MM-DD.' },
     result_id: { type: 'string', description: 'For in_result and not_in_result: the result whose values to match.' },
     result_column: { type: 'string', description: 'For in_result and not_in_result: the column of that result (default: the same column name).' },
   },
   required: ['column', 'op'],
+  additionalProperties: false,
 }
 
 const valueRef = {
@@ -56,10 +63,26 @@ const valueRef = {
     result_id: { type: 'string' },
     column: { type: 'string' },
     row: { type: 'integer', description: 'The row number, 0 first (default 0).' },
-    where: { type: 'object', description: 'Pick the row whose column has this value instead, for example {"stage": "Contract sent"}.' },
+    where: {
+      type: 'object',
+      description: 'Pick the row whose column has this value instead, for example {"column": "stage", "value": "Contract sent"}.',
+      properties: { column: { type: 'string' }, value: scalar },
+      required: ['column', 'value'],
+      additionalProperties: false,
+    },
     label: { type: 'string', description: 'For compare: the name of this value on the chart.' },
   },
   required: ['result_id', 'column'],
+  additionalProperties: false,
+}
+
+// Closes every object of a schema (additionalProperties false).
+function closed(schema) {
+  if (Array.isArray(schema)) return schema.map(closed)
+  if (!schema || typeof schema !== 'object') return schema
+  const out = Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, k === 'enum' ? v : closed(v)]))
+  if (out.type === 'object') out.additionalProperties = false
+  return out
 }
 
 export const TOOLS = [
@@ -150,7 +173,7 @@ export const TOOLS = [
       required: ['text', 'chart'],
     },
   },
-]
+].map((tool) => ({ ...tool, strict: true, input_schema: closed(tool.input_schema) }))
 
 // What Claude reads about the data before the question: each connected
 // table, its size and its columns. No account ids, no tokens.
@@ -187,7 +210,9 @@ function toolView(result) {
     columns: result.columns,
     row_count: result.row_count,
     rows: result.rows.slice(0, MAX_TOOL_ROWS),
-    ...(result.rows.length > MAX_TOOL_ROWS ? { note: `Only the first ${MAX_TOOL_ROWS} rows are shown here; the result keeps ${result.rows.length}.` } : {}),
+    ...(result.row_count > MAX_TOOL_ROWS
+      ? { note: `Only the first ${MAX_TOOL_ROWS} rows are shown here. A chart shows up to ${result.rows.length}; in_result and calculate use all ${result.row_count}.` }
+      : {}),
   }
 }
 

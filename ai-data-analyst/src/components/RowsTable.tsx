@@ -2,6 +2,9 @@ import type { Row } from '@/lib/api'
 import { cell, columnLabel } from '@/lib/format'
 
 export function RowsTable({ columns, rows, total, caption }: { columns: string[]; rows: Row[]; total: number; caption?: string }) {
+  // Number columns stay on one line and line up on the right; text wraps, so
+  // the table fits a phone's width.
+  const numeric = Object.fromEntries(columns.map((c) => [c, rows.some((r) => typeof r[c] === 'number') && rows.every((r) => r[c] === null || r[c] === undefined || typeof r[c] === 'number')]))
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
@@ -9,7 +12,7 @@ export function RowsTable({ columns, rows, total, caption }: { columns: string[]
         <thead>
           <tr className="border-b border-gray-200">
             {columns.map((c) => (
-              <th key={c} scope="col" className="px-2 py-1 font-semibold whitespace-nowrap">
+              <th key={c} scope="col" className={`px-1.5 py-1 align-bottom font-semibold ${numeric[c] ? 'text-right' : ''}`}>
                 {columnLabel(c)}
               </th>
             ))}
@@ -19,7 +22,7 @@ export function RowsTable({ columns, rows, total, caption }: { columns: string[]
           {rows.map((row, i) => (
             <tr key={String(row.id ?? i)} className="border-b border-gray-100">
               {columns.map((c) => (
-                <td key={c} className="px-2 py-1 align-top">
+                <td key={c} className={`px-1.5 py-1 align-top ${numeric[c] ? 'text-right whitespace-nowrap tabular-nums' : 'wrap-anywhere'}`}>
                   {cell(row[c])}
                 </td>
               ))}

@@ -129,11 +129,12 @@ export function createApp({
     return ours
   }
 
-  // Reads the accounts that were never read (or all of them with `fresh`).
-  // A failed read keeps the last good data; its error is kept for the page.
+  // Reads the accounts that were never read (or all of them with `fresh`),
+  // and waits for reads another request started. A failed read keeps the
+  // last good data; its error is kept for the page.
   async function loadData({ fresh = false } = {}) {
     const accounts = await tenantAccounts()
-    const toRead = accounts.filter((a) => fresh || !dataset.get(a.id)?.tables)
+    const toRead = accounts.filter((a) => fresh || dataset.isReading(a.id) || !dataset.get(a.id)?.tables)
     const failures = []
     await Promise.all(
       toRead.map((a) =>

@@ -124,6 +124,30 @@ describe('connections and reading', () => {
     })
   })
 
+  test('requests at the same time share one read of each app, fresh reads too', async () => {
+    await withApp({}, async ({ call, ask, fake }) => {
+      const proxyCalls = () => fake.state.calls.filter((c) => c.path.startsWith('/proxy')).length
+      // One first read of the three apps, on its own.
+      await call('/api/connections')
+      const once = proxyCalls()
+      assert.ok(once > 0)
+      // Two refreshes at once (two tabs): one new read of each app.
+      const both = await Promise.all([call('/api/refresh', { method: 'POST', body: {} }), call('/api/refresh', { method: 'POST', body: {} })])
+      assert.deepEqual(both.map((r) => r.status), [200, 200])
+      assert.equal(proxyCalls(), once * 2)
+      // A question asked during a refresh waits for it and gets its data.
+      const [, answer] = await Promise.all([call('/api/refresh', { method: 'POST', body: {} }), ask({ ready_made_id: 'revenue' })])
+      assert.equal(answer.status, 200)
+      assert.equal(proxyCalls(), once * 3)
+    })
+    // On a first load too: two requests, one set of reads.
+    await withApp({}, async ({ call, ask, fake }) => {
+      const [a, b] = await Promise.all([call('/api/connections'), ask({ ready_made_id: 'revenue' })])
+      assert.equal(a.status, 200)
+      assert.equal(b.status, 200)
+      assert.equal(fake.state.calls.filter((c) => c.path.startsWith('/proxy')).length, 14)
+    })
+  })
   test('no app connected: the connections are empty and a question says to connect one', async () => {
     await withApp({ accounts: [] }, async ({ call, ask }) => {
       const r = await call('/api/connections')
