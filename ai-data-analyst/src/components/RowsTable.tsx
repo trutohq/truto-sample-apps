@@ -4,18 +4,19 @@ import { cell, columnLabel } from '@/lib/format'
 const oneWord = (v: unknown) => typeof v === 'string' && !/\s/.test(v.trim())
 const text = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : '')
 
-// A text column whose every value starts another column's value in the same
-// row says nothing new (a company name at the start of each deal name), so the
-// table leaves it out and keeps the width for the rest.
-export function repeatedColumns(columns: string[], rows: Row[]): Set<string> {
-  const out = new Set<string>()
-  if (!rows.length) return out
-  for (const c of columns) {
-    if (!rows.some((r) => text(r[c]))) continue
-    const covered = columns.some((other) => other !== c && !out.has(other) && rows.every((r) => !text(r[c]) || text(r[other]).startsWith(text(r[c]))))
-    if (covered) out.add(c)
-  }
-  return out
+const SEPARATORS = [' – ', ' - ', ': ']
+
+// In an answer table, a company name says nothing new when every deal name
+// starts with it and a separator ("Halvorsen Freight – Enterprise platform"),
+// so the table leaves it out and keeps the width for the rest. No other column
+// is ever left out.
+export function repeatedCompany(columns: string[], rows: Row[]): boolean {
+  if (!rows.length || !columns.includes('name') || !columns.includes('company_name')) return false
+  const named = rows.filter((r) => text(r.name))
+  return named.length > 0 && named.every((r) => {
+    const company = text(r.company_name)
+    return !!company && SEPARATORS.some((s) => text(r.name).startsWith(company + s))
+  })
 }
 
 const isAmount = (c: string) => /amount/.test(c)
@@ -30,9 +31,12 @@ export function sharedCurrency(columns: string[], rows: Row[]): string | null {
   return values.size === 1 && only ? only.toUpperCase() : null
 }
 
-export function RowsTable({ columns: all, rows, total, caption }: { columns: string[]; rows: Row[]; total: number; caption?: string }) {
-  const hidden = repeatedColumns(all, rows)
-  const currency = sharedCurrency(all, rows)
+// `answer` marks the answer's own table. Source rows pass nothing: they show
+// every column, so people can check the numbers.
+export function RowsTable({ columns: all, rows, total, caption, answer = false }: { columns: string[]; rows: Row[]; total: number; caption?: string; answer?: boolean }) {
+  const hidden = new Set<string>()
+  if (answer && repeatedCompany(all, rows)) hidden.add('company_name')
+  const currency = answer ? sharedCurrency(all, rows) : null
   if (currency) hidden.add('currency')
   const columns = all.filter((c) => !hidden.has(c))
   const label = (c: string) => (currency && isAmount(c) ? `${columnLabel(c)} (${currency})` : columnLabel(c))

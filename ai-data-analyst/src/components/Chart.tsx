@@ -11,7 +11,7 @@ export function Chart({ chart }: { chart: ChartData }) {
     <figure className="space-y-2">
       <figcaption className="text-sm font-semibold">{chart.title}</figcaption>
       {chart.type === 'number' && <p className="text-3xl font-semibold">{chart.value === null ? 'None' : cell(chart.value)}</p>}
-      {chart.type === 'table' && <RowsTable columns={chart.columns} rows={chart.rows} total={chart.row_count} />}
+      {chart.type === 'table' && <RowsTable columns={chart.columns} rows={chart.rows} total={chart.row_count} answer />}
       {(chart.type === 'bar' || chart.type === 'line') && (
         // Bars lie flat, one row each, so every label has room on a phone too.
         <div className="w-full" style={{ height: chart.type === 'bar' ? Math.max(160, chart.rows.length * 36 + 48) : 256 }} data-testid="chart">
