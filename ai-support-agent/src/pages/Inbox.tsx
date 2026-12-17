@@ -97,7 +97,8 @@ function Row({ ticket }: { ticket: TicketRow }) {
             {ticket.subject}
           </Link>
           <div className="text-gray-600">
-            {customerName(ticket.customer)} · {ticket.appLabel} · {formatTime(ticket.updatedAt)}
+            {ticket.customer ? `${customerName(ticket.customer)} · ` : ''}
+            {ticket.appLabel} · {formatTime(ticket.updatedAt)}
           </div>
           {reason && <div className="text-gray-700">{reason}</div>}
         </div>

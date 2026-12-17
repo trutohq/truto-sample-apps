@@ -167,7 +167,8 @@ export function createCannedDrafter({ fail = () => null, delayMs = 0 } = {}) {
         return { reply: '', citedIds: [], confidence: 'low', tone: angry ? 'angry' : 'calm', reason: 'No article answers this question.' }
       }
       const first = customer?.name ? customer.name.split(/\s+/)[0] : null
-      const steps = best.text.split(/(?<=[.!?])\s+/).slice(0, 3).join(' ')
+      // The article's first lines, list items kept on their own lines.
+      const steps = best.text.split(/\n+/).filter((l) => l.trim()).slice(0, 4).join('\n')
       const reply = [
         `Hi${first ? ` ${first}` : ''},`,
         angry ? 'I\'m sorry this has been so frustrating, and thank you for your patience.' : 'Thanks for getting in touch.',
