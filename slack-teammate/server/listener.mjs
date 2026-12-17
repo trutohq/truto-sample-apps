@@ -63,9 +63,12 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
     const base = { mode: settings.mode, channels: channels.length ? channels.map(({ id: _id, ...c }) => c) : settings.channels.map((name) => ({ name, problem: null })), callsPerDay: perDay }
     if (!settings.channels.length) return { ...base, state: 'off', sentence: 'Set SLACK_CHANNELS in the .env file to choose where the teammate listens.' }
     if (stopped) return { ...base, state: 'stopped', sentence: stopped }
-    const waitMs = Math.max(pausedUntil - now(), 0) + (distributed ? Math.max(queue.length - 1, 0) * DISTRIBUTED_GAP_MS : 0)
-    const minutes = Math.ceil(waitMs / 60_000)
-    if (minutes >= 1 && (pausedUntil > now() || distributed)) {
+    // A distributed app reads one channel or thread a minute: a mention waits
+    // up to one minute for each read in line (at least one per channel).
+    const listening = channels.filter((c) => c.id && !c.problem).length || settings.channels.length
+    const reads = distributed ? Math.max(queue.length, listening) : 0
+    const minutes = Math.ceil(Math.max(pausedUntil - now(), 0) / 60_000) + reads
+    if (pausedUntil > now() || (distributed && minutes >= 2)) {
       return { ...base, state: 'limited', sentence: `Slack is limiting reads; answers can take ${minutes} minute${minutes === 1 ? '' : 's'}.` }
     }
     return { ...base, state: 'listening', sentence: `Listening in ${names} · about ${perDay.toLocaleString('en-US')} Truto calls a day`, problem }
@@ -171,7 +174,11 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
     for (const m of messages) {
       const parent = !m.threadTs || m.threadTs === m.ts
       if (!parent) continue
-      if (isMention(m) && m.ts > state.startTs && !state.handled[`${channel}|${m.ts}`]) mentions.push({ message: m, threadTs: m.ts })
+      if (isMention(m) && m.ts > state.startTs && !state.handled[`${channel}|${m.ts}`]) {
+        // A new message with no replies is the whole thread. A distributed app
+        // answers from what it read: one more read would wait a minute.
+        mentions.push({ message: m, threadTs: m.ts, thread: m.replyCount === 0 || distributed ? [m] : null })
+      }
       if (m.replyCount > 0 && m.latestReply) {
         const key = `${channel}|${m.ts}`
         const seen = state.threads[key]
@@ -194,16 +201,19 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
     ]
       .sort((a, b) => (a.ts < b.ts ? 1 : -1))
       .slice(0, 50)
-    for (const { message, threadTs } of mentions) await handle(account, channel, message, threadTs)
+    for (const { message, threadTs, thread } of mentions) await handle(account, channel, message, threadTs, thread)
     await prune(account, windowStart)
   }
 
   async function readReplies(account, { channel, ts, latestReply, after }) {
-    const messages = await readThread(truto, account.id, channel, ts, { oldest: after, ...readOptions() })
+    // An internal app reads the whole thread, so the answer sees all of it. A
+    // distributed app reads only the new replies (15 at most a minute): the
+    // answer sees the thread's first message and those replies.
+    const messages = await readThread(truto, account.id, channel, ts, { ...(distributed ? { oldest: after } : {}), ...readOptions() })
     const state = (await store.load()).slack[account.id]
     for (const m of messages) {
       if (m.ts === ts || m.ts <= after) continue
-      if (isMention(m) && !state.handled[`${channel}|${m.ts}`]) await handle(account, channel, m, ts)
+      if (isMention(m) && !state.handled[`${channel}|${m.ts}`]) await handle(account, channel, m, ts, messages)
     }
     const newest = messages.reduce((max, m) => (m.ts > max ? m.ts : max), latestReply)
     await store.update((data) => (data.slack[account.id].threads[`${channel}|${ts}`] = newest))
@@ -211,10 +221,12 @@ export function createListener({ config, truto, store, now = () => Date.now(), l
 
   const isMention = (m) => Boolean(bot) && m.user !== bot && !m.botId && m.text.includes(`<@${bot}>`)
 
-  async function handle(account, channel, message, threadTs) {
+  // `thread`: the thread's messages when the listener read them already, so
+  // the answer needs no second read of the same thread.
+  async function handle(account, channel, message, threadTs, thread = null) {
     await store.update((data) => (data.slack[account.id].handled[`${channel}|${message.ts}`] = true))
     try {
-      await answerMention({ account, channel, channelName: channelName(channel), threadTs, message, users, botUserId: bot })
+      await answerMention({ account, channel, channelName: channelName(channel), threadTs, message, thread, users, botUserId: bot })
     } catch (error) {
       log(`Could not answer a Slack mention: ${error.message}`)
     }

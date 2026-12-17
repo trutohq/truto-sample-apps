@@ -49,11 +49,13 @@ export function neverSent(error) {
 }
 
 // Seconds or an HTTP date, as Retry-After allows; 1 second when missing.
-export function retryAfterMs(header, now = Date.now()) {
+// `max`: the longest wait inside one request. The Slack listener, which waits
+// between polls instead, takes Slack's whole wait (up to an hour).
+export function retryAfterMs(header, now = Date.now(), max = MAX_WAIT_MS) {
   if (!header) return 1000
   const seconds = Number(header)
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now
-  return Math.min(Math.max(Number.isFinite(ms) ? ms : 1000, 0), MAX_WAIT_MS)
+  return Math.min(Math.max(Number.isFinite(ms) ? ms : 1000, 0), max)
 }
 
 export function createTrutoClient({
@@ -155,7 +157,7 @@ export function createTrutoClient({
         }
         if (!response.ok) {
           const error = new TrutoApiError(response.status, method, path, parsed, { accountId: query?.integrated_account_id })
-          if (response.status === 429) error.retryAfterMs = retryAfterMs(response.headers.get('retry-after'))
+          if (response.status === 429) error.retryAfterMs = retryAfterMs(response.headers.get('retry-after'), Date.now(), 3_600_000)
           throw error
         }
         return parsed

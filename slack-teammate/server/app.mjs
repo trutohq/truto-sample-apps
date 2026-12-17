@@ -137,12 +137,12 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
 
   // A Slack mention: the brain answers, and the answer waits for a confirm
   // before it is posted in the thread.
-  async function answerMention({ account, channel, channelName, threadTs, message, users }) {
+  async function answerMention({ account, channel, channelName, threadTs, message, thread, users }) {
     const where = `#${channelName}`
     const who = users[message.user] || message.user
     const text = message.text.replace(/<@[A-Z0-9]+>/g, ' ').replace(/\s+/g, ' ').trim()
     await store.update((d) => actions.activity(d, { where, app: 'Slack', what: `${who} asked: ${text.slice(0, 200)}`, result: 'read' }))
-    const ctx = await contextFor({ channel, ts: threadTs })
+    const ctx = { ...(await contextFor({ channel, ts: threadTs })), threadMessages: thread }
     let result
     try {
       result = await converse({ conversationId: `slack:${channel}:${threadTs}`, text: text || 'Hello', ctx, where })

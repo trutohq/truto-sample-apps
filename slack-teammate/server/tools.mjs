@@ -94,7 +94,8 @@ export async function runReadTool(name, input, ctx) {
   const { truto } = ctx
   if (name === 'read_slack_thread') {
     const { channel, ts } = ctx.thread
-    const messages = await slack.readThread(truto, ctx.slack.id, channel, ts)
+    // The listener passes the thread it just read; the Chat page's thread is read now.
+    const messages = ctx.threadMessages || (await slack.readThread(truto, ctx.slack.id, channel, ts))
     const where = ctx.channelName?.(channel) || channel
     const lines = messages.map((m) => `${userName(ctx, m.user)}: ${m.text}`)
     return { content: `Thread in #${where}, ${messages.length} messages:\n${lines.join('\n')}`, read: { app: 'Slack', what: `#${where} thread · ${messages.length} messages` }, messages }
