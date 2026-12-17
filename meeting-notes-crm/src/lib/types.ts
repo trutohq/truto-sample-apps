@@ -8,7 +8,8 @@ export type AppStatus = {
   account: { id: string; status: 'connected' | 'reconnect' } | null
 }
 
-export type AccountsResponse = { demo: boolean; aiReady: boolean; apps: AppStatus[] }
+// crmInUse: the CRM the app reads and writes, when one is connected.
+export type AccountsResponse = { demo: boolean; aiReady: boolean; crmInUse: 'hubspot' | 'salesforce' | null; apps: AppStatus[] }
 
 // An app the server could not read, in one plain sentence.
 export type Problem = { app: string; label: string; code: string; error: string; details?: string }

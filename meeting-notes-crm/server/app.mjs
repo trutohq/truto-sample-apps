@@ -150,7 +150,10 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     const crmAccount = crmApp ? byApp[crmApp.key] : null
     await Promise.all([
       (async () => {
-        if (!calendar) return problems.push({ app: 'calendar', label: calendarApp.label, code: 'not_connected', error: 'Connect Google Calendar and a CRM to see your meetings.' })
+        if (!calendar) {
+          const error = crmAccount ? 'Connect Google Calendar to see your meetings.' : 'Connect Google Calendar and a CRM to see your meetings.'
+          return problems.push({ app: 'calendar', label: calendarApp.label, code: 'not_connected', error })
+        }
         if (statusOf(calendar) === 'reconnect') return problems.push({ app: 'calendar', label: calendarApp.label, code: 'needs_reconnect', error: 'Reconnect Google Calendar on the Connections page.' })
         try {
           const read = await readMeetings(truto, calendar.id, { now: now() })
@@ -160,6 +163,8 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
         }
       })(),
       (async () => {
+        // With no calendar either, the calendar's sentence names both: one notice.
+        if (!crmAccount && !calendar) return
         if (!crmAccount) return problems.push({ app: 'crm', label: 'CRM', code: 'not_connected', error: 'Connect HubSpot or Salesforce to match meetings to deals.' })
         if (statusOf(crmAccount) === 'reconnect') return problems.push({ app: crmApp.key, label: crmApp.label, code: 'needs_reconnect', error: `Reconnect ${crmApp.label} on the Connections page.` })
         try {
@@ -253,10 +258,13 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
 
   app.get('/api/accounts', async (c) => {
     const byApp = accountsByApp(await tenantAccounts())
+    // The CRM the app reads and writes: the same rule as refresh().
+    const crmInUse = CRMS.find((a) => byApp[a.key] && statusOf(byApp[a.key]) === 'connected') || CRMS.find((a) => byApp[a.key])
     c.header('Cache-Control', 'no-store')
     return c.json({
       demo: config.demo === true,
       aiReady: ai.hasKey(),
+      crmInUse: crmInUse ? crmInUse.key : null,
       apps: APPS.map(({ key, integration, label, description }) => ({
         key,
         integration,

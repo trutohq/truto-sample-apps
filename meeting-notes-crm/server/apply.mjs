@@ -36,7 +36,12 @@ export async function applyChanges({ crm, proposal, deal, ids, meetingKey, once,
     const fresh = []
     for (const c of fields) {
       if (sameValue(c.field, current[c.field], c.before)) fresh.push(c)
-      else failed(c, staleMessage(c.label, crm.label))
+      else if (sameValue(c.field, current[c.field], c.after)) {
+        // The CRM has the proposed value already, for example after a write
+        // that reached the CRM but whose answer was lost: applied, not stale.
+        applied(c)
+        results.set(c.id, { id: c.id, ok: true, already: true })
+      } else failed(c, staleMessage(c.label, crm.label))
     }
     if (fresh.length) {
       const sorted = [...fresh].sort((a, b) => a.field.localeCompare(b.field))

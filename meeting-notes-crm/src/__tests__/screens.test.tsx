@@ -12,6 +12,7 @@ import type { AccountsResponse, Change, MeetingView, MeetingsResponse } from '@/
 const accounts: AccountsResponse = {
   demo: true,
   aiReady: true,
+  crmInUse: 'hubspot',
   apps: [
     { key: 'calendar', integration: 'googlecalendar', label: 'Google Calendar', description: 'Which meetings happened', account: { id: 'ia-cal', status: 'connected' } },
     { key: 'hubspot', integration: 'hubspot', label: 'HubSpot', description: 'Deals and contacts', account: { id: 'ia-hs', status: 'reconnect' } },
@@ -100,14 +101,11 @@ describe('Meetings', () => {
     expect(screen.getByText('Demo: sample data, nothing is written to a real app.')).toBeTruthy()
   })
   test('nothing connected: one sentence and a way to Connections', async () => {
-    const problems = [
-      { app: 'calendar', label: 'Google Calendar', code: 'not_connected', error: 'Connect Google Calendar and a CRM to see your meetings.' },
-      { app: 'crm', label: 'CRM', code: 'not_connected', error: 'Connect HubSpot or Salesforce to match meetings to deals.' },
-    ]
+    const problems = [{ app: 'calendar', label: 'Google Calendar', code: 'not_connected', error: 'Connect Google Calendar and a CRM to see your meetings.' }]
     serve({ ...base, 'GET /api/meetings': () => json({ problems, connected: { calendar: false, crm: null }, capped: false, meetings: [] }) })
     show('/')
     expect(await screen.findByText('Connect Google Calendar and a CRM to see your meetings.')).toBeTruthy()
-    expect(screen.getAllByRole('link', { name: 'Go to Connections' })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: 'Go to Connections' })).toHaveLength(1)
   })
   test('a Truto error: the sentence, with the details behind a button', async () => {
     serve({ ...base, 'GET /api/meetings': () => json({ error: "Truto isn't answering right now. Your data is safe. Try again in a minute.", code: 'truto_down', details: 'Truto answered 503' }, 502) })
@@ -153,7 +151,7 @@ describe('Meeting', () => {
     show('/meetings/ev-juniper')
     expect(await screen.findByText('No deal found for this meeting.')).toBeTruthy()
     expect(screen.getByText('Pick a deal to propose CRM changes.')).toBeTruthy()
-    expect(screen.getByRole('combobox', { name: 'Deal' })).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Pick a deal' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Apply selected' })).toBeNull()
   })
   test("Claude's error is one sentence", async () => {
@@ -181,8 +179,55 @@ describe('Meeting', () => {
     show('/meetings/ev-acme')
     await userEvent.click(await screen.findByLabelText('Transcript'))
     await userEvent.paste('word '.repeat(10))
-    await userEvent.click(screen.getByRole('button', { name: 'Save transcript' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Write summary' }))
     expect(await screen.findByText('This transcript is too long: 250,000 characters. The limit is 200,000.')).toBeTruthy()
+  })
+  test('Write summary saves the text in the box first, then writes the summary from it', async () => {
+    const saved = view({ transcript: { text: 'Dana: We can do $35,000.', source: 'paste', name: null, savedAt: '2026-12-16T10:00:00.000Z' }, proposal: null })
+    const calls = serve({
+      ...base,
+      'GET /api/meetings/ev-acme': () => json(view()),
+      'PUT /api/meetings/ev-acme/transcript': () => json(saved),
+      'POST /api/meetings/ev-acme/summary': () => json({ ...saved, proposal: { ...view().proposal!, summary: 'New budget.' } }),
+    })
+    show('/meetings/ev-acme')
+    const box = (await screen.findByLabelText('Transcript')) as HTMLTextAreaElement
+    expect(screen.getByRole('button', { name: 'Write summary again' })).toBeTruthy()
+    await userEvent.clear(box)
+    await userEvent.type(box, 'Dana: We can do $35,000.')
+    await userEvent.click(screen.getByRole('button', { name: 'Write summary' }))
+    expect(await screen.findByText('New budget.')).toBeTruthy()
+    const keys = calls.filter((c) => !c.key.startsWith('GET')).map((c) => c.key)
+    expect(keys).toEqual(['PUT /api/meetings/ev-acme/transcript', 'POST /api/meetings/ev-acme/summary'])
+    expect(calls.find((c) => c.key.startsWith('PUT'))!.body).toMatchObject({ text: 'Dana: We can do $35,000.', source: 'paste' })
+  })
+  test('a refused save shows its sentence and writes no summary', async () => {
+    const calls = serve({
+      ...base,
+      'GET /api/meetings/ev-acme': () => json(view({ proposal: null })),
+      'PUT /api/meetings/ev-acme/transcript': () => json({ error: 'The transcript is empty. Paste or upload one.', code: 'transcript_empty' }, 400),
+    })
+    show('/meetings/ev-acme')
+    await userEvent.type(await screen.findByLabelText('Transcript'), ' more')
+    await userEvent.click(screen.getByRole('button', { name: 'Write summary' }))
+    expect(await screen.findByText('The transcript is empty. Paste or upload one.')).toBeTruthy()
+    expect(calls.some((c) => c.key.startsWith('POST'))).toBe(false)
+  })
+  test('picking a sample call only fills the box; nothing is saved until Write summary', async () => {
+    const calls = serve({
+      ...base,
+      'GET /api/demo/transcripts': () => json({ transcripts: [{ id: 'acme', title: 'Acme pricing call', meetingTitle: 'Acme Logistics pricing call', text: 'Sample text.' }] }),
+      'GET /api/meetings/ev-acme': () => json(view({ proposal: null })),
+    })
+    show('/meetings/ev-acme')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Demo transcript' }), 'acme')
+    expect((screen.getByLabelText('Transcript') as HTMLTextAreaElement).value).toBe('Sample text.')
+    expect(calls.some((c) => c.key.startsWith('PUT'))).toBe(false)
+  })
+  test('the deal picker says Change deal when the meeting has one', async () => {
+    serve({ ...base, 'GET /api/meetings/ev-acme': () => json(view()) })
+    show('/meetings/ev-acme')
+    expect(await screen.findByRole('combobox', { name: 'Change deal' })).toBeTruthy()
   })
 })
 
@@ -190,7 +235,9 @@ describe('Connections', () => {
   test('each app with its state, and Disconnect asks first', async () => {
     const calls = serve({ ...base, 'DELETE /api/accounts/ia-cal': () => json({ disconnected: 'ia-cal' }) })
     show('/connections')
-    expect(await screen.findByText('Opportunities and contacts · Not connected')).toBeTruthy()
+    // HubSpot is the CRM in use, so Salesforce offers no Connect.
+    expect(await screen.findByText('Opportunities and contacts · Not connected · the app uses HubSpot')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeTruthy()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const [first] = screen.getAllByRole('button', { name: 'Disconnect' })

@@ -12,7 +12,7 @@ export function Connections() {
       <h2 className="text-lg font-semibold">Connections</h2>
       <ul className="divide-y divide-gray-200">
         {accounts.data.apps.map((a) => (
-          <AppRow key={a.key} app={a} />
+          <AppRow key={a.key} app={a} crmInUse={accounts.data.apps.find((x) => x.key === accounts.data.crmInUse) || null} />
         ))}
       </ul>
       {!accounts.data.aiReady && <p className="text-sm text-gray-600">Add ANTHROPIC_API_KEY to .env to write summaries.</p>}
@@ -20,11 +20,22 @@ export function Connections() {
   )
 }
 
-function AppRow({ app }: { app: AppStatus }) {
+function AppRow({ app, crmInUse }: { app: AppStatus; crmInUse: AppStatus | null }) {
   const connect = useConnect()
   const disconnect = useDisconnect()
   const busy = connect.isPending || disconnect.isPending
-  const status = !app.account ? 'Not connected' : app.account.status === 'connected' ? 'Connected' : 'Needs reconnecting'
+  const isCrm = app.key !== 'calendar'
+  // The app uses one CRM at a time: the other one waits until it is disconnected.
+  const otherCrm = isCrm && crmInUse && crmInUse.key !== app.key ? crmInUse : null
+  const status = !app.account
+    ? otherCrm
+      ? `Not connected · the app uses ${otherCrm.label}`
+      : 'Not connected'
+    : app.account.status === 'connected'
+      ? isCrm && crmInUse?.key === app.key
+        ? 'Connected · in use'
+        : 'Connected'
+      : 'Needs reconnecting'
   return (
     <li className="py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -35,7 +46,7 @@ function AppRow({ app }: { app: AppStatus }) {
           </div>
         </div>
         <div className="flex gap-2">
-          {!app.account && (
+          {!app.account && !otherCrm && (
             <button type="button" className="rounded border border-gray-400 px-3 py-1" disabled={busy} onClick={() => connect.mutate({ integration: app.integration })}>
               {connect.isPending ? 'Connecting…' : 'Connect'}
             </button>

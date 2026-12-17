@@ -39,7 +39,10 @@ export function isPlanLimit(body) {
 }
 
 const MAX_ATTEMPTS = 3
-const MAX_WAIT_MS = 60_000
+// A 429 is tried again only when Retry-After asks for this long or less. A
+// longer hold fails at once, so the page says "busy" instead of loading for
+// minutes.
+export const MAX_RETRY_WAIT_MS = 10_000
 // The waits before the 2nd and 3rd try after a 502, 503, 504 or a network error.
 export const RETRY_WAITS_MS = [250, 750]
 const OUTAGE = new Set([502, 503, 504])
@@ -61,7 +64,7 @@ export function retryAfterMs(header, now = Date.now()) {
   if (!header) return 1000
   const seconds = Number(header)
   const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - now
-  return Math.min(Math.max(Number.isFinite(ms) ? ms : 1000, 0), MAX_WAIT_MS)
+  return Math.max(Number.isFinite(ms) ? ms : 1000, 0)
 }
 
 export function createTrutoClient({
@@ -90,7 +93,8 @@ export function createTrutoClient({
   //
   // When to try again:
   // - 429 without a `truto_error_code`, or with `truto_rate_limit_hold`: a
-  //   rate limit. Wait Retry-After, then try again.
+  //   rate limit. Wait Retry-After, then try again, when it is 10 seconds
+  //   or less; a longer hold fails at once.
   // - 429 with another `truto_error_code`, and 402: a plan limit. Never.
   // - 502, 503, 504: only a call that changes nothing (GET).
   // - Network error: a GET; a write with an idempotency key once, only when
@@ -152,11 +156,15 @@ export function createTrutoClient({
         const parsed = parseBody(text)
         const planLimit = response.status === 429 && isPlanLimit(parsed)
         // Truto passes an app's rate limit on as 429 and does not retry Proxy
-        // calls itself: wait as long as Retry-After says, then try again.
+        // calls itself: wait as long as Retry-After says, then try again,
+        // only when that wait is short.
         if (response.status === 429 && !planLimit && attempt < MAX_ATTEMPTS) {
-          rateRetries++
-          await sleep(retryAfterMs(response.headers.get('retry-after')))
-          continue
+          const wait = retryAfterMs(response.headers.get('retry-after'))
+          if (wait <= MAX_RETRY_WAIT_MS) {
+            rateRetries++
+            await sleep(wait)
+            continue
+          }
         }
         if (OUTAGE.has(response.status) && safeToRepeat && attempt < MAX_ATTEMPTS) {
           await sleep(RETRY_WAITS_MS[Math.min(outageRetries++, RETRY_WAITS_MS.length - 1)])

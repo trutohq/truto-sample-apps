@@ -74,12 +74,21 @@ describe('429', () => {
     assert.equal(error.message, 'Truto answered 429 to GET /proxy/events: slow down')
     assert.equal(calls.length, 3)
   })
-  test('Retry-After: seconds, an HTTP date, or 1 second; at most a minute', () => {
+  test('a long hold (Retry-After: 900) fails at once, with no wait', async () => {
+    const hold = { status: 429, headers: { 'Retry-After': '900' }, body: { truto_error_code: 'truto_rate_limit_hold', message: 'held' } }
+    const { truto, waits, calls } = client([hold, { body: { ok: 1 } }])
+    const error = await truto.get('/proxy/events').catch((e) => e)
+    assert.ok(error instanceof TrutoApiError)
+    assert.equal(error.status, 429)
+    assert.equal(calls.length, 1)
+    assert.deepEqual(waits, [])
+  })
+  test('Retry-After: seconds, an HTTP date, or 1 second', () => {
     const now = Date.parse('2026-12-16T09:00:00Z')
     assert.equal(retryAfterMs('3', now), 3000)
     assert.equal(retryAfterMs('Wed, 16 Dec 2026 09:00:05 GMT', now), 5000)
     assert.equal(retryAfterMs(null, now), 1000)
-    assert.equal(retryAfterMs('3600', now), 60_000)
+    assert.equal(retryAfterMs('3600', now), 3_600_000)
   })
 })
 

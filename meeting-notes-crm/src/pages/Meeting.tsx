@@ -38,8 +38,7 @@ function MeetingBody({ id, view }: { id: string; view: MeetingView }) {
       </div>
       <Problems problems={view.problems} />
       <DealSection id={id} view={view} />
-      <TranscriptSection key={view.transcript?.savedAt || 'none'} id={id} view={view} />
-      <SummarySection id={id} view={view} />
+      <NotesSection id={id} view={view} />
       {view.proposal && <ChangesSection key={view.proposal.id} id={id} view={view} />}
     </div>
   )
@@ -80,7 +79,7 @@ function DealSection({ id, view }: { id: string; view: MeetingView }) {
       )}
       {choices.length > 0 && (
         <label className="flex flex-wrap items-center gap-2">
-          <span>Deal</span>
+          <span>{deal ? 'Change deal' : 'Pick a deal'}</span>
           <select
             className="rounded border border-gray-400 px-2 py-1"
             value={deal?.id || ''}
@@ -108,14 +107,41 @@ function orderedChoices(view: MeetingView) {
   return [...first, ...view.deals.filter((d) => !seen.has(d.id))]
 }
 
-function TranscriptSection({ id, view }: { id: string; view: MeetingView }) {
+// The transcript and its summary. Write summary always works from the text in
+// the box: when it differs from the saved copy, it saves it first. Picking a
+// sample call or a file only fills the box; nothing is saved over the old
+// transcript until Write summary.
+function NotesSection({ id, view }: { id: string; view: MeetingView }) {
   const save = useSaveTranscript(id)
+  const summarize = useSummarize(id)
   const demo = useDemoTranscripts()
   const [text, setText] = useState(view.transcript?.text || '')
-  const [file, setFile] = useState<{ name: string; error?: string } | null>(null)
+  const [origin, setOrigin] = useState<{ source: 'paste' | 'upload' | 'demo'; name?: string }>({ source: 'paste' })
+  const [fileError, setFileError] = useState<string | null>(null)
   const saved = view.transcript
   const changed = text !== (saved?.text || '')
+  const busy = save.isPending || summarize.isPending
+  const p = view.proposal
+  const fill = (body: string, from: typeof origin) => {
+    setText(body)
+    setOrigin(from)
+    save.reset()
+  }
+  const write = async () => {
+    summarize.reset()
+    if (changed) {
+      try {
+        const next = await save.mutateAsync({ text, ...origin })
+        // The server keeps plain line ends; show what it kept.
+        setText(next.transcript?.text ?? text)
+      } catch {
+        return
+      }
+    }
+    summarize.mutate()
+  }
   return (
+    <>
     <section className="space-y-2 text-sm">
       <h3 className="font-semibold">Transcript</h3>
       {demo.data && (
@@ -124,13 +150,10 @@ function TranscriptSection({ id, view }: { id: string; view: MeetingView }) {
           <select
             className="rounded border border-gray-400 px-2 py-1"
             value=""
-            disabled={save.isPending}
+            disabled={busy}
             onChange={(e) => {
               const t = demo.data.transcripts.find((x) => x.id === e.target.value)
-              if (t) {
-                setText(t.text)
-                save.mutate({ text: t.text, source: 'demo', name: t.title })
-              }
+              if (t) fill(t.text, { source: 'demo', name: t.title })
             }}
           >
             <option value="">Pick a sample call</option>
@@ -144,7 +167,12 @@ function TranscriptSection({ id, view }: { id: string; view: MeetingView }) {
       )}
       <label className="block">
         <span className="sr-only">Transcript</span>
-        <textarea className="h-48 w-full rounded border border-gray-400 p-2 font-mono text-xs" value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea
+          className="h-48 w-full rounded border border-gray-400 p-2 font-mono text-xs"
+          value={text}
+          disabled={busy}
+          onChange={(e) => fill(e.target.value, { source: 'paste' })}
+        />
       </label>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex flex-wrap items-center gap-2">
@@ -152,54 +180,38 @@ function TranscriptSection({ id, view }: { id: string; view: MeetingView }) {
           <input
             type="file"
             accept=".txt,.vtt,.srt,text/plain,text/vtt"
+            disabled={busy}
             onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
+              setFileError(null)
               try {
-                const body = await f.text()
-                setText(body)
-                setFile({ name: f.name })
-                save.mutate({ text: body, source: 'upload', name: f.name })
+                fill(await f.text(), { source: 'upload', name: f.name })
               } catch {
-                setFile({ name: f.name, error: "This file couldn't be read. Save it as plain text, then try again." })
+                setFileError("This file couldn't be read. Save it as plain text, then try again.")
               }
             }}
           />
         </label>
-        <button
-          type="button"
-          className="rounded border border-gray-400 px-3 py-1"
-          disabled={save.isPending || !changed}
-          onClick={() => save.mutate({ text, source: 'paste' })}
-        >
-          {save.isPending ? 'Saving…' : 'Save transcript'}
-        </button>
         <span className="text-gray-600">{text.length.toLocaleString('en-US')} characters</span>
       </div>
-      {file?.error && <p role="alert">{file.error}</p>}
+      {fileError && <p role="alert">{fileError}</p>}
       {saved && !changed && <p className="text-gray-600">Saved{saved.name ? `: ${saved.name}` : ''}.</p>}
-      {save.isError && <ErrorBox error={save.error} />}
     </section>
-  )
-}
-
-function SummarySection({ id, view }: { id: string; view: MeetingView }) {
-  const summarize = useSummarize(id)
-  const p = view.proposal
-  return (
     <section className="space-y-2 text-sm">
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           className="rounded border border-gray-400 px-3 py-1"
-          disabled={!view.transcript || summarize.isPending || !view.aiReady}
-          onClick={() => summarize.mutate()}
+          disabled={!text.trim() || busy || !view.aiReady}
+          onClick={write}
         >
-          {summarize.isPending ? 'Writing summary…' : p ? 'Write summary again' : 'Write summary'}
+          {save.isPending ? 'Saving…' : summarize.isPending ? 'Writing summary…' : p && !changed ? 'Write summary again' : 'Write summary'}
         </button>
-        {!view.transcript && <span className="text-gray-600">Add a transcript first.</span>}
-        {view.transcript && !view.aiReady && <span className="text-gray-600">Add ANTHROPIC_API_KEY to .env to write summaries.</span>}
+        {!text.trim() && <span className="text-gray-600">Add a transcript first.</span>}
+        {text.trim() && !view.aiReady && <span className="text-gray-600">Add ANTHROPIC_API_KEY to .env to write summaries.</span>}
       </div>
+      {save.isError && <ErrorBox error={save.error} />}
       {summarize.isError && <ErrorBox error={summarize.error} onRetry={() => summarize.mutate()} />}
       {p && (
         <div className="space-y-3">
@@ -234,6 +246,7 @@ function SummarySection({ id, view }: { id: string; view: MeetingView }) {
         </div>
       )}
     </section>
+    </>
   )
 }
 
@@ -249,6 +262,9 @@ function shown(change: Change, side: 'before' | 'after') {
   if (change.field === 'amount') return money(change.after as number)
   return String(change.after)
 }
+
+// The columns of the changes list from sm up: Apply, Field, Now, Proposed, Why.
+const ROW = 'sm:grid-cols-[4rem_8rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] sm:gap-x-3'
 
 function ChangesSection({ id, view }: { id: string; view: MeetingView }) {
   const apply = useApply(id)
@@ -272,46 +288,45 @@ function ChangesSection({ id, view }: { id: string; view: MeetingView }) {
         <p className="text-gray-600">No changes to propose.</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-gray-300">
-                  <th className="py-1 pr-3 font-medium">Apply</th>
-                  <th className="py-1 pr-3 font-medium">Field</th>
-                  <th className="py-1 pr-3 font-medium">Now</th>
-                  <th className="py-1 pr-3 font-medium">Proposed</th>
-                  <th className="py-1 font-medium">Why</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.changes.map((c) => {
-                  const result = results[c.id]
-                  return (
-                    <tr key={c.id} className="border-b border-gray-200 align-top">
-                      <td className="py-2 pr-3">
-                        {c.applied ? (
-                          <span>Applied</span>
-                        ) : (
-                          <input type="checkbox" aria-label={`Apply ${c.label}`} checked={ticked.has(c.id)} disabled={apply.isPending} onChange={() => toggle(c.id)} />
-                        )}
-                      </td>
-                      <td className="py-2 pr-3">{c.label}</td>
-                      <td className="py-2 pr-3">{shown(c, 'before')}</td>
-                      <td className="py-2 pr-3">
-                        {shown(c, 'after')}
-                        {result && !result.ok && (
-                          <p role="alert" className="mt-1 text-red-700">
-                            {result.error}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-2 italic text-gray-700">“{c.why}”</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          {/* A table from sm up; below sm each change is a stacked block with its own labels. */}
+          <ul className="text-left">
+            <li aria-hidden="true" className={`hidden border-b border-gray-300 py-1 font-medium sm:grid ${ROW}`}>
+              <span>Apply</span>
+              <span>Field</span>
+              <span>Now</span>
+              <span>Proposed</span>
+              <span>Why</span>
+            </li>
+            {p.changes.map((c) => {
+              const result = results[c.id]
+              return (
+                <li key={c.id} className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-b border-gray-200 py-2 sm:items-start ${ROW}`}>
+                  <span className="row-span-4 sm:row-span-1">
+                    {c.applied ? (
+                      <span>Applied</span>
+                    ) : (
+                      <input type="checkbox" aria-label={`Apply ${c.label}`} checked={ticked.has(c.id)} disabled={apply.isPending} onChange={() => toggle(c.id)} />
+                    )}
+                  </span>
+                  <span className="font-medium sm:font-normal">{c.label}</span>
+                  <span className="break-words">
+                    <span className="text-gray-600 sm:hidden">Now: </span>
+                    <span>{shown(c, 'before')}</span>
+                  </span>
+                  <span className="break-words">
+                    <span className="text-gray-600 sm:hidden">Proposed: </span>
+                    <span>{shown(c, 'after')}</span>
+                    {result && !result.ok && (
+                      <span role="alert" className="mt-1 block text-red-700">
+                        {result.error}
+                      </span>
+                    )}
+                  </span>
+                  <span className="break-words italic text-gray-700">“{c.why}”</span>
+                </li>
+              )
+            })}
+          </ul>
           {open.length > 0 && (
             <button
               type="button"

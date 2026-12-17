@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, describe, test } from 'node:test'
 import { DEMO_TRANSCRIPTS } from '../server/demoTranscripts.mjs'
-import { startApp, writesTo } from './helpers.mjs'
+import { callsTo, startApp, writesTo } from './helpers.mjs'
 import { ACCOUNT_IDS } from './seed.mjs'
 
 const acme = DEMO_TRANSCRIPTS.find((t) => t.id === 'acme-pricing').text
@@ -20,10 +20,17 @@ const problemsOf = async (t) => (await t.call('GET', '/api/meetings')).json.prob
 describe('connections', () => {
   test('nothing connected', async () => {
     const t = await start({ fake: { crm: 'none', accounts: [] } })
-    assert.deepEqual(await problemsOf(t), ['Connect Google Calendar and a CRM to see your meetings.', 'Connect HubSpot or Salesforce to match meetings to deals.'])
+    // One notice, not one for the calendar and one for the CRM.
+    assert.deepEqual(await problemsOf(t), ['Connect Google Calendar and a CRM to see your meetings.'])
     const one = await t.call('GET', '/api/meetings/ev-acme-pricing')
     assert.equal(one.status, 409)
     assert.equal(one.json.error, 'Connect Google Calendar and a CRM to see your meetings.')
+  })
+
+  test('a CRM but no calendar: the sentence names only the calendar', async () => {
+    const t = await start()
+    t.truto.state.accounts = t.truto.state.accounts.filter((a) => a.id !== ACCOUNT_IDS.googlecalendar)
+    assert.deepEqual(await problemsOf(t), ['Connect Google Calendar to see your meetings.'])
   })
 
   test('the calendar but no CRM: meetings listed, no deals', async () => {
@@ -120,6 +127,95 @@ describe('Truto', () => {
     const keys = writesTo(t.truto).map((w) => w.headers['idempotency-key'])
     assert.equal(keys.length, 2)
     assert.notEqual(keys[0], keys[1])
+  })
+})
+
+// The stand-in's own refusals, driven through the app.
+describe('Truto refusals through the app', () => {
+  const summarize = async (t) => {
+    await t.call('PUT', '/api/meetings/ev-acme-pricing/transcript', { text: acme, source: 'demo' })
+    const r = await t.call('POST', '/api/meetings/ev-acme-pricing/summary')
+    assert.equal(r.status, 200)
+    return r.json
+  }
+  const hubspotData = (t) => t.truto.state.accounts.find((a) => a.id === ACCOUNT_IDS.hubspot).data
+
+  test('Google Calendar 403 scopes_missing', async () => {
+    const t = await start()
+    t.truto.state.accounts.find((a) => a.id === ACCOUNT_IDS.googlecalendar).missingScopes = ['https://www.googleapis.com/auth/calendar.readonly']
+    assert.deepEqual(await problemsOf(t), [
+      'Google Calendar did not give the app all the access it needs. Reconnect Google Calendar on the Connections page and allow everything it asks for.',
+    ])
+  })
+
+  test("Google 429 truto_app_call_limit: the plan's limit", async () => {
+    const t = await start({ fake: { googleCallLimit: 0 } })
+    assert.deepEqual(await problemsOf(t), ["Your Truto plan's limit is reached. Check your plan and usage in the Truto dashboard, then try again."])
+    assert.equal(callsTo(t.truto, /^\/proxy\/events$/).length, 1)
+  })
+
+  test('HubSpot 409 CONFLICT: a contact with this email is there already', async () => {
+    const t = await start()
+    const view = await summarize(t)
+    const contact = view.proposal.changes.find((c) => c.field === 'contact')
+    hubspotData(t).contacts.push({ id: '299', properties: { firstname: 'Priya', lastname: 'Shah', email: contact.after.email }, associations: {} })
+    const r = await t.call('POST', '/api/meetings/ev-acme-pricing/apply', { changeIds: [contact.id] })
+    assert.equal(r.json.results[0].ok, false)
+    assert.equal(r.json.results[0].error, 'A contact with this email is already in HubSpot.')
+  })
+
+  test('HubSpot 401 from the app itself (truto_is_remote_error): signed out', async () => {
+    const t = await start({ fake: { faults: [{ path: '/proxy/deals', status: 401, remote: true, times: Infinity }] } })
+    assert.deepEqual(await problemsOf(t), ['HubSpot signed the app out. Reconnect it on the Connections page, then press Refresh.'])
+  })
+
+  test('Salesforce 401 from the app itself, on a query: signed out', async () => {
+    const t = await start({ fake: { crm: 'salesforce', faults: [{ path: '/proxy/query', status: 401, remote: true, times: Infinity }] } })
+    assert.deepEqual(await problemsOf(t), ['Salesforce signed the app out. Reconnect it on the Connections page, then press Refresh.'])
+  })
+
+  test('401 integrated_account_needs_reauth from a call', async () => {
+    const reauth = { statusCode: 401, error: 'Unauthorized', message: 'The integrated account needs to be reconnected.', truto_error_code: 'integrated_account_needs_reauth' }
+    const t = await start({ fake: { faults: [{ path: '/proxy/events', status: 401, body: reauth, times: Infinity }] } })
+    assert.deepEqual(await problemsOf(t), ['Google Calendar signed the app out. Reconnect it on the Connections page, then press Refresh.'])
+  })
+
+  test('HubSpot 404 OBJECT_NOT_FOUND: the deal was removed after the summary', async () => {
+    const t = await start()
+    await summarize(t)
+    hubspotData(t).deals = hubspotData(t).deals.filter((d) => d.id !== '301')
+    const r = await t.call('POST', '/api/meetings/ev-acme-pricing/apply', { changeIds: ['amount'] })
+    assert.equal(r.status, 502)
+    assert.equal(r.json.error, 'HubSpot refused this request. Try again; if it keeps happening, the details say why.')
+    assert.match(r.json.details, /OBJECT_NOT_FOUND|Object not found/)
+    assert.equal(writesTo(t.truto).length, 0)
+  })
+
+  test('Salesforce 404 NOT_FOUND: the opportunity was removed after the summary', async () => {
+    const t = await start({ fake: { crm: 'salesforce' } })
+    await summarize(t)
+    const data = t.truto.state.accounts.find((a) => a.id === ACCOUNT_IDS.salesforce).data
+    data.opportunities = data.opportunities.filter((o) => o.Id !== '006A00000000001AAA')
+    const r = await t.call('POST', '/api/meetings/ev-acme-pricing/apply', { changeIds: ['amount'] })
+    assert.equal(r.status, 502)
+    assert.equal(r.json.error, 'Salesforce refused this request. Try again; if it keeps happening, the details say why.')
+    assert.equal(writesTo(t.truto).length, 0)
+  })
+
+  test('a write whose answer is lost, then a retry after it reached HubSpot: applied, not "changed"', async () => {
+    const t = await start({ fake: { faults: [{ path: '/proxy/deals/301', method: 'PATCH', hang: true }] }, app: { callTimeoutMs: 300 } })
+    await summarize(t)
+    const first = await t.call('POST', '/api/meetings/ev-acme-pricing/apply', { changeIds: ['amount'] })
+    assert.equal(first.json.results[0].ok, false)
+    assert.match(first.json.results[0].error, /Couldn't confirm the change reached HubSpot/)
+    // HubSpot saved it although the answer never came back.
+    hubspotData(t).deals.find((d) => d.id === '301').properties.amount = '30000'
+    const second = await t.call('POST', '/api/meetings/ev-acme-pricing/apply', { changeIds: ['amount'] })
+    assert.equal(second.json.results[0].ok, true)
+    const view = await t.call('GET', '/api/meetings/ev-acme-pricing')
+    assert.equal(view.json.proposal.changes.find((c) => c.id === 'amount').applied, true)
+    // Only the first, lost write was sent.
+    assert.equal(writesTo(t.truto).filter((w) => w.method === 'PATCH').length, 1)
   })
 })
 
