@@ -20,6 +20,12 @@
 // names an amount, a mistake or a shortfall, or says the pay did not come
 // (not, n't, never, yet, still). "I wasn't paid for my holiday" is a dispute
 // about money owed, whatever else it says.
+//
+// Decision: the policy uses (and pay dates) count only in a general question
+// about the policy: it starts with a question word, has no was/were/been/got/
+// came, and has no my/our before the leave. "Was my sick leave paid?" and
+// "My sick leave paid only half" are about the asker's own pay, so they go
+// to HR. Every other question with a pay word goes to HR.
 export const PAY_WORDS = [
   'pay', 'pays', 'paid', 'underpaid', 'overpaid', 'paycheck', 'paychecks', 'paycheque', 'paycheques', 'payroll', 'overtime', 'payday', 'paydays',
   'payslip', 'payslips', 'salary', 'salaries', 'wage', 'wages', 'deduction', 'deductions', 'deducted', 'tax', 'taxes', 'taxed', 'bonus', 'bonuses',
@@ -36,10 +42,16 @@ const POLICY_USES = [
   new RegExp(String.raw`\bpays?\s+for\s+(?:(?:a|an|the|my|our|your|any)\s+)?(?:\w+\s+)?${COST}\b`, 'gi'), // who covers a work cost
 ]
 
+const GENERAL_START = /^\s*(?:is|are|does|do|how|what|who|when|will|can|which)\b/i
+const PAST = /\b(?:was|were|been|got|came)\b/i
+const OWN_LEAVE = new RegExp(String.raw`\b(?:my|our)\s+(?:\w+\s+){0,2}${LEAVE}\b`, 'i')
+const isGeneral = (text) => GENERAL_START.test(text) && !PAST.test(text) && !OWN_LEAVE.test(text)
+
 export function isPayQuestion(question) {
   const text = String(question || '')
   if (!PAY.test(text)) return false
   if (AMOUNT.test(text)) return true
+  if (!isGeneral(text)) return true
   const rest = POLICY_USES.reduce((t, re) => t.replace(re, ' '), text)
   return PAY.test(rest) && !WHEN.test(rest)
 }

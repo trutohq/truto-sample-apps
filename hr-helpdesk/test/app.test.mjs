@@ -99,6 +99,15 @@ describe('asking', () => {
     assert.equal((await call('GET', '/api/inbox')).json.items[0].reason, HR_REASONS.pay)
   })
 
+  test('"My sick leave paid only half" goes to HR as "About pay", not to the handbook', async () => {
+    const { ask, call } = await start()
+    const r = await ask('My sick leave paid only half')
+    assert.deepEqual(r.json, { answer: SAY.pay, source: null, sentToHr: true })
+    const inbox = await call('GET', '/api/inbox')
+    assert.equal(inbox.json.items.length, 1)
+    assert.equal(inbox.json.items[0].reason, HR_REASONS.pay)
+  })
+
   test('"I wasn\'t paid for my holiday" goes to HR as "About pay", not to the handbook', async () => {
     const { ask, call } = await start()
     const r = await ask('I wasn\'t paid for my holiday')

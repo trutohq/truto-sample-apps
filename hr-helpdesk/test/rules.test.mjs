@@ -36,6 +36,13 @@ describe('the pay rule', () => {
     'I still haven’t been paid for my leave',
     // "paid for" is never a policy use.
     'I got paid for my holiday',
+    // Policy uses count only in a general question, never one about the asker's own pay.
+    'Was my sick leave paid?',
+    'My sick leave paid only half',
+    'Was my sick leave paid in full?',
+    'My parental leave paid only 50%',
+    'My paid leave came through late',
+    'Paid leave came out lower than usual',
   ]
   for (const q of pay) test(`"${q}" is a pay question`, () => assert.equal(isPayQuestion(q), true))
 
