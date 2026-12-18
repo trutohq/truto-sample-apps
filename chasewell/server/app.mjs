@@ -54,6 +54,15 @@ export function hostName(header) {
   return value.split(':')[0]
 }
 
+// The host name of an Origin header, in the form hostName() gives; '' when it is not a URL ("null").
+export function originHost(origin) {
+  try {
+    return new URL(origin).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
 export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.now(), log = console.log, distDir, callTimeoutMs }) {
   // The app each account belongs to, from the last account list, for Under the hood.
   const appOfAccount = new Map()
@@ -75,6 +84,13 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     // host (`GET http://localhost/api/...`) than the Host header it carries.
     if (!LOCAL_HOSTS.has(hostName(c.req.header('host')))) {
       return c.json({ error: 'Chasewell answers /api only on this computer (127.0.0.1 or localhost).', code: 'not_local' }, 403)
+    }
+    // A change from a web page must come from Chasewell's own pages: another
+    // site's form could otherwise write a HubSpot note or replace the MCP
+    // servers. A call with no Origin (curl) is not a page and may go on.
+    const origin = c.req.header('origin')
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && origin && !LOCAL_HOSTS.has(originHost(origin))) {
+      return c.json({ error: 'Chasewell takes changes only from its own pages.', code: 'foreign_origin' }, 403)
     }
     await next()
   })
@@ -133,12 +149,12 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   // The collections are kept for COLLECTIONS_FRESH_MS, so moving between
   // pages does not read every list again. The account list is still read each
   // time (one call): a reconnect or a new account reads everything again.
-  // `fresh` (the Refresh button) always reads again.
+  // `fresh` (the Refresh button) always reads again. Returns the snapshot it read or kept.
   async function loadCollections({ fresh = true } = {}) {
     const { crm, accounting } = requireConnected(await tenantAccounts())
     const accountsKey = `${crm.id}|${accounting.id}`
     if (!fresh && snapshot && snapshot.accountsKey === accountsKey && now() - snapshot.at < COLLECTIONS_FRESH_MS) {
-      return snapshot.collections
+      return snapshot
     }
     const [contacts, customers, invoices] = await Promise.all([
       readContacts(truto, crm.id).then((list) => list.map(readHubSpotContact)),
@@ -172,7 +188,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
       invoicesRead: invoices.length,
     }
     snapshot = { at: now(), crm, accountsKey, collections }
-    return collections
+    return snapshot
   }
 
   app.get('/api/accounts', async (c) => {
@@ -257,7 +273,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   })
 
   app.get('/api/collections', async (c) => {
-    const collections = await loadCollections({ fresh: c.req.query('fresh') === '1' })
+    const { collections } = await loadCollections({ fresh: c.req.query('fresh') === '1' })
     c.header('Cache-Control', 'no-store')
     return c.json({ ...collections, today: utcToday(now()), business: config.businessName })
   })
@@ -266,11 +282,12 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
   app.post('/api/customers/:id/reminders', async (c) => {
     const id = c.req.param('id')
     // Use the data the screen showed when it is fresh (10 minutes), else read it again.
-    if (!snapshot || now() - snapshot.at > 10 * 60_000) await loadCollections()
-    let customer = snapshot.collections.customers.find((x) => x.id === id)
+    // Each read keeps its own snapshot: a webhook can clear `snapshot` while a read waits.
+    let read = snapshot && now() - snapshot.at <= 10 * 60_000 ? snapshot : await loadCollections()
+    let customer = read.collections.customers.find((x) => x.id === id)
     if (!customer) {
-      await loadCollections()
-      customer = snapshot.collections.customers.find((x) => x.id === id)
+      read = await loadCollections()
+      customer = read.collections.customers.find((x) => x.id === id)
     }
     if (!customer) throw new AppError(404, 'This customer no longer owes money, or is not in QuickBooks.', 'not_found')
     if (!customer.contact) throw new AppError(409, 'This customer has no HubSpot contact with the same email, so there is nowhere to write the note.', 'no_contact')
@@ -287,7 +304,7 @@ export function createApp({ config, fetchImpl = fetch, sleep, now = () => Date.n
     if (!flight) {
       // The HubSpot account is read now: a webhook can clear the snapshot while
       // the write waits for Truto.
-      flight = remind(customer, today, snapshot.crm.id).finally(() => remindersInFlight.delete(flightKey))
+      flight = remind(customer, today, read.crm.id).finally(() => remindersInFlight.delete(flightKey))
       remindersInFlight.set(flightKey, flight)
     }
     return c.json(await flight)
