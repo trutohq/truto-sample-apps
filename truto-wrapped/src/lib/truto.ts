@@ -15,7 +15,7 @@ export function trutoClient(token, fetchImpl = fetch, timeout = 30_000, slackWai
   let lastSearch = 0, nextHistory = 0;
   if (!token) throw new Error('TRUTO_API_TOKEN is not set');
   async function call(method: string, path: string, { query, body, read = method === 'GET' }: { query?: Record<string, any>; body?: unknown; read?: boolean } = {}) {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0, faults = 0; ; attempt++) {
       let res: Response, text: string;
       try {
         res = await fetchImpl(`${BASE}${path}${query ? '?' + qs(query) : ''}`, {
@@ -32,6 +32,8 @@ export function trutoClient(token, fetchImpl = fetch, timeout = 30_000, slackWai
       const asked = Number(res.headers.get('retry-after')), after = asked || 2 ** attempt;
       // GitHub's "too many at once" is a 403 that says how long to wait; a 403 that doesn't is a real no.
       if ((res.status === 429 || (res.status === 403 && asked)) && attempt < 5 && after <= 90) { await new Promise(r => setTimeout(r, 1000 * after)); continue; }
+      // A 5xx is often a passing fault, so a read goes again, twice at most.
+      if (read && res.status >= 500 && faults++ < 2) { await new Promise(r => setTimeout(r, 1000 * faults)); continue; }
       if (!res.ok) throw Object.assign(new Error(`Truto ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`), { status: res.status });
       return text ? JSON.parse(text) : null;
     }
@@ -52,7 +54,7 @@ export function trutoClient(token, fetchImpl = fetch, timeout = 30_000, slackWai
     },
     deleteAccount: id => call('DELETE', `/integrated-account/${encodeURIComponent(id)}`),
     // GitHub search through Truto's proxy (search-issues → GET /search/issues). Search allows ~30 calls a minute,
-    // so calls are spaced 2.1 s apart. shortcut: GitHub returns at most 1,000 results per query; fine for one person's year.
+    // so calls are spaced 2.1 s apart. GitHub returns at most 1,000 results per query: the caller splits a bigger one.
     async search(resource, integrated_account_id, q) {
       const all: any[] = [];
       for (let page = 1; page <= 10; page++) {

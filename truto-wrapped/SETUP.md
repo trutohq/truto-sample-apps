@@ -105,7 +105,7 @@ Check: the Worker's address plays `/w`, a real build works, and `<worker>/mcp` a
 
 - **Analytics:** `src/lib/analytics.ts` sends four events to Truto's own Google Analytics (`G-5M3MTSW736`). Put the person's own measurement ID there, or remove the `track(...)` calls in `src/main.tsx` and `src/player/play.js`. The events carry only the piece's name and the page address without its query, never names or account data.
 - **Links:** `src/lib/links.ts` holds the story's share link and the links to truto.one. Keep the "Built with Truto" badge unless the person says otherwise.
-- **Link preview:** `public/og.png` (1200×630) and the `og:` tags in `index.html`.
+- **Link preview:** the `og:` tags in `index.html`, and `public/og.png` (1200×630) for the home page. A shared story gets its own picture, drawn by `src/lib/og.ts` with the font in `src/lib/og-font.ts`.
 
 ## 8. Rules
 

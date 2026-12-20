@@ -127,6 +127,15 @@ test('a GitHub rate limit on reviews does not fail the build', async () => {
   assert.ok(calls < 20, `kept calling after the 403: ${calls}`);
 });
 
+test('one PR whose reviews keep failing with a 500 is skipped, and the build goes on', async () => {
+  const team = { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] };
+  const t = mockTruto({ year: 2026 }), list = t.list;
+  let calls = 0;
+  t.list = (r, ...a) => r === 'ci-cd/reviews' && ++calls === 3 ? Promise.reject(Object.assign(new Error('Internal error'), { status: 500 })) : list(r, ...a);
+  const resume = {}, c = await collect(t, team, undefined, resume);
+  assert.ok(c && calls > 3 && resume.reviews.length > 0 && resume.partial === true);
+});
+
 test('a retry after a rate limit reads only the reviews it missed', async () => {
   const team = { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] };
   const t = mockTruto({ year: 2026 }), list = t.list;
@@ -169,6 +178,23 @@ test('personal mode finds PRs and reviews through date-scoped GitHub search', as
   assert.ok(qs.some(q => q.includes('created:2026-01-01..2026-12-31')) && qs.some(q => q.includes('merged:2026-01-01..2026-12-31')));
   assert.deepEqual(reviewCalls, ['trutohq/truto#7:7']);
   assert.equal(r.closed.prs, 1); // u1/u2 came back from both queries but count once
+});
+
+test('a year past GitHub search\'s 1,000 cap is searched month by month', async () => {
+  const t = mockTruto({ year: 2026 }), qs = [];
+  const pr = (n, m) => ({ html_url: `u${n}`, number: n, created_at: `2026-${String(m).padStart(2, '0')}-02T10:00:00Z`, pull_request: { merged_at: null } });
+  t.search = async (res, id, q) => {
+    qs.push(q);
+    if (!q.includes('created:') || q.includes('is:public')) return [];
+    if (q.includes('2026-01-01..2026-12-31')) return Array.from({ length: 1000 }, (_, i) => pr(i, 1)); // capped
+    const m = Number(q.match(/created:2026-(\d\d)-01/)[1]);
+    return Array.from({ length: 100 }, (_, i) => pr(m * 1000 + i, m));
+  };
+  let prs = 0;
+  await collect(t, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] }, (k, n) => { if (k === 'Pull requests') prs = n; });
+  assert.ok(qs.includes('is:pr author:nitan created:2026-12-01..2026-12-31') && qs.includes('is:pr author:nitan created:2026-02-01..2026-02-28'));
+  assert.equal(prs, 1200); // 100 a month, not the 1,000 the capped search gave
+  assert.ok(qs.some(q => q.includes('reviewed-by:nitan') && q.includes('updated:>=2026-01-01')));
 });
 
 test('recordings drop message text, titles and bodies', async () => {

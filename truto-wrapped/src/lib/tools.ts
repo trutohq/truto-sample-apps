@@ -11,7 +11,7 @@ export const TOOLS: { id: string; name: string; slot: string; scopes?: string[] 
   { id: 'asana', name: 'Asana', slot: 'tickets', scopes: ['tasks:read', 'projects:read', 'workspaces:read', 'users:read'] },
   { id: 'clickup', name: 'ClickUp', slot: 'tickets' }, { id: 'mondaycom', name: 'monday.com', slot: 'tickets' }, { id: 'shortcut', name: 'Shortcut', slot: 'tickets' },
   { id: 'wrike', name: 'Wrike', slot: 'tickets', scopes: ['wsReadOnly'] },
-  { id: 'googlecalendar', name: 'Google Calendar', slot: 'calendar', scopes: ['https://www.googleapis.com/auth/calendar.events.readonly'] },
+  { id: 'googlecalendar', name: 'Google Calendar', slot: 'calendar', scopes: ['https://www.googleapis.com/auth/calendar.events.readonly', 'openid', 'https://www.googleapis.com/auth/userinfo.email'] }, // the sign-in also reads the user's basic profile
   { id: 'outlookcalendar', name: 'Outlook', slot: 'calendar', scopes: ['offline_access', 'https://graph.microsoft.com/Calendars.Read', 'https://graph.microsoft.com/User.Read'] },
 ];
 export const toolFor = (id: unknown) => TOOLS.find(t => t.id === id);

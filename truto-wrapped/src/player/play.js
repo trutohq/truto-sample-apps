@@ -114,7 +114,8 @@ const TH={main:{bpm:()=>118,play(s,t,q){const st=s%16,b=Math.floor(s/16)%4,r=ROO
   if(st%2===0)IN.pluck(t,r+TRI[b][(st/2)%3]+(st>=8?12:0),.03);if(st===0&&b===0)IN.crash(t,.35)}},
  roll:{bpm:()=>118,play(s,t){IN.snare(t,.25+Math.min(s,40)/40*.75);if(s%4===0)IN.taiko(t,.45)}}};
 let want='main';
-function sndOn(v){if(v)sndInit();snd.on=!!(v&&snd.ctx);if(snd.ctx){if(snd.on)snd.ctx.resume();snd.master.gain.setTargetAtTime(snd.on&&!paused?snd.vol:0,snd.ctx.currentTime,.05)}
+// An iPhone on silent mutes Web Audio unless the page says it plays media, as a video would (Safari and in-app browsers, iOS 16.4+).
+function sndOn(v){if(v&&navigator.audioSession)navigator.audioSession.type='playback';if(v)sndInit();snd.on=!!(v&&snd.ctx);if(snd.ctx){if(snd.on)snd.ctx.resume();snd.master.gain.setTargetAtTime(snd.on&&!paused?snd.vol:0,snd.ctx.currentTime,.05)}
  $('bSound').setAttribute('aria-pressed',String(snd.on));icon('bSound',snd.on?'sound':'mute','Sound','M')}
 
 // ---------- the cards ----------
@@ -257,7 +258,8 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
 async function saveImage(b){track('piece_share');try{const blob=await summaryPng(),name=`${D.team}-${D.year}-wrapped.png`.replace(/[^\w.-]+/g,'-'),f=new File([blob],name,{type:'image/png'});
- if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:document.title,text:'Make your own: '+utm(location.origin+'/','image_share')});return}
+ // Phones get the share sheet; computers save the file, since the Mac share sheet's Copy pastes the picture twice.
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:document.title,text:'Make your own: '+utm(location.origin+'/','image_share')});return}
  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);flash(b,'Saved')}catch(e){if(e.name!=='AbortError')flash(b,'Could not save')}}
 
 // ---------- the player ----------

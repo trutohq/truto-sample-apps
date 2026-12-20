@@ -162,6 +162,18 @@ test('a wait the tool asks for is kept to, a plain 403 is final, and reads sent 
   await assert.rejects(says(new Response('', { status: 429, headers: { 'retry-after': '3000' } }), ok()).graphql('a', 'q', {}), { status: 429 });
 });
 
+test('a 5xx on a read goes again, twice at most', async () => {
+  let n = 0;
+  const t = trutoClient('tok', async () => (++n < 3 ? new Response('Internal error', { status: 500 }) : new Response('{"result":[]}')));
+  assert.deepEqual(await t.list('ci-cd/reviews', 'a', {}), []);
+  n = -10;
+  await assert.rejects(t.list('ci-cd/reviews', 'a', {}), { status: 500 });
+  // waits for a rate limit don't use up the retries a 5xx gets
+  const seq = [429, 429, 500, 200];
+  const u = trutoClient('tok', async () => { const s = seq.shift(); return s === 200 ? new Response('{"result":[]}') : new Response('', { status: s, headers: { 'retry-after': '0.01' } }); });
+  assert.deepEqual(await u.list('ci-cd/reviews', 'a', {}), []);
+});
+
 test('a page of Slack history asks for 999 up to an edge, and comes back without text', async () => {
   let body: any;
   const t = trutoClient('tok', async (_u, o) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ ok: true, messages: [{ ts: '1777629600.000200', user: 'U1', text: 'secret', reactions: [{ name: 'fire', count: 2, users: ['U2'] }] }], response_metadata: { next_cursor: 'n' } })); });

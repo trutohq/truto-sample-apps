@@ -1,9 +1,9 @@
 // What each work type wears: rectangles [x, y, w, h, colour] on the 32 by 48 sprite, drawn over it with an ink outline.
 // A sixth value of 1 leaves the outline off, for thin lines such as a strap.
 // The head runs from x 8 to 23; eyes sit at y 12 to 14, so hats stop at y 9.
-import {SW,SH,INK} from '@/engine/sprites.js';
+import {SW,SH,INK} from '../engine/sprites.js';
 const W='#f6f2ea',GOLD='#ffc93c',RED='#e23d2e',NAVY='#22305f';
-const OUTFIT={
+export const OUTFIT={
  'The 5 am Shipper':[[8,7,16,3,'#6b4bd8'],[10,8,5,1,W],[17,8,5,1,W]], // sleep mask, pushed up
  'The Early Bird':[[12,2,8,5,GOLD],[10,4,2,2,GOLD],[20,1,4,4,GOLD],[24,3,2,1,'#f2762e'],[22,2,1,1,INK],[13,4,4,2,'#f2a51e']], // a bird on the head
  'The Night Owl':[[9,6,14,3,W],[10,3,12,3,'#4b6bff'],[14,1,11,2,'#4b6bff'],[23,3,3,5,'#4b6bff'],[23,8,4,3,W]], // nightcap

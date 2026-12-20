@@ -6,7 +6,7 @@
   "compatibility_date": "2025-09-01",
   "compatibility_flags": ["nodejs_compat"],
   // The worker also serves / and /w, to put this site's own address in the link-preview tags.
-  "assets": { "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/mcp", "/", "/w"] },
+  "assets": { "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/mcp", "/", "/w", "/og/*"] },
   // Each Wrapped's record, in its own Durable Object (src/lib/teamstore.ts).
   "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamStore" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamStore"] }],

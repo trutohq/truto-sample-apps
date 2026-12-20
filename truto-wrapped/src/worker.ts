@@ -7,6 +7,8 @@ import { handleMcp } from './mcp.ts';
 import { server, type Env } from './lib/env.ts';
 import * as W from './lib/teams.ts';
 import { toolFor } from './lib/tools.ts';
+import { TYPES } from './lib/types.ts';
+import { preview } from './lib/og.ts';
 
 const app = new Hono<{ Bindings: Env; Variables: ReturnType<typeof server> }>();
 const body = async (req: { text(): Promise<string> }) => {
@@ -19,7 +21,8 @@ const body = async (req: { text(): Promise<string> }) => {
 app.use(bodyLimit({ maxSize: 1e5, onError: c => c.json({ error: 'Body too large' }, 413) }));
 app.use(async (c, next) => {
   const key = c.req.header('cf-connecting-ip') || 'local';
-  if (!(await (c.req.path === '/mcp' ? c.env.MCP_LIMIT : c.env.LIMIT).limit({ key })).success) return c.json({ error: 'Too many requests. Wait a minute and try again.' }, 429);
+  // Preview pictures are fetched by Slack, LinkedIn and the rest from a few shared addresses, and each version is drawn once (see /og below).
+  if (!c.req.path.startsWith('/og/') && !(await (c.req.path === '/mcp' ? c.env.MCP_LIMIT : c.env.LIMIT).limit({ key })).success) return c.json({ error: 'Too many requests. Wait a minute and try again.' }, 429);
   const { truto, store, mock, photos } = server(c.env);
   c.set('truto', truto); c.set('store', store); c.set('mock', mock); c.set('photos', photos);
   c.header('cache-control', 'no-store');
@@ -72,15 +75,41 @@ app.post('/api/teams/:id/build', async c => c.json(W.view(await queueBuild(c.env
 app.post('/mcp', c => handleMcp(c.req.raw, { store: c.var.store, truto: c.var.truto, origin: new URL(c.req.url).origin, photos: c.var.photos, canCreate: () => canCreate(c), queue: id => queueBuild(c.env, c.var.store, id) }));
 app.all('/mcp', c => c.json({ error: 'Add this address to an AI app as an MCP server' }, 405, { allow: 'POST' }));
 
-// The pages themselves, with link-preview tags that point at this site. A generic card: no names, no private ids.
+// The pages themselves, with link-preview tags that point at this site. A shared story's preview says its work type
+// ("I'm The Town Crier"), so the link reads as someone's result. Never a name or a private id.
 const page = async (c: any) => {
   const res = await c.env.ASSETS.fetch(new URL('/', c.req.url));
-  const origin = new URL(c.req.url).origin, url = origin + c.req.path;
+  const origin = new URL(c.req.url).origin, url = origin + c.req.path, share = c.req.path === '/w' && c.req.query('s');
+  const story = share ? await W.wrappedFor(c.var.store, share, false).catch(() => null) : null;
+  const type = story?.genre && TYPES[story.genre] ? story.genre : null, v = story && ogVersion(story); // hidden or not made: the generic card
+  const title = type && `${story.personal ? "I'm" : "We're"} ${type}. ${story.personal ? 'My' : 'Our'} ${story.year || ''} Wrapped`.replace('  ', ' ');
+  const set = (v: string | null) => ({ element: (e: Element) => { if (v) e.setAttribute('content', v); } });
+  // Its own picture too, drawn by og.ts; ?v= changes when what it shows does, so apps that keep previews fetch the new one.
+  const image = v ? `${origin}/og/${share}.png?v=${v}` : origin + '/og.png';
   return new HTMLRewriter()
-    .on('meta[property="og:image"], meta[name="twitter:image"]', { element: e => { e.setAttribute('content', origin + '/og.png'); } })
+    .on('meta[property="og:image"], meta[name="twitter:image"]', { element: e => { e.setAttribute('content', image); } })
     .on('meta[property="og:url"]', { element: e => { e.setAttribute('content', url); } })
+    .on('meta[property="og:title"], meta[property="og:image:alt"]', set(title))
+    .on('meta[property="og:description"]', set(type && `${TYPES[type]} Make your own Wrapped from GitHub, Slack, tickets and meetings.`))
     .transform(new Response(res.body, res));
 };
+// What the preview picture shows, as a short hash: it changes when the story does (a card hidden, a new look).
+const ogVersion = (s: any) => s.genre && TYPES[s.genre] ? [...JSON.stringify([s.genre, s.look, s.closed?.total, s.meetings?.hours, s.tools])].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36) : null;
+// A story's link preview picture (see page above). The story is read first, so a picture of a hidden card or a deleted
+// Wrapped is never served from cache; each current version is drawn once per Cloudflare location.
+app.get('/og/:file{[A-Za-z0-9_-]+\\.png}', async c => {
+  const share = c.req.param('file').slice(0, -4), story = await W.wrappedFor(c.var.store, share, false).catch(() => null), v = story && ogVersion(story);
+  if (!v) return c.redirect('/og.png');
+  const url = new URL(`/og/${share}.png?v=${v}`, c.req.url);
+  if (c.req.query('v') !== v) return c.redirect(url.pathname + url.search);
+  const cache = (caches as any).default as Cache, hit = await cache.match(url);
+  if (hit) return hit;
+  const png = await preview(story);
+  if (!png) return c.redirect('/og.png');
+  const res = new Response(png, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=3600' } });
+  c.executionCtx.waitUntil(cache.put(url, res.clone()));
+  return res;
+});
 app.get('/', page);
 app.get('/w', page);
 
