@@ -48,8 +48,8 @@ export function BuiltWithTruto({ className }: { className?: string }) {
       href={SIGNUP_URL}
       target="_blank"
       rel="noreferrer"
-      aria-label="Built with Truto"
-      className={cn('inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground', className)}
+      aria-label="Built with Truto: sign up free (opens in a new tab)"
+      className={cn('inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs max-lg:h-10 text-muted-foreground transition-colors hover:text-foreground', className)}
     >
       Built with
       <svg viewBox="0 0 76 24" className="h-3 w-auto fill-current" aria-hidden>
