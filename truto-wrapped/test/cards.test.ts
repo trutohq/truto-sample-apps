@@ -119,6 +119,17 @@ test('channel picker allows only ordinary public channels', async () => {
   assert.deepEqual(no.map(isPublic), no.map(() => false));
 });
 
+test("a team's closed count leaves out bots' PRs, and a reviewer counts once per PR", async () => {
+  const t = mockTruto({ year: 2026 }), list = t.list;
+  const pr = (n, who) => ({ id: 'p' + n, number: n, created_at: '2026-03-02T10:00:00Z', merged_at: '2026-03-03T10:00:00Z', author: { username: who } });
+  t.list = (r, ...a) => r === 'ci-cd/pull-requests' ? Promise.resolve([pr(1, 'alice'), pr(2, 'dependabot[bot]'), pr(3, 'renovate[bot]')])
+    : r === 'ci-cd/reviews' ? Promise.resolve([1, 2, 3].map(h => ({ author: { username: 'bob' }, submitted_at: `2026-03-02T1${h}:00:00Z` }))) : list(r, ...a);
+  const r = await collect(t, { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] });
+  // The mock has 3 repos, each answering the same 3 PRs: alice's counts in each, the bots' in none; bob reviewed each PR once, not three times.
+  assert.equal(r.closed.prs, 3);
+  assert.deepEqual(r.reviewer, { login: 'bob', count: 3 * 3 });
+});
+
 test('a GitHub rate limit on reviews does not fail the build', async () => {
   const t = mockTruto({ year: 2026 }), list = t.list;
   let calls = 0;
