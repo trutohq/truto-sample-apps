@@ -102,7 +102,8 @@ export function aggregate({ year, tz, personal = false, prs = [], reviews = [], 
     if (d <= 0 || d > DAY) continue;
     ms += d; n++; if (d <= 30 * 6e4) quick++;
   }
-  if (n) out.meetings = { hours: Math.round(ms / 36e5), quick, count: n };
+  const hours = Math.round(ms / 36e5);
+  if (hours) out.meetings = { hours, quick, count: n }; // under half an hour in a year is no card
 
   // Peak hour: busiest local weekday and hour across everything above.
   if (stamps.length >= 20) {

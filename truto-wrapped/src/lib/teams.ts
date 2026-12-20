@@ -67,6 +67,7 @@ export async function load(store: Store, id: string): Promise<Team> {
 }
 async function hydrate(store: Store, id: string, t: any): Promise<Team> {
   if (!t) throw new HttpError(404, 'No such Wrapped. It may have been deleted: start a new one.');
+  if (t.cards?.meetings && !t.cards.meetings.hours) delete t.cards.meetings; // stories built before a 0 h total stopped making a card
   if (building(t)) {
     const p = await store.get(`progress:${id}`), started = +new Date(t.build.started), heard = p?.at >= started;
     if (heard) t.build.counts = p.counts;
@@ -169,6 +170,9 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
   if (building(was)) throw new HttpError(409, 'Wait for the build to finish first');
   // A sign-in that couldn't finish is no use: remove it now, so no unused connection is left behind.
   if (['post_install_error', 'validation_error', 'needs_reauth'].includes(acc.status)) { await drop(iaid); throw new HttpError(400, `Signing in to ${TOOL[integration] || integration} didn't finish. Try connecting again.`); }
+  // Google's consent screen lets a person untick calendar access; the sign-in still works but can't read a single event.
+  const granted = acc.context?.oauth?.token?.scope;
+  if (['googlecalendar', 'google'].includes(integration) && typeof granted === 'string' && !granted.includes('/auth/calendar')) { await drop(iaid); throw new HttpError(400, "Google Calendar didn't get permission to see your events. Connect again and tick \"See events on all your calendars\"."); }
   const old = was.accounts.filter(a => a.slot === slot && a.id && a.id !== iaid).map(a => a.id!);
   const t = await update(store, id, t => { t.accounts = t.accounts.filter(a => a.slot !== slot && a.id !== iaid).concat({ id: iaid, integration, slot }); });
   for (const o of old) await drop(o);
@@ -294,7 +298,8 @@ export async function build(store: Store, truto: Truto, t: Team) {
       await truto.deleteAccount(a.id!).then(() => gone.push(a.id!), (e: any) => (e.status === 404 ? gone.push(a.id!) : console.error('disconnect failed', e.status)));
   } catch (e: any) {
     console.error('build failed', e.status ?? e); // a Truto error by its status only: its body can hold tokens or emails
-    error = e.say || (e.status === 403 || e.status === 429 ? 'A tool hit its rate limit or refused access (GitHub allows about 5,000 calls an hour). Wait a while, then try again.'
+    error = e.say || (e.status === 429 || (e.status === 403 && (!e.tool || e.tool === 'GitHub')) ? 'A tool hit its rate limit or refused access (GitHub allows about 5,000 calls an hour). Wait a while, then try again.'
+      : e.status === 403 ? `${e.tool} refused access. Disconnect it, connect again and allow everything it asks for.`
       : e.status ? `Truto answered ${e.status}. Try again, or reconnect the tool.` : 'Something went wrong while reading your tools.');
   } finally { clearInterval(timer); over = true; }
   await store.delete(`progress:${t.id}`).catch(() => {});

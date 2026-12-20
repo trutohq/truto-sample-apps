@@ -52,7 +52,12 @@ export async function collect(truto: any, team: any, progress: (label: string, n
   const personal = team.kind === 'me';
 
   // Different services, so they are read side by side; each keeps to its own limits inside.
-  await Promise.all(team.accounts.map(async acc => {
+  await Promise.all(team.accounts.map(acc => readAccount(acc).catch((e: any) => {
+    e.tool ??= toolFor(acc.integration)?.name || acc.integration; // so the error can say which tool refused
+    if (e.missing && !e.say) e.say = `${e.tool} wasn't given every permission it asks for. Disconnect it, connect again and allow them all.`;
+    throw e;
+  })));
+  async function readAccount(acc: any) {
     const id = acc.id;
     if (!id) return;
     // Personal mode reads only the person's own records, found through Truto's unified "me".
@@ -83,6 +88,8 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         let rv;
         try { rv = await truto.list('ci-cd/reviews', id, { owner, repo, pull_request: { number, id: prId } }); }
         catch (e: any) {
+          // A refusal (a permission, or an organization's SAML sign-in) won't pass on retry: skip that PR like a 404.
+          if (e.status === 403 && (e.missing || e.saml)) { done.add(key); return; }
           if (e.status === 403 || e.status === 429) { reviewCalls = REVIEW_BUDGET; data.reviewsPartial = true; return; }
           if (e.status === 404) { done.add(key); return; } // a PR in a repo this account can no longer see: skip it
           if (e.status >= 500) { data.reviewsPartial = true; return; } // still failing after the client's retries: one PR's reviews aren't worth the whole build
@@ -218,7 +225,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
       for (const e of ev) data.events.push({ id: e.id, start_time: e.start_time, end_time: e.end_time, status: e.status, attendees: (e.attendees || []).map(() => 1), identifiers: { ical_uid: e.identifiers?.ical_uid } });
       count('Calendar events', data.events.length);
     }
-  }));
+  }
   const sum = () => aggregate({ year, tz: team.tz, personal, ...data });
   // Everything but the reviews is in: a team can play its story while they are read, which takes far longer.
   const story = sum();

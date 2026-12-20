@@ -26,6 +26,8 @@ const SLOTS = ([
   { k: 'tickets', name: 'Tickets', bg: 'bg-lime', reads: 'When tickets were created and completed.', mine: 'When your tickets were created and completed.' },
   { k: 'calendar', name: 'Calendar', bg: 'bg-sun', reads: 'When meetings started and ended. Never the titles.' },
 ] as { k: string; name: string; bg: string; reads: string; mine?: string }[]).map(s => ({ ...s, tools: TOOLS.filter(t => t.slot === s.k) }));
+// What people miss on a tool's own sign-in screen, shown while that tool is the one picked.
+const HINT: Record<string, string> = { github: 'On GitHub’s screen, click Grant next to each organization, or its private repos are left out.', googlecalendar: 'On Google’s screen, tick “See events on all your calendars”.' };
 const CARD: Record<string, string> = { closed: 'Closed together', friday: 'Friday nights', peak: 'Peak hour', longestPr: 'The PR that would not die', reviewer: 'Most generous reviewer',
   reactions: 'Reaction of the year', channels: 'Loudest channels', meetings: 'Time in meetings', genre: "The team's type" };
 // Each card keeps the colour it has in the story.
@@ -109,7 +111,7 @@ export default function Setup() {
             return (
               <section key={s.k} className={`flex min-h-[260px] flex-col gap-3 rounded-[28px] p-6 ${s.bg}`}>
                 <h2 className="text-[34px] font-black leading-none tracking-[-.035em]">{s.name}</h2>
-                <p className="max-w-[34ch] text-[15px] font-medium leading-snug">{me ? s.mine || s.reads : s.reads}</p>
+                <p className="max-w-[34ch] text-[15px] font-medium leading-snug">{me ? s.mine || s.reads : s.reads}{!acc?.id && HINT[sel] && ' ' + HINT[sel]}</p>
                 {acc?.id ? (<>
                   <div className="mt-auto flex min-h-12 items-center justify-between gap-3 pt-2">
                     <span className="flex items-center gap-2.5 text-[17px] font-extrabold"><i aria-hidden className="grid size-7 place-items-center rounded-full bg-ink text-sm not-italic text-white">✓</i>{acc.tool} connected</span>

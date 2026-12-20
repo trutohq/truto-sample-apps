@@ -191,3 +191,11 @@ test('Slack saying "ratelimited" in a normal answer is waited out, not the end o
   const never = trutoClient('tok', async () => new Response(JSON.stringify({ ok: false, error: 'ratelimited' })), 30_000, 1);
   await assert.rejects(never.history('a', { channel: 'C', oldest: 1, latest: 2 }), { status: 429 });
 });
+
+test('a refusal for a permission not given names the tool, not a rate limit', async () => {
+  const body = '{"statusCode":403,"truto_error_insight":{"forbidden_error":{"value":{"refusal_basis":"scopes_missing"}}}}';
+  const t = trutoClient('tok', async () => new Response(body, { status: 403 }));
+  await assert.rejects(t.list('calendar/events', 'g', {}), { status: 403, missing: true });
+  await assert.rejects(collect(t, { year: 2026, tz: 'UTC', accounts: [{ id: 'g', slot: 'calendar', integration: 'googlecalendar' }] }), { say: /^Google Calendar wasn't given every permission/ });
+  await assert.rejects(trutoClient('tok', async () => new Response('', { status: 403 })).list('x', 'g', {}), { status: 403, missing: false });
+});

@@ -34,7 +34,9 @@ export function trutoClient(token, fetchImpl = fetch, timeout = 30_000, slackWai
       if ((res.status === 429 || (res.status === 403 && asked)) && attempt < 5 && after <= 90) { await new Promise(r => setTimeout(r, 1000 * after)); continue; }
       // A 5xx is often a passing fault, so a read goes again, twice at most.
       if (read && res.status >= 500 && faults++ < 2) { await new Promise(r => setTimeout(r, 1000 * faults)); continue; }
-      if (!res.ok) throw Object.assign(new Error(`Truto ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`), { status: res.status });
+      // missing: the tool refused because a permission wasn't given at sign-in (Truto says so in its error).
+      // saml: a GitHub organization wants its own sign-in for this connection first. Neither passes on retry.
+      if (!res.ok) throw Object.assign(new Error(`Truto ${method} ${path} → ${res.status}: ${text.slice(0, 300)}`), { status: res.status, missing: res.status === 403 && text.includes('"scopes_missing"'), saml: res.status === 403 && text.includes('SAML enforcement') });
       return text ? JSON.parse(text) : null;
     }
   }
