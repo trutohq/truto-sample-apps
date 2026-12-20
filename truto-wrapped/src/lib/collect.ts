@@ -18,6 +18,8 @@ const same = (me, x) => !!(me && x) && ((me.id != null && String(x.id) === Strin
 const CAP = 20000;
 // Slack lists joins, deleted posts and bots as messages too. Only what a person wrote counts as one; in personal mode
 // the author is already known to be them, so a post they made through an app stays.
+// A bot's PRs (Dependabot, Renovate, GitHub Actions) aren't the team's work.
+export const isBot = (a: any) => /\[bot\]$|^dependabot|^github-actions|^renovate/i.test(a?.username || a?.login || '');
 const wrote = (m, personal) => [undefined, null, '', 'thread_broadcast', 'file_share', 'me_message'].includes(m.remote_data?.subtype) && (personal || !m.remote_data?.bot_id);
 const REVIEW_BUDGET = 3000; // a build, only where reviews can't be read together with their pull requests; GitHub allows about 5,000 calls an hour, and the rest are read an hour later (build.ts)
 const FACES = 18; // two full rows in the opening
@@ -75,7 +77,8 @@ export async function collect(truto: any, team: any, progress: (label: string, n
       if (r.reviews.length) count('Reviews', data.reviews.length);
     } else if (acc.slot === 'code') {
       // Answering comments on your own PR arrives as a review; it isn't one.
-      const addReviews = (rv, prAuthor) => { for (const x of rv) if (mine(x.author) && !same(prAuthor, x.author)) data.reviews.push({ author: personal ? { username: 'you' } : { username: x.author?.username }, submitted_at: x.submitted_at, created_at: x.created_at }); count('Reviews', data.reviews.length); };
+      // One per person per PR: each reply in a review thread is a review to GitHub, so one PR could count ten times.
+      const addReviews = (rv, prAuthor) => { const seen = new Set(); for (const x of rv) if (mine(x.author) && !same(prAuthor, x.author) && !seen.has(x.author?.username) && seen.add(x.author?.username)) data.reviews.push({ author: personal ? { username: 'you' } : { username: x.author?.username }, submitted_at: x.submitted_at, created_at: x.created_at }); count('Reviews', data.reviews.length); };
       const mergedInYear = p => p.merged_at && new Date(p.merged_at) >= start && new Date(p.merged_at) < end && !(personal && same(me, p.author)); // you can't review your own PR
       // The slow way, for when githubPulls is refused: one reviews call per PR, so big repos can use up GitHub's hourly limit (~5,000 calls). Past REVIEW_BUDGET calls,
       // or once GitHub says no (403/429), reviews stop and the build carries on. PRs already read are kept in `resume`,
@@ -145,7 +148,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
           let mark = 0;
           const pulls = await githubPulls(truto, id, owner, repo, start, n => { seen += n - mark; mark = n; count('Pull requests', seen); });
           for (const p of pulls) {
-            if (mine(p.author)) data.prs.push({ number: p.number, created_at: p.created_at, merged_at: p.merged_at, repo: named });
+            if (mine(p.author) && !isBot(p.author)) data.prs.push({ number: p.number, created_at: p.created_at, merged_at: p.merged_at, repo: named });
             const key = `${owner}/${repo}#${p.number}`;
             if (mergedInYear(p) && !done.has(key)) { addReviews(p.reviews, p.author); done.add(key); }
           }
@@ -155,7 +158,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         const cutoff = new Date(+start - 365 * 864e5);
         const prs = await truto.list('ci-cd/pull-requests', id, { owner, repo, status: 'all' },
           page => { lean(page); return !(page.length && page.every(p => old(p.created_at, cutoff))); });
-        for (const p of prs) if (mine(p.author)) data.prs.push({ number: p.number, created_at: p.created_at, merged_at: p.merged_at, repo: named });
+        for (const p of prs) if (mine(p.author) && !isBot(p.author)) data.prs.push({ number: p.number, created_at: p.created_at, merged_at: p.merged_at, repo: named });
         count('Pull requests', data.prs.length);
         for (const p of prs.filter(mergedInYear)) toReview.push(() => reviewsFor(owner, repo, p.number, p.id, p.author));
       });

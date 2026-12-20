@@ -79,7 +79,10 @@ app.all('/mcp', c => c.json({ error: 'Add this address to an AI app as an MCP se
 // ("I'm The Town Crier"), so the link reads as someone's result. Never a name or a private id.
 const page = async (c: any) => {
   const res = await c.env.ASSETS.fetch(new URL('/', c.req.url));
-  const origin = new URL(c.req.url).origin, url = origin + c.req.path, share = c.req.path === '/w' && c.req.query('s');
+  const origin = new URL(c.req.url).origin, share = c.req.path === '/w' && c.req.query('s');
+  // LinkedIn and Facebook fetch og:url again and may send clicks there, so a story's keeps its ?s= and UTM tags (nothing else).
+  const keep = new URLSearchParams([...new URL(c.req.url).searchParams].filter(([k]) => k === 's' || k.startsWith('utm_')));
+  const url = origin + c.req.path + (share ? `?${keep}` : '');
   const story = share ? await W.wrappedFor(c.var.store, share, false).catch(() => null) : null;
   const type = story?.genre && TYPES[story.genre] ? story.genre : null, v = story && ogVersion(story); // hidden or not made: the generic card
   const title = type && `${story.personal ? "I'm" : "We're"} ${type}. ${story.personal ? 'My' : 'Our'} ${story.year || ''} Wrapped`.replace('  ', ' ');

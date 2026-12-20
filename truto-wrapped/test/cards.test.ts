@@ -54,7 +54,7 @@ test('slack channels and reactions, never text', () => {
 
 test('meetings: solo blocks, cancellations and duplicates are skipped', () => {
   const ev = (s, mins, extra = {}) => ({ id: s + mins, start_time: s, end_time: new Date(+new Date(s) + mins * 6e4).toISOString(), attendees: [1, 1], ...extra });
-  const r = aggregate({ year: 2026, tz: 'UTC', events: [
+  const r = aggregate({ year: 2026, tz: 'UTC', personal: true, events: [
     ev('2026-01-05T10:00:00Z', 30), ev('2026-01-05T11:00:00Z', 90),
     ev('2026-01-05T13:00:00Z', 60, { attendees: [1] }), ev('2026-01-05T14:00:00Z', 60, { status: 'cancelled' }),
     ev('2026-01-06T10:00:00Z', 30, { identifiers: { ical_uid: 'x' } }), ev('2026-01-06T10:00:00Z', 30, { id: 'other', identifiers: { ical_uid: 'x' } }),
@@ -86,7 +86,8 @@ test('collect runs end to end against the mock and keeps no raw text', async () 
     accounts: [{ id: 'a', slot: 'code', integration: 'github' }, { id: 'b', slot: 'tickets', integration: 'jira' }, { id: 'c', slot: 'chat', integration: 'slack' }, { id: 'd', slot: 'calendar', integration: 'googlecalendar' }] };
   const seen = {};
   const r = await collect(mockTruto({ year: 2026 }), team, (k, n) => { seen[k] = n; });
-  for (const k of ['closed', 'peak', 'longestPr', 'reviewer', 'reactions', 'channels', 'meetings', 'genre']) assert.ok(r[k], `missing ${k}`);
+  for (const k of ['closed', 'peak', 'longestPr', 'reviewer', 'reactions', 'channels', 'genre']) assert.ok(r[k], `missing ${k}`);
+  assert.equal(r.meetings, undefined, "a team gets no calendar card: it would be one person's meetings");
   assert.equal(r.channels[0][0], '#truto-alerts');
   assert.ok(seen['Pull requests'] > 0 && seen['Slack messages'] > 0);
   assert.ok(!JSON.stringify(r).includes('body'));
@@ -117,6 +118,17 @@ test('channel picker allows only ordinary public channels', async () => {
     { type: 'channel', status: 'archived' }, { type: 'channel', remote_data: { is_private: true } }, { type: 'channel', remote_data: { is_ext_shared: true } }];
   assert.deepEqual(ok.map(isPublic), [true, true]);
   assert.deepEqual(no.map(isPublic), no.map(() => false));
+});
+
+test("a team's closed count leaves out bots' PRs, and a reviewer counts once per PR", async () => {
+  const t = mockTruto({ year: 2026 }), list = t.list;
+  const pr = (n, who) => ({ id: 'p' + n, number: n, created_at: '2026-03-02T10:00:00Z', merged_at: '2026-03-03T10:00:00Z', author: { username: who } });
+  t.list = (r, ...a) => r === 'ci-cd/pull-requests' ? Promise.resolve([pr(1, 'alice'), pr(2, 'dependabot[bot]'), pr(3, 'renovate[bot]')])
+    : r === 'ci-cd/reviews' ? Promise.resolve([1, 2, 3].map(h => ({ author: { username: 'bob' }, submitted_at: `2026-03-02T1${h}:00:00Z` }))) : list(r, ...a);
+  const r = await collect(t, { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] });
+  // The mock has 3 repos, each answering the same 3 PRs: alice's counts in each, the bots' in none; bob reviewed each PR once, not three times.
+  assert.equal(r.closed.prs, 3);
+  assert.deepEqual(r.reviewer, { login: 'bob', count: 3 * 3 });
 });
 
 test('a GitHub rate limit on reviews does not fail the build', async () => {
