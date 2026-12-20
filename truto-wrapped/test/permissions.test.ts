@@ -55,6 +55,10 @@ test('a connection Wrapped drops is deleted in Truto: a second sign-in in the sa
   await assert.rejects(W.addAccount(store, truto, t.id, 'gcal.4'), /Google Calendar didn't finish/);
   assert.deepEqual(deleted, ['github.1', 'hubspot.3', 'gcal.4']);
   assert.ok(!(await W.load(store, t.id)).accounts.some(a => a.id === 'gcal.4'));
+  // Google's calendar box left unticked: signed in, but no calendar access. Deleted at once, and the person is told which box.
+  truto.account = async iaid => ({ tenant_id: W.tenant(t), integration: { name: 'googlecalendar' }, status: 'active', id: iaid, context: { oauth: { token: { scope: 'openid https://www.googleapis.com/auth/userinfo.email' } } } });
+  await assert.rejects(W.addAccount(store, truto, t.id, 'gcal.5'), /See events on all your calendars/);
+  assert.deepEqual(deleted, ['github.1', 'hubspot.3', 'gcal.4', 'gcal.5']);
 });
 
 test('the hourly clean-up deletes connections a day old, but not a build still going, and never another tenant', async () => {

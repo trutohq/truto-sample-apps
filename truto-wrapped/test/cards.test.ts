@@ -62,6 +62,11 @@ test('meetings: solo blocks, cancellations and duplicates are skipped', () => {
   assert.deepEqual(r.meetings, { hours: 3, quick: 2, count: 3 });
 });
 
+test('meetings that add up to under half an hour make no card', () => {
+  const r = aggregate({ year: 2026, tz: 'UTC', events: [{ id: 'a', start_time: '2026-01-05T10:00:00Z', end_time: '2026-01-05T10:15:00Z', attendees: [1, 1] }] });
+  assert.equal(r.meetings, undefined);
+});
+
 test('peak hour and genre', () => {
   const stamps = Array.from({ length: 30 }, (_, i) => ({ created_at: `2026-03-${String(3 + (i % 2) * 7).padStart(2, '0')}T23:${String(i).padStart(2, '0')}:00Z`, channel: { id: 'C' } }));
   const r = aggregate({ year: 2026, tz: 'UTC', messages: stamps });
@@ -125,6 +130,27 @@ test('a GitHub rate limit on reviews does not fail the build', async () => {
   const r = await collect(t, { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] });
   assert.ok(r.closed.prs > 0);
   assert.ok(calls < 20, `kept calling after the 403: ${calls}`);
+});
+
+test("reviews an organization's SAML sign-in blocks are skipped, not retried an hour later", async () => {
+  const t = mockTruto({ year: 2026 }), list = t.list, resume: any = {};
+  let calls = 0;
+  t.list = (r, ...a) => (r === 'ci-cd/reviews' ? (calls++, Promise.reject(Object.assign(new Error('saml'), { status: 403, saml: true }))) : list(r, ...a));
+  await collect(t, { year: 2026, tz: 'UTC', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] }, undefined, resume);
+  assert.ok(calls > 5, 'stopped at the first refusal');
+  assert.ok(!resume.partial);
+});
+
+test('a refusal from a tool other than GitHub names that tool, and an old 0 h meetings card is gone', async () => {
+  const W = await import('../src/lib/teams.ts'), m = new Map();
+  const store = { get: async k => structuredClone(m.get(k) ?? null), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void m.delete(k) };
+  const t = await W.create(store, { kind: 'team', name: 'A', tz: 'UTC' });
+  t.accounts = [{ id: 'x', integration: 'slack', slot: 'chat' }]; t.channels = slackTeam.channels;
+  await store.put(`team:${t.id}`, { ...t, cards: { meetings: { hours: 0, quick: 1, count: 1 } }, build: { state: 'running', started: new Date().toISOString(), counts: {} } });
+  assert.equal((await W.load(store, t.id)).cards.meetings, undefined);
+  const refuse = mockTruto(); refuse.list = async () => { throw Object.assign(new Error('no'), { status: 403 }); };
+  await W.build(store, refuse, await W.load(store, t.id));
+  assert.match((await W.load(store, t.id)).build!.error!, /^Slack refused access/);
 });
 
 test('one PR whose reviews keep failing with a 500 is skipped, and the build goes on', async () => {
