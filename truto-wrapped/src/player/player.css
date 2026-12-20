@@ -41,7 +41,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .vert{position:absolute;right:4cqw;top:12%;writing-mode:vertical-rl;rotate:180deg;line-height:.82}
 .strip{position:absolute;left:0;right:0;bottom:12%;background:#111;padding:2.4cqw 0;overflow:hidden;rotate:-3deg;width:110%;margin-left:-5%}.strip .out{font:900 9cqw/1 var(--font-archivo);white-space:nowrap;width:max-content;-webkit-text-stroke:.3cqw #d4ff3a}
 .sticker{align-self:flex-start;display:grid;place-items:center;width:34cqw;height:34cqw;border-radius:50%;background:#111;color:#ff8fd0;font-size:15cqw;rotate:-10deg;box-shadow:0 0 0 1.4cqw #fff}
-.conf{position:absolute;top:0;aspect-ratio:1}
+.conf{position:absolute;top:0;aspect-ratio:1;pointer-events:none} /* decoration: taps go through to the buttons under it */
 .band{position:absolute;left:-10%;width:120%}
 .rain{position:absolute;top:0;font-size:7cqw;line-height:1}
 .card{position:absolute;border-radius:2.4cqw;box-shadow:0 1.4cqw 0 rgb(0 0 0/.25)}

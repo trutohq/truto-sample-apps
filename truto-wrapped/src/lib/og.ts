@@ -106,7 +106,7 @@ export async function preview(c: any) {
   y += 2;
   for (const line of wrap('body', TYPES[type], w, 2) || [TYPES[type]]) { text(p, a, 'body', line, x, y, C.white, .85); y += 38; }
   const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-  const stats = [c.closed?.total && [c.personal ? 'Closed' : 'Closed together', fmt(c.closed.total)], c.meetings?.hours && ['Meeting hours', fmt(c.meetings.hours)],
+  const stats = [c.closed?.total && [c.personal ? 'Closed' : 'Closed together', fmt(c.closed.total) + (c.closed.more ? '+' : '')], c.meetings?.hours && ['Meeting hours', fmt(c.meetings.hours)],
     c.tools?.length && ['Tools', String(c.tools.length)]].filter(Boolean).slice(0, 2) as string[][];
   stats.forEach(([label, value], i) => { text(p, a, 'label', label, x + i * 270, 470, C.white, .8); text(p, a, 'num', value, x + i * 270, 536, C.lime); });
   const site = 'wrapped.builtwithtruto.dev';

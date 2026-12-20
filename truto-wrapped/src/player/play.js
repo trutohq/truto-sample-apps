@@ -134,7 +134,7 @@ const CARDS=[
 // 1 the big number
 {need:'closed',bg:C.lime,fg:'#111',dur:7.5,b(){seed=11;art('background:radial-gradient(circle at 1.2cqw 1.2cqw,rgb(17 17 17/.16) .7cqw,transparent .8cqw) 0 0/4.8cqw 4.8cqw;-webkit-mask:linear-gradient(transparent 55%,#000);mask:linear-gradient(transparent 55%,#000)');
  const strip=E('div','strip');const st=E('div','out',((!D.closed.tickets?'PULL REQUESTS':!D.closed.prs?'TICKETS':'TICKETS · PULL REQUESTS')+' · ').repeat(6),strip);A(strip,[{transform:'translateX(-110%)'},{transform:'none'}],{t:2.4,d:.7});A(st,[{translate:'0 0'},{translate:'-50% 0'}],{d:22,e:'linear',n:Infinity});
- const L=fmt(D.closed.total).length,n=E('div','big vert','0');n.style.fontSize=Math.min(40,150/L)+'cqw';A(n,[{opacity:0,transform:'translateY(30%)'},{opacity:1,transform:'none'}],{t:.6,d:.5});count(n,D.closed.total,.7,1.9);
+ const M=D.closed.more?'+':'',L=fmt(D.closed.total).length+M.length,n=E('div','big vert','0');n.style.fontSize=Math.min(40,150/L)+'cqw';A(n,[{opacity:0,transform:'translateY(30%)'},{opacity:1,transform:'none'}],{t:.6,d:.5});count(n,D.closed.total,.7,1.9,v=>fmt(v)+M);
  const b=box(14);b.style.right='38cqw';words(P?'This year you closed':'Together, this year you closed','h',.2,b);
  words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2,b);const j=E('div','more',null,b);words(`That's ${D.closed.perDay} a day.`,'j',3.6,j)}},
 // 2 Friday night club
@@ -234,14 +234,15 @@ function topLists(){const ch=D.channels?.length&&[P?'Where you talked':'Top chan
  pe=!P&&STARS.some(p=>p.name)&&['Top people',STARS.filter(p=>p.name).slice(0,5).map(p=>[p.name])],rp=D.repos?.length&&[P?'Your top repos':'Top repos',D.repos.slice(0,5).map(r=>[r[0]])],to=['Tools',D.tools.slice(0,5).map(t=>[t])];
  return [ch,re,pe,rp,to].filter(Boolean).slice(0,2)}
 // The two big numbers under the lists.
-const stats=()=>[D.closed?[P?'Closed':'Closed together',fmt(D.closed.total)]:D.meetings?['Meeting hours',fmt(D.meetings.hours)]:['Tools',String(D.tools.length)],
+const stats=()=>[D.closed?[P?'Closed':'Closed together',fmt(D.closed.total)+(D.closed.more?'+':'')]:D.meetings?['Meeting hours',fmt(D.meetings.hours)]:['Tools',String(D.tools.length)],
  ['Work type',(D.genre||(P?'My year':'Our year')).replace(/^The /,'')]];
 
 // ---------- sharing: every link carries its own UTM so signups can be traced to the card or link ----------
 const utm=(u,content)=>{const x=new URL(u);x.search=new URLSearchParams({utm_source:'truto_wrapped',utm_medium:D.personal?'personal':'team',utm_campaign:'truto_wrapped',utm_content:content}).toString();return x.href};
 const shareUrl=()=>{const x=new URL(utm(location.origin+location.pathname,'share_link'));if(share)x.searchParams.set('s',share);return x.href};
 function flash(b,t){const o=b.textContent;b.textContent=t;setTimeout(()=>b.textContent=o,1600)}
-async function shareLink(b){track('piece_share');const url=shareUrl();try{if(navigator.share){await navigator.share({title:document.title,text:D.genre?`${P?'I\'m':'We\'re'} ${D.genre}. Which one are you?`:undefined,url});return}await navigator.clipboard.writeText(url);flash(b,'Link copied')}catch(e){if(e.name!=='AbortError')flash(b,'Could not share')}}
+async function shareLink(b){track('piece_share');const url=shareUrl();try{if(navigator.share)try{await navigator.share({title:document.title,text:D.genre?`${P?'I\'m':'We\'re'} ${D.genre}. Which one are you?`:undefined,url});return}catch(e){if(e.name==='AbortError')return} // a refused share sheet falls back to copying
+await navigator.clipboard.writeText(url);flash(b,'Link copied')}catch(e){flash(b,'Could not share')}}
 // The summary as a 1080x1920 PNG, drawn straight on a canvas (fonts are already loaded by the page).
 async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=1080,H=1920,u=W/100,cv=Object.assign(document.createElement('canvas'),{width:W,height:H}),g=cv.getContext('2d');
  const fit=(t,w,px,wt)=>{do g.font=`${wt} ${px}px ${AR}`;while(g.measureText(t).width>w&&(px-=2)>16)};

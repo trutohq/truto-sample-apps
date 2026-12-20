@@ -47,7 +47,7 @@ function highlights(c: any, team: boolean) {
   const who = team ? 'The team' : 'They', { closed: d, peak: p, friday: f, longestPr: l, meetings: m, reviewer: r } = c;
   return [
     c.genre && `Work type: ${c.genre}`,
-    d && `${who} closed ${[d.prs && many(d.prs, 'pull request'), d.tickets && many(d.tickets, 'ticket')].filter(Boolean).join(' and ')}, ${n(d.weekend)} of them on a weekend`,
+    d && `${who} closed ${d.more ? 'at least ' : ''}${[d.prs && many(d.prs, 'pull request'), d.tickets && many(d.tickets, 'ticket')].filter(Boolean).join(' and ')}, ${n(d.weekend)} of them on a weekend`,
     p && `Busiest time: ${['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][p.day]} around ${p.hour}:00`,
     f && `${f.pct}% of what was closed on Fridays was closed after 18:00`,
     l && `The longest pull request stayed open for ${many(l.days, 'day')}`,

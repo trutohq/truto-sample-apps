@@ -33,7 +33,7 @@ const CARD: Record<string, string> = { closed: 'Closed together', friday: 'Frida
 // Each card keeps the colour it has in the story.
 const TINT: Record<string, string> = { closed: 'bg-lime', friday: 'bg-[#1b1f5e] text-white on-dark', peak: 'bg-tomato', longestPr: 'bg-cobalt text-white on-dark', reviewer: 'bg-sun', reactions: 'bg-teal', channels: 'bg-[#f4efe6]', meetings: 'bg-lilac', genre: 'bg-ink text-white on-dark' };
 const MYCARD: Record<string, string> = { closed: 'Closed', reviewer: 'Reviews you gave', reactions: 'Reactions you got', channels: 'Where you talked most', genre: 'Your type' };
-const VAL: Record<string, (x: any) => React.ReactNode> = { closed: x => x.total.toLocaleString(), friday: x => x.pct + '%', peak: x => `${x.hour}:00`, longestPr: x => `#${x.number} · ${x.days} days`,
+const VAL: Record<string, (x: any) => React.ReactNode> = { closed: x => x.total.toLocaleString() + (x.more ? '+' : ''), friday: x => x.pct + '%', peak: x => `${x.hour}:00`, longestPr: x => `#${x.number} · ${x.days} days`,
   reviewer: x => (x.self ? `${x.count.toLocaleString()} given` : `${x.login} · ${x.count.toLocaleString()}`), reactions: x => <>{x[0][2] ? <Pic src={x[0][2]} alt={x[0][0]} className="inline h-6" /> : x[0][0]} {x[0][1].toLocaleString()}</>, channels: x => x[0][0], meetings: x => `${x.hours.toLocaleString()} h`, genre: x => x };
 const Pic = (p: { src: string; alt: string; className: string }) => <img {...p} alt={p.alt} />;
 

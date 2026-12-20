@@ -94,7 +94,7 @@ const page = async (c: any) => {
     .transform(new Response(res.body, res));
 };
 // What the preview picture shows, as a short hash: it changes when the story does (a card hidden, a new look).
-const ogVersion = (s: any) => s.genre && TYPES[s.genre] ? [...JSON.stringify([s.genre, s.look, s.closed?.total, s.meetings?.hours, s.tools])].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36) : null;
+const ogVersion = (s: any) => s.genre && TYPES[s.genre] ? [...JSON.stringify([s.genre, s.look, s.closed?.total, s.closed?.more, s.meetings?.hours, s.tools])].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36) : null;
 // A story's link preview picture (see page above). The story is read first, so a picture of a hidden card or a deleted
 // Wrapped is never served from cache; each current version is drawn once per Cloudflare location.
 app.get('/og/:file{[A-Za-z0-9_-]+\\.png}', async c => {

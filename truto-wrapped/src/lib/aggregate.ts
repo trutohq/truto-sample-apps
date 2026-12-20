@@ -20,8 +20,8 @@ const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n);
 const bump = (m, k, by = 1) => m.set(k, (m.get(k) || 0) + by);
 
 type Rows = any[];
-export type AggregateInput = { year: number; tz: string; personal?: boolean; prs?: Rows; reviews?: Rows; tickets?: Rows; messages?: Rows; events?: Rows; channelNames?: Record<string, string>; reviewsPartial?: boolean };
-export function aggregate({ year, tz, personal = false, prs = [], reviews = [], tickets = [], messages = [], events = [], channelNames = {} }: AggregateInput) {
+export type AggregateInput = { year: number; tz: string; personal?: boolean; prs?: Rows; reviews?: Rows; tickets?: Rows; messages?: Rows; events?: Rows; channelNames?: Record<string, string>; reviewsPartial?: boolean; prsCapped?: boolean };
+export function aggregate({ year, tz, personal = false, prs = [], reviews = [], tickets = [], messages = [], events = [], channelNames = {}, prsCapped = false }: AggregateInput) {
   const out: any = { year };
   const stamps: (string | [string, number])[] = []; // every activity timestamp, for the peak-hour heatmap; with a number, it stands for that many
   const closes: string[] = []; // merged PRs and completed tickets
@@ -52,7 +52,7 @@ export function aggregate({ year, tz, personal = false, prs = [], reviews = [], 
       if (day >= 5) weekend++;
       if (day === 4) { fri++; if (hour >= 18) friLate++; }
     }
-    out.closed = { total: closes.length, prs: prCount, tickets: closes.length - prCount, perDay: Math.max(1, Math.round(closes.length / yearDays)), weekend };
+    out.closed = { total: closes.length, prs: prCount, tickets: closes.length - prCount, perDay: Math.max(1, Math.round(closes.length / yearDays)), weekend, ...(prsCapped && prCount && { more: true }) }; // more: GitHub cut a month short, so it's at least this many
     if (fri) out.friday = { pct: Math.round(100 * friLate / fri), late: friLate };
   }
   if (longest && longest.days >= 7) out.longestPr = longest;
