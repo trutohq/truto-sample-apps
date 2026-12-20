@@ -85,6 +85,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         catch (e: any) {
           if (e.status === 403 || e.status === 429) { reviewCalls = REVIEW_BUDGET; data.reviewsPartial = true; return; }
           if (e.status === 404) { done.add(key); return; } // a PR in a repo this account can no longer see: skip it
+          if (e.status >= 500) { data.reviewsPartial = true; return; } // still failing after the client's retries: one PR's reviews aren't worth the whole build
           throw e;
         }
         addReviews(rv, prAuthor);
@@ -95,13 +96,22 @@ export async function collect(truto: any, team: any, progress: (label: string, n
       if (personal && truto.search && me.username) {
         try {
           const who = me.username, span = `${year}-01-01..${year}-12-31`, byUrl = new Map();
-          for (const q of [`created:${span}`, `merged:${span}`]) for (const it of await truto.search('search-issues', id, `is:pr author:${who} ${q}`)) byUrl.set(it.html_url || it.id, it);
+          // GitHub search stops at 1,000 results per query, so a busier year is searched month by month.
+          // shortcut: a single month past 1,000 is still cut short; split by week if anyone gets there.
+          const find = async (q: string, field: string, last = '') => {
+            const r = await truto.search('search-issues', id, `${q} ${field}:${last ? `>=${year}-01-01` : span}`);
+            if (r.length < 1000) return r;
+            const out: any[] = [], day = (m: number, d: number) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+            for (let m = 0; m < 12; m++) out.push(...await truto.search('search-issues', id, `${q} ${field}:${m === 11 && last ? `>=${day(11, 1)}` : `${day(m, 1)}..${day(m + 1, 0)}`}`));
+            return out;
+          };
+          for (const f of ['created', 'merged']) for (const it of await find(`is:pr author:${who}`, f)) byUrl.set(it.html_url || it.id, it);
           // Repo names go on a shareable card, so only public repos are named.
           const pub = new Set();
-          for (const q of [`created:${span}`, `merged:${span}`]) for (const it of await truto.search('search-issues', id, `is:pr is:public author:${who} ${q}`)) pub.add(it.html_url || it.id);
+          for (const f of ['created', 'merged']) for (const it of await find(`is:pr is:public author:${who}`, f)) pub.add(it.html_url || it.id);
           for (const it of byUrl.values()) data.prs.push({ number: it.number, created_at: it.created_at, merged_at: it.pull_request?.merged_at ?? null, repo: pub.has(it.html_url || it.id) ? (it.repository_url || '').split('/').pop() || undefined : undefined });
           count('Pull requests', data.prs.length);
-          const reviewed = await truto.search('search-issues', id, `is:pr reviewed-by:${who} -author:${who} updated:>=${year}-01-01`);
+          const reviewed = await find(`is:pr reviewed-by:${who} -author:${who}`, 'updated', 'open'); // reviews of this year can sit on PRs updated since
           searched = true;
           // Truto's GitHub PR id is the PR number.
           for (const it of reviewed) { const [owner, repo] = (it.repository_url || '').split('/').slice(-2); if (owner && repo) toReview.push(() => reviewsFor(owner, repo, it.number, String(it.number))); }

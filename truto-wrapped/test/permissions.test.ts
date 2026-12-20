@@ -50,6 +50,11 @@ test('a connection Wrapped drops is deleted in Truto: a second sign-in in the sa
   assert.deepEqual((await W.load(store, t.id)).accounts.filter(a => a.id).map(a => a.id), ['gitlab.2']);
   await assert.rejects(W.addAccount(store, truto, t.id, 'hubspot.3'), /not supported/);
   assert.deepEqual(deleted, ['github.1', 'hubspot.3']);
+  // A sign-in that couldn't finish is deleted at once.
+  truto.account = async iaid => ({ tenant_id: W.tenant(t), integration: { name: 'googlecalendar' }, status: 'post_install_error', id: iaid });
+  await assert.rejects(W.addAccount(store, truto, t.id, 'gcal.4'), /Google Calendar didn't finish/);
+  assert.deepEqual(deleted, ['github.1', 'hubspot.3', 'gcal.4']);
+  assert.ok(!(await W.load(store, t.id)).accounts.some(a => a.id === 'gcal.4'));
 });
 
 test('the hourly clean-up deletes connections a day old, but not a build still going, and never another tenant', async () => {

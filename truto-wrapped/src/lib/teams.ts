@@ -167,6 +167,8 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
   const drop = (gone: string) => truto.deleteAccount(gone).catch((e: any) => { if (e.status !== 404) console.error('could not delete a dropped connection:', e.status); });
   if (!slot) { await drop(iaid); throw new HttpError(400, `${integration || 'This tool'} is not supported yet`); }
   if (building(was)) throw new HttpError(409, 'Wait for the build to finish first');
+  // A sign-in that couldn't finish is no use: remove it now, so no unused connection is left behind.
+  if (['post_install_error', 'validation_error', 'needs_reauth'].includes(acc.status)) { await drop(iaid); throw new HttpError(400, `Signing in to ${TOOL[integration] || integration} didn't finish. Try connecting again.`); }
   const old = was.accounts.filter(a => a.slot === slot && a.id && a.id !== iaid).map(a => a.id!);
   const t = await update(store, id, t => { t.accounts = t.accounts.filter(a => a.slot !== slot && a.id !== iaid).concat({ id: iaid, integration, slot }); });
   for (const o of old) await drop(o);
