@@ -1,0 +1,71 @@
+
+/* VOICE: Spotify Wrapped for a work team: loud, quick, funny.
+   IDEA: Instagram-style stories, one stat per card, each card a small performance.
+   PICTURE: flat colour fields, huge numbers counting up, the team as pixel sprites acting each stat out.
+   COLOUR and TYPE: lime, cobalt, tomato, pink, sun, teal, lilac, ink. Archivo for everything: pixel digits were hard to tell apart (22 read as 88).
+   LAYOUT: a 9:16 stage centred on black; progress bars and a small toolbar on top, footer at the bottom. */
+*{box-sizing:border-box;min-width:0}
+html:has(#stage),html:has(#stage) body{margin:0;height:100%;background:#0a0a0c;overflow:hidden}
+body:has(#stage){display:grid;place-items:center;font-family:var(--font-archivo),system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#stage{position:relative;width:min(100vw,calc(100dvh*9/16));aspect-ratio:9/16;overflow:hidden;container-type:size;background:#111;color:var(--fg,#fff);user-select:none;-webkit-user-select:none;touch-action:manipulation;--fg:#fff}
+@media(min-aspect-ratio:10/16){#stage{border-radius:min(2.4cqw,18px)}}
+.layer{position:absolute;inset:0;overflow:hidden;color:var(--lfg)}
+#bars{position:absolute;top:2.4cqw;left:3cqw;right:3cqw;display:flex;gap:1cqw;z-index:6;pointer-events:none}
+#bars i{flex:1;height:max(3px,.7cqw);border-radius:9px;background:color-mix(in srgb,var(--fg) 30%,transparent);overflow:hidden}
+#bars b{display:block;height:100%;background:var(--fg);transform-origin:left;transform:scaleX(0)}
+#tb{position:absolute;top:5cqw;right:2cqw;display:flex;gap:.4cqw;z-index:6}
+#tb button{width:max(34px,8.4cqw);height:max(34px,8.4cqw);display:grid;place-items:center;border:0;border-radius:99px;background:transparent;color:var(--fg);cursor:pointer;padding:0}
+#tb button svg{width:max(16px,4.4cqw);height:max(16px,4.4cqw)}
+#tb button:hover{background:color-mix(in srgb,var(--fg) 14%,transparent)}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#ft{position:absolute;left:6cqw;right:6cqw;bottom:3.6cqw;display:flex;justify-content:space-between;font:700 3.1cqw/1 var(--font-archivo);color:var(--fg);opacity:.85;z-index:9;pointer-events:none}
+#ft a{display:flex;align-items:baseline;gap:1cqw;padding:2cqw;margin:-2cqw;color:inherit;text-decoration:none;pointer-events:auto}#ft a svg{height:2.5cqw;fill:currentColor}
+.txt{position:absolute;left:7cqw;right:7cqw;display:flex;flex-direction:column;gap:1.8cqw}
+.more{margin-top:2.4cqw}
+.k{font:800 5.2cqw/1.2 var(--font-archivo);letter-spacing:-.01em}
+.h{font:900 8.4cqw/1.02 var(--font-archivo);letter-spacing:-.025em}
+.j{font:700 5cqw/1.3 var(--font-archivo)}
+.s{font:700 3.6cqw/1.3 var(--font-archivo);opacity:.8}
+.big{font:900 25cqw/.95 var(--font-archivo);letter-spacing:-.045em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h,.big{word-spacing:.1em}.big small{font-size:.35em;letter-spacing:-.02em;margin-right:.3em}.k,.h,.j{text-wrap:balance}
+.top{margin-top:1.6cqw;font-size:17cqw;display:flex;align-items:center;gap:3cqw}.top .ename{font-size:8cqw;letter-spacing:-.02em}
+.emo{display:inline-block;height:1em;width:auto;max-width:2em;object-fit:contain;vertical-align:-.12em}.em{font-size:8cqw}.em .ename{font-size:5.4cqw}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.1em;margin-bottom:-.1em}.w>span{display:inline-block}
+.spr{position:absolute;transform-origin:50% 100%}.spr img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.shape{position:absolute;display:grid}.shape i{display:block;aspect-ratio:1}
+.dummy{display:none}
+.art{position:absolute;inset:0;pointer-events:none}
+.layer::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:5;opacity:.16;mix-blend-mode:multiply;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.out{color:transparent;-webkit-text-stroke:.45cqw var(--lfg);paint-order:stroke}
+.mq{position:absolute;left:-30%;width:160%;display:grid;gap:1cqw;pointer-events:none}.mq .out{font:900 16cqw/1 var(--font-archivo);white-space:nowrap;letter-spacing:-.03em;-webkit-text-stroke-width:.3cqw;-webkit-text-stroke-color:var(--mc);width:max-content}
+.vert{position:absolute;right:4cqw;top:12%;writing-mode:vertical-rl;rotate:180deg;line-height:.82}
+.strip{position:absolute;left:0;right:0;bottom:12%;background:#111;padding:2.4cqw 0;overflow:hidden;rotate:-3deg;width:110%;margin-left:-5%}.strip .out{font:900 9cqw/1 var(--font-archivo);white-space:nowrap;width:max-content;-webkit-text-stroke:.3cqw #d4ff3a}
+.sticker{align-self:flex-start;display:grid;place-items:center;width:34cqw;height:34cqw;border-radius:50%;background:#111;color:#ff8fd0;font-size:15cqw;rotate:-10deg;box-shadow:0 0 0 1.4cqw #fff}
+.conf{position:absolute;top:0;aspect-ratio:1}
+.band{position:absolute;left:-10%;width:120%}
+.rain{position:absolute;top:0;font-size:7cqw;line-height:1}
+.card{position:absolute;border-radius:2.4cqw;box-shadow:0 1.4cqw 0 rgb(0 0 0/.25)}
+.stamp{position:absolute;font:900 7cqw/1 var(--font-archivo);padding:1.2cqw 2.4cqw;border:1cqw solid currentColor;border-radius:1.6cqw}
+.row{display:flex;align-items:center;gap:3cqw;font:800 5.4cqw/1 var(--font-archivo);margin:0 0 3.4cqw}
+.row .r{font:900 6cqw/1 var(--font-archivo);font-variant-numeric:tabular-nums;width:6cqw}
+.row .nm{flex:1;min-width:0;white-space:nowrap;overflow-x:clip;text-overflow:ellipsis}
+.row .v{font:900 5.4cqw/1 var(--font-archivo);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.bar{height:3.2cqw;border-radius:1cqw;transform-origin:left}
+.chip{display:inline-block;font:800 4cqw/1 var(--font-archivo);padding:2cqw 3cqw;border-radius:99px;margin:0 1.6cqw 1.6cqw 0;border:.6cqw solid currentColor}
+.tile{position:absolute;border-radius:2.6cqw;padding:3cqw;display:flex;flex-direction:column;justify-content:space-between}
+.tile .s{opacity:.85}.tile b{font:900 7.4cqw/1 var(--font-archivo);letter-spacing:-.02em;white-space:nowrap}
+#start,.cta{font:900 5.6cqw/1 var(--font-archivo);border:0;border-radius:99px;padding:4cqw 8cqw;cursor:pointer}
+#cover{position:absolute;inset:0;z-index:8;display:grid;place-items:center;align-content:center;gap:5cqw;background:#111;color:#fff;text-align:center;padding:8cqw}
+#cover h1{font:900 9.4cqw/1.02 var(--font-archivo);margin:0;letter-spacing:-.03em}#cover p{font:600 4cqw/1.4 var(--font-archivo);margin:0;opacity:.75}
+.acts{display:flex;gap:2cqw;justify-content:center;flex-wrap:wrap;margin-top:3cqw}.acts .cta{font-size:4cqw;padding:3cqw 4.6cqw}
+.mine{display:inline-block;margin-top:7cqw;font:800 4.4cqw/1.2 var(--font-archivo);color:inherit}.build{display:block;margin-top:3.5cqw;font-size:3.4cqw;font-weight:600}
+#start{background:#d4ff3a;color:#111}
+.hero{flex-direction:column;justify-content:center;gap:0;font-size:16cqw}.heroemo{font-size:3em;line-height:1.05;height:auto}img.heroemo{height:1em}
+
+/* last card, Spotify-summary layout */
+.sq{position:absolute;left:25cqw;width:50cqw;top:9.5%;aspect-ratio:1;background:radial-gradient(circle at 50% 62%,#ff8fc8 34%,transparent 34.3%),#d4ff3a;box-shadow:0 2cqw 5cqw rgb(0 0 0/.25)}
+.sqcols{position:absolute;left:10cqw;right:6cqw;top:42.5%;display:grid;grid-template-columns:1fr 1fr;gap:4cqw}
+.sqcols h3,.sqst h3{font:700 3.4cqw/1.2 var(--font-archivo);opacity:.8;margin:0 0 2cqw}
+.sqli{display:flex;gap:2cqw;align-items:baseline;font:800 4.2cqw/1.5 var(--font-archivo);min-width:0}.sqli i{font-style:normal;opacity:.6;width:2.6cqw;flex:none}
+.sqli b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sqli img.heroemo,.sqli img{height:1.1em;vertical-align:-.2em}
+.sqst{position:absolute;left:10cqw;right:6cqw;top:67.5%;display:grid;grid-template-columns:1fr 1fr;gap:4cqw}.sqst b{display:block;font:900 9cqw/1 var(--font-archivo);letter-spacing:-.04em;color:#d4ff3a;white-space:nowrap}

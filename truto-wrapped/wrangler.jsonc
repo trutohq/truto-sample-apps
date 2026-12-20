@@ -1,0 +1,22 @@
+{
+  // Cloudflare Worker for Truto Wrapped: static pages from Vite, the API from src/worker.ts. Secrets: `wrangler secret put TRUTO_API_TOKEN`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "truto-wrapped",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The worker also serves / and /w, to put this site's own address in the link-preview tags.
+  "assets": { "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/mcp", "/", "/w"] },
+  // Each Wrapped's record, in its own Durable Object (src/lib/teamstore.ts).
+  "durable_objects": { "bindings": [{ "name": "TEAMS", "class_name": "TeamStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamStore"] }],
+  // Builds run here, outside any request. A big team's year is a lot of JSON to read, so they get the longest CPU time.
+  "workflows": [{ "name": "truto-wrapped-build", "binding": "BUILD", "class_name": "BuildWorkflow" }],
+  // Calls a minute from one address. Higher for MCP: everyone on claude.ai arrives from the same few addresses.
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "5191", "simple": { "limit": 200, "period": 60 } }, { "name": "MCP_LIMIT", "namespace_id": "5192", "simple": { "limit": 1000, "period": 60 } }, { "name": "CREATE_LIMIT", "namespace_id": "5193", "simple": { "limit": 10, "period": 60 } }],
+  "limits": { "cpu_ms": 300000 },
+  "triggers": { "crons": ["7 * * * *"] },
+  // Your own copy: put the id from `wrangler kv namespace create WRAPPED` here, and your own address in routes.
+  "kv_namespaces": [{ "binding": "WRAPPED", "id": "11efe826812d4d1fb0ffd31c5fb16ecf" }],
+  "routes": [{ "pattern": "wrapped.builtwithtruto.dev", "custom_domain": true }]
+}

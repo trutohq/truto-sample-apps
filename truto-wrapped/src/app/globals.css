@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* The setup pages borrow the story's colours: solid fields, black type, no grey panels. */
+@theme {
+  --color-bg: #f1eeff; --color-panel: #ffffff; --color-line: #cfc7ee; --color-ink: #121212; --color-mute: #514b6b;
+  --color-lime: #d4ff3a; --color-cobalt: #2c46ff; --color-tomato: #ff5b39; --color-pink: #ff8fd0; --color-sun: #ffd84a;
+  --color-teal: #00c2a8; --color-lilac: #b9a7ff; --color-alert: #b3260b;
+  --font-archivo: 'Archivo Variable';
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
+}
+:root { color-scheme: light; }
+body { background: var(--color-bg); color: var(--color-ink); }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+.on-dark :focus-visible { outline-color: var(--color-lime); }
+button { cursor: pointer; }
+h1, h2, h3 { text-wrap: balance; }
+/* Start page: the whole page takes its colours from the story card that is playing. */
+.hero { background: var(--page); color: var(--fg); transition: background-color .6s, color .6s; }
+.hero :focus-visible { outline-color: var(--fg); }
+.phone { container-type: inline-size; }
+.phone .card { font-size: 4.6cqw; }
+.bar { transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) {
+  .bar.now { animation: fill 4s linear both; }
+  .paused .bar.now { animation-play-state: paused; }
+  .card { animation: wipe .55s cubic-bezier(.7, 0, .2, 1) both; }
+  .card .up { animation: up .5s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: calc(.25s + var(--i, 0) * .12s); }
+  .card .grow { transform-origin: bottom; animation: grow .6s cubic-bezier(.2, .9, .3, 1.15) both; animation-delay: calc(.35s + var(--i, 0) * .025s); }
+  @keyframes fill { from { transform: scaleX(0); } }
+  @keyframes wipe { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+  @keyframes up { from { opacity: 0; transform: translateY(2.2em); } }
+  @keyframes grow { from { transform: scaleY(0); } }
+}
+h2, h3 { word-spacing: .08em; }

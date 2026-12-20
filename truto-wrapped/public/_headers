@@ -1,0 +1,4 @@
+# Private manage links carry their key in ?t=: never send the address to other sites.
+/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
