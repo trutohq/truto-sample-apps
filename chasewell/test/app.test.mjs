@@ -1088,3 +1088,16 @@ describe('the API token stays on the server', () => {
     assert.ok(!JSON.stringify((await post('/api/link-token')).body).includes(VALID_TOKEN))
   })
 })
+
+describe('changes from other sites', () => {
+  test('a write from another site\'s page is refused; the app\'s own page and curl go on', async () => {
+    const mcp = (origin) => app.request('/api/mcp', { method: 'POST', headers: { ...LOCAL, ...(origin ? { Origin: origin } : {}) } }).then(json)
+    const foreign = await mcp('https://evil.example')
+    assert.equal(foreign.status, 403)
+    assert.equal(foreign.body.code, 'foreign_origin')
+    assert.equal((await mcp('null')).status, 403)
+    assert.equal(callsTo('POST', `/integrated-account/${HUBSPOT_ACCOUNT_ID}/mcp`).length, 0)
+    assert.equal((await mcp('http://127.0.0.1:3000')).status, 200)
+    assert.equal((await mcp()).status, 200)
+  })
+})

@@ -157,7 +157,8 @@ test('a call with no answer within the time limit fails once, even a read, and i
   // Never answers; ends only when the client's signal gives up.
   const hanging = (url, init) => {
     calls++
-    return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+    // The timer keeps Node's event loop alive: AbortSignal.timeout's own timer does not, so the runner would cancel the test.
+    return new Promise((_, reject) => { const alive = setTimeout(() => {}, 60_000); init.signal.addEventListener('abort', () => { clearTimeout(alive); reject(init.signal.reason) }) })
   }
   const waits = []
   const slow = createTrutoClient({ token: 't', apiUrl: 'https://api.example', fetchImpl: hanging, sleep: async (ms) => waits.push(ms), timeoutMs: 200 })

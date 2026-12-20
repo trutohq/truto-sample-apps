@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import { toast } from 'sonner'
 import { KeyRound, Loader2, MessageSquareText, PlugZap, ShieldCheck, Sparkles, Trash2 } from 'lucide-react'
+import { SIGNUP_URL } from '@/components/brand'
 import { CopyButton } from '@/components/copy-button'
 import { PageHeader } from '@/components/shell'
 import { EmptyState } from '@/components/states'
@@ -123,6 +124,15 @@ export function Agent() {
                       Each link is shown once. <span className="text-muted-foreground">Expires on {formatDate(result.expiresAt)}.</span>
                     </span>
                   </p>
+                  {accounts.data?.workspace.demo && (
+                    <p data-testid="sample-links" className="mt-3 rounded-md border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
+                      <span className="font-medium text-foreground">Sample links</span> from the demo: they don't connect to anything.{' '}
+                      <a href={SIGNUP_URL} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+                        Sign up free
+                      </a>{' '}
+                      to make real ones.
+                    </p>
+                  )}
                   <Tabs defaultValue="claude" className="mt-4">
                     <TabsList>
                       <TabsTrigger value="claude">Claude Code</TabsTrigger>
