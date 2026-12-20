@@ -104,15 +104,21 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         try {
           const who = me.username, span = `${year}-01-01..${year}-12-31`, byUrl = new Map();
           // GitHub search stops at 1,000 results per query, so a busier year is searched month by month.
-          // shortcut: a single month past 1,000 is still cut short; split by week if anyone gets there.
+          // A month still at 1,000 is left as is (splitting further costs minutes of search limit); the count then says "1,000+".
+          let capped = false;
           const find = async (q: string, field: string, last = '') => {
             const r = await truto.search('search-issues', id, `${q} ${field}:${last ? `>=${year}-01-01` : span}`);
             if (r.length < 1000) return r;
             const out: any[] = [], day = (m: number, d: number) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
-            for (let m = 0; m < 12; m++) out.push(...await truto.search('search-issues', id, `${q} ${field}:${m === 11 && last ? `>=${day(11, 1)}` : `${day(m, 1)}..${day(m + 1, 0)}`}`));
+            for (let m = 0; m < 12; m++) {
+              const r = await truto.search('search-issues', id, `${q} ${field}:${m === 11 && last ? `>=${day(11, 1)}` : `${day(m, 1)}..${day(m + 1, 0)}`}`);
+              if (r.length >= 1000) capped = true;
+              out.push(...r);
+            }
             return out;
           };
           for (const f of ['created', 'merged']) for (const it of await find(`is:pr author:${who}`, f)) byUrl.set(it.html_url || it.id, it);
+          data.prsCapped = capped;
           // Repo names go on a shareable card, so only public repos are named.
           const pub = new Set();
           for (const f of ['created', 'merged']) for (const it of await find(`is:pr is:public author:${who}`, f)) pub.add(it.html_url || it.id);

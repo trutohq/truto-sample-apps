@@ -223,6 +223,19 @@ test('a year past GitHub search\'s 1,000 cap is searched month by month', async 
   assert.ok(qs.some(q => q.includes('reviewed-by:nitan') && q.includes('updated:>=2026-01-01')));
 });
 
+test('a month still at the 1,000 cap makes the closed count "at least"', async () => {
+  const t = mockTruto({ year: 2026 });
+  const pr = (n, m) => ({ html_url: `u${n}`, number: n, created_at: `2026-${String(m).padStart(2, '0')}-02T10:00:00Z`, pull_request: { merged_at: `2026-${String(m).padStart(2, '0')}-03T10:00:00Z` } });
+  const run = cap => { t.search = async (res, id, q) => {
+    if (q.includes('is:public') || q.includes('reviewed-by')) return [];
+    if (q.includes('2026-01-01..2026-12-31')) return Array.from({ length: 1000 }, (_, i) => pr(i, 1));
+    const m = Number(q.match(/:2026-(\d\d)-01/)[1]);
+    return Array.from({ length: m === 3 && cap ? 1000 : 10 }, (_, i) => pr(m * 10000 + i, m));
+  }; return collect(t, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] }); };
+  assert.equal((await run(true)).closed.more, true);
+  assert.equal((await run(false)).closed.more, undefined);
+});
+
 test('recordings drop message text, titles and bodies', async () => {
   const { strip } = await import('../src/lib/replay.ts');
   assert.deepEqual(strip([{ id: 1, text: 'secret', title: 't', remote_data: { body: 'b', reactions: [{ name: 'fire', count: 2 }] } }]),
