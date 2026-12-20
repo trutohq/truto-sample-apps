@@ -241,7 +241,8 @@ const stats=()=>[D.closed?[P?'Closed':'Closed together',fmt(D.closed.total)+(D.c
 const utm=(u,content)=>{const x=new URL(u);x.search=new URLSearchParams({utm_source:'truto_wrapped',utm_medium:D.personal?'personal':'team',utm_campaign:'truto_wrapped',utm_content:content}).toString();return x.href};
 const shareUrl=()=>{const x=new URL(utm(location.origin+location.pathname,'share_link'));if(share)x.searchParams.set('s',share);return x.href};
 function flash(b,t){const o=b.textContent;b.textContent=t;setTimeout(()=>b.textContent=o,1600)}
-async function shareLink(b){track('piece_share');const url=shareUrl();try{if(navigator.share){await navigator.share({title:document.title,text:D.genre?`${P?'I\'m':'We\'re'} ${D.genre}. Which one are you?`:undefined,url});return}await navigator.clipboard.writeText(url);flash(b,'Link copied')}catch(e){if(e.name!=='AbortError')flash(b,'Could not share')}}
+async function shareLink(b){track('piece_share');const url=shareUrl();try{if(navigator.share)try{await navigator.share({title:document.title,text:D.genre?`${P?'I\'m':'We\'re'} ${D.genre}. Which one are you?`:undefined,url});return}catch(e){if(e.name==='AbortError')return} // a refused share sheet falls back to copying
+await navigator.clipboard.writeText(url);flash(b,'Link copied')}catch(e){flash(b,'Could not share')}}
 // The summary as a 1080x1920 PNG, drawn straight on a canvas (fonts are already loaded by the page).
 async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=1080,H=1920,u=W/100,cv=Object.assign(document.createElement('canvas'),{width:W,height:H}),g=cv.getContext('2d');
  const fit=(t,w,px,wt)=>{do g.font=`${wt} ${px}px ${AR}`;while(g.measureText(t).width>w&&(px-=2)>16)};
