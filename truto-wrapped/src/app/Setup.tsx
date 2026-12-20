@@ -104,7 +104,7 @@ export default function Setup() {
       <p className="mb-8 mt-4 max-w-[58ch] text-[17px] leading-normal text-mute">{me ? 'Connect what you work in. Only your own activity is counted.' : 'Connect what your team works in.'} You sign in on Truto&apos;s screen, never here. Save this page&apos;s link to come back.</p>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
         {/* Two columns that grow on their own: opening the Slack channel list must not stretch the tile next to it. */}
-        <div className="grid items-start gap-5 sm:grid-cols-2">{[[SLOTS[0], SLOTS[2]], [SLOTS[1], SLOTS[3]]].map((col, i) => <div key={i} className="grid gap-5">
+        <div className="grid items-start gap-5 sm:grid-cols-2">{[[SLOTS[0], SLOTS[2]], [SLOTS[1], ...(me ? [SLOTS[3]] : [])]].map((col, i) => <div key={i} className="grid gap-5">
           {col.map(s => {
             const acc = T.accounts.find(a => a.slot === s.k);
             const sel = pick[s.k] || T.wants.find(w => s.tools.some(t => t.id === w)) || s.tools[0].id; // what they told Claude they use
@@ -136,7 +136,7 @@ export default function Setup() {
 
         {/* The Wrapped itself, taking shape: one bar per tool, like the story's progress bars. */}
         <aside aria-label="Your Wrapped" className="on-dark relative flex min-h-[540px] flex-col overflow-hidden rounded-[28px] bg-ink p-6 text-white lg:sticky lg:top-5">
-          <div className="flex gap-1.5" role="img" aria-label={`${liveAccounts.length} of 4 tools connected`}>{SLOTS.map(s => <i key={s.k} className={`h-1.5 flex-1 rounded-full ${done || T.accounts.some(a => a.slot === s.k && a.id) ? 'bg-lime' : 'bg-white/25'}`} />)}</div>
+          <div className="flex gap-1.5" role="img" aria-label={`${liveAccounts.length} of ${me ? 4 : 3} tools connected`}>{SLOTS.filter(s => me || s.k !== 'calendar').map(s => <i key={s.k} className={`h-1.5 flex-1 rounded-full ${done || T.accounts.some(a => a.slot === s.k && a.id) ? 'bg-lime' : 'bg-white/25'}`} />)}</div>
           <h2 className="mt-6 text-[34px] font-black leading-none tracking-[-.035em]">{done ? 'Your Wrapped is ready' : running ? 'Building…' : `${T.year} Wrapped`}</h2>
           <p role="status" className="mt-3 text-[15px] font-medium leading-snug text-white/80">{status}</p>
           {Object.keys(counts).length > 0 && <dl className="mt-5 grid gap-1">{Object.entries(counts).map(([k, n]) =>

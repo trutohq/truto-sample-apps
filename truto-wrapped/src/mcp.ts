@@ -15,7 +15,7 @@ import { TOOLS, toolFor } from './lib/tools.ts';
 const WAIT = 'call get_wrapped with wait: true, which answers as soon as something changes (waited says whether anything did). Repeat it while nothing changed, without commenting on each, except a one-line note every 5 calls on what you are still waiting for; after 20, let the person say when.';
 // People answer by clicking where the app can show choices; only an app without that asks in text.
 const CLICK = 'Ask with a tool that shows clickable choices if you have one (AskUserQuestion in Claude Code, or a similar one), all questions on one card. Without such a tool, ask them in one short message. Ask nothing else, and leave out what they already told you, except where a question says to ask anyway.';
-const FIRST = `Say in one line what they get: an animated story of their year at work to play and share, in about two minutes, made by counting things and never from what they wrote. Then ask these together. 1. "Code and chat": GitHub, GitLab, Bitbucket, Slack (they can pick several, but one code tool). 2. "Tickets": Jira, Linear, Asana, None; say in the question that they can type ClickUp, monday.com, Shortcut or Wrike. 3. "Calendar": Google Calendar, Outlook, None. 4. "Whose year": Just me, My team; ask this even if they said "my Wrapped". ${CLICK}`;
+const FIRST = `Say in one line what they get: an animated story of their year at work to play and share, in about two minutes, made by counting things and never from what they wrote. Then ask these together. 1. "Code and chat": GitHub, GitLab, Bitbucket, Slack (they can pick several, but one code tool). 2. "Tickets": Jira, Linear, Asana, None; say in the question that they can type ClickUp, monday.com, Shortcut or Wrike. 3. "Calendar" (only counted for Just me): Google Calendar, Outlook, None. 4. "Whose year": Just me, My team; ask this even if they said "my Wrapped". ${CLICK}`;
 
 type Deps = { store: W.Store; truto: W.Truto; origin: string; photos?: boolean; canCreate?(): Promise<boolean>; queue(id: string): Promise<W.Team> };
 
@@ -109,6 +109,7 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
     if (!W.isZone(a.timezone)) throw new W.HttpError(400, `${a.timezone} is not a time zone. Use a name such as Europe/London.`);
     const slots = a.tools.map(x => toolFor(x)!.slot);
     if (new Set(slots).size < slots.length) throw new W.HttpError(400, 'Name each tool once, with at most one code tool, one ticket tool and one calendar.');
+    if (a.kind === 'team' && slots.includes('calendar')) throw new W.HttpError(400, "Leave the calendar out: a team Wrapped would show one person's meetings as the team's. It's only for Just me.");
     // Their own photo is used unless they say no. Teammates' photos need a yes first (build_wrapped).
     if (canCreate && !(await canCreate())) throw new W.HttpError(429, 'Too many new Wrapped stories from here. Wait a minute and try again.');
     return answer(summary(await W.create(store, { kind: a.kind, tz: a.timezone, wants: a.tools, usePhoto: photos && a.kind === 'me' }), origin, [], photos));

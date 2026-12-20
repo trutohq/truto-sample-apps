@@ -54,7 +54,7 @@ test('slack channels and reactions, never text', () => {
 
 test('meetings: solo blocks, cancellations and duplicates are skipped', () => {
   const ev = (s, mins, extra = {}) => ({ id: s + mins, start_time: s, end_time: new Date(+new Date(s) + mins * 6e4).toISOString(), attendees: [1, 1], ...extra });
-  const r = aggregate({ year: 2026, tz: 'UTC', events: [
+  const r = aggregate({ year: 2026, tz: 'UTC', personal: true, events: [
     ev('2026-01-05T10:00:00Z', 30), ev('2026-01-05T11:00:00Z', 90),
     ev('2026-01-05T13:00:00Z', 60, { attendees: [1] }), ev('2026-01-05T14:00:00Z', 60, { status: 'cancelled' }),
     ev('2026-01-06T10:00:00Z', 30, { identifiers: { ical_uid: 'x' } }), ev('2026-01-06T10:00:00Z', 30, { id: 'other', identifiers: { ical_uid: 'x' } }),
@@ -86,7 +86,8 @@ test('collect runs end to end against the mock and keeps no raw text', async () 
     accounts: [{ id: 'a', slot: 'code', integration: 'github' }, { id: 'b', slot: 'tickets', integration: 'jira' }, { id: 'c', slot: 'chat', integration: 'slack' }, { id: 'd', slot: 'calendar', integration: 'googlecalendar' }] };
   const seen = {};
   const r = await collect(mockTruto({ year: 2026 }), team, (k, n) => { seen[k] = n; });
-  for (const k of ['closed', 'peak', 'longestPr', 'reviewer', 'reactions', 'channels', 'meetings', 'genre']) assert.ok(r[k], `missing ${k}`);
+  for (const k of ['closed', 'peak', 'longestPr', 'reviewer', 'reactions', 'channels', 'genre']) assert.ok(r[k], `missing ${k}`);
+  assert.equal(r.meetings, undefined, "a team gets no calendar card: it would be one person's meetings");
   assert.equal(r.channels[0][0], '#truto-alerts');
   assert.ok(seen['Pull requests'] > 0 && seen['Slack messages'] > 0);
   assert.ok(!JSON.stringify(r).includes('body'));

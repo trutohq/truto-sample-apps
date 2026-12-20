@@ -45,7 +45,7 @@ export default function Connect() {
   if (missing) return <Page><h1 className={H1}>This link doesn&apos;t work</h1><p className={SUB}>{missing}. Ask Claude to start a new Wrapped.</p></Page>;
   if (!T) return <Page><p className="text-mute">Loading…</p></Page>;
   const all = wanted(T), count = all.filter(t => has(T, t)).length, done = !tool && live(T).length > 0;
-  const more = TOOLS.filter(t => !has(T, t) && !all.some(w => w.slot === t.slot));
+  const more = TOOLS.filter(t => !has(T, t) && !all.some(w => w.slot === t.slot) && (T.kind === 'me' || t.slot !== 'calendar'));
   return (
     <Page>
       {all.length > 1 && <div role="img" aria-label={`${count} of ${all.length} connected`} className="flex gap-1.5">{all.map(t => <i key={t.id} className={`h-2 flex-1 rounded-full ${has(T, t) ? 'bg-ink' : 'bg-line'}`} />)}</div>}

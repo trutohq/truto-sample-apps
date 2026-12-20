@@ -105,6 +105,17 @@ test('the connect key only connects: not the admin key, sees no admin data, and 
   await assert.rejects(W.connectTeam(store, t.connect), e => e.status === 410);
 });
 
+test("a team Wrapped takes no calendar: the connection is deleted at once", async () => {
+  const W = await import('../src/lib/teams.ts'), m = new Map(), deleted: string[] = [];
+  const store = { get: async k => structuredClone(m.get(k) ?? null), put: async (k, v) => void m.set(k, structuredClone(v)), delete: async k => void m.delete(k) };
+  const t = await W.create(store, { kind: 'team', name: 'Crew', wants: ['github', 'googlecalendar'] });
+  assert.deepEqual(t.wants, ['github']);
+  const truto = { account: async () => ({ tenant_id: W.tenant(t), integration: 'googlecalendar', status: 'active' }), deleteAccount: async (id: string) => void deleted.push(id) } as any;
+  await assert.rejects(W.addAccount(store, truto, t.id, 'cal.1'), /only goes in a personal Wrapped/);
+  assert.deepEqual(deleted, ['cal.1']);
+  assert.equal((await W.load(store, t.id)).accounts.length, 0);
+});
+
 test('edits that land at once all count, and only one build starts', async () => {
   const W = await import('../src/lib/teams.ts');
   // A store like the Durable Object: a write fails if someone wrote since it was read. Each call yields, so the calls interleave.
@@ -114,7 +125,7 @@ test('edits that land at once all count, and only one build starts', async () =>
     read: async k => { await tick(); return { value: structuredClone(m.get(k) ?? null), version: n.get(k) || 0 }; },
     putIf: async (k, v, ver) => { await tick(); if ((n.get(k) || 0) !== ver) return false; m.set(k, structuredClone(v)); n.set(k, ver + 1); return true; },
   };
-  const t = await W.create(store, { kind: 'team', name: 'Crew' });
+  const t = await W.create(store, { kind: 'me', name: 'Crew' });
   await Promise.all(['a', 'b', 'c', 'd'].map(x => W.patch(store, t.id, { channels: [] }).then(() => W.patch(store, t.id, { hidden: [x] }))));
   await Promise.all(['github', 'slack', 'jira', 'googlecalendar'].map((integration, i) =>
     W.addAccount(store, { account: async () => ({ tenant_id: W.tenant(t), integration }), deleteAccount: async () => {} } as any, t.id, 'acc' + i)));

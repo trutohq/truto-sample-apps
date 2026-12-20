@@ -35,6 +35,8 @@ test('with photos off, no tool or parameter mentions photos', async () => {
 
 test('the setup page knows which tools were picked in Claude', async () => {
   const store = mem();
-  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['gitlab', 'linear', 'outlookcalendar'], timezone: 'UTC' });
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['gitlab', 'linear', 'outlookcalendar'], timezone: 'UTC' });
   assert.deepEqual(W.view(await W.load(store, wrapped_id)).wants, ['gitlab', 'linear', 'outlookcalendar']);
+  // A team's calendar would be one person's meetings shown as the team's.
+  assert.match(await call(store, 'start_wrapped', { kind: 'team', tools: ['gitlab', 'outlookcalendar'], timezone: 'UTC' }), /Leave the calendar out/);
 });

@@ -67,7 +67,7 @@ export async function load(store: Store, id: string): Promise<Team> {
 }
 async function hydrate(store: Store, id: string, t: any): Promise<Team> {
   if (!t) throw new HttpError(404, 'No such Wrapped. It may have been deleted: start a new one.');
-  if (t.cards?.meetings && !t.cards.meetings.hours) delete t.cards.meetings; // stories built before a 0 h total stopped making a card
+  if (t.cards?.meetings && (!t.cards.meetings.hours || t.kind !== 'me')) delete t.cards.meetings; // stories built before 0 h totals and team calendars stopped making a card
   if (building(t)) {
     const p = await store.get(`progress:${id}`), started = +new Date(t.build.started), heard = p?.at >= started;
     if (heard) t.build.counts = p.counts;
@@ -122,12 +122,14 @@ export function publicCards(t: Team, photos = true) {
 // Asked of the formatter, not of Intl.supportedValuesOf: that list has only one name per zone (Asia/Calcutta, not Asia/Kolkata).
 export const isZone = (tz: unknown): tz is string => { try { return typeof tz === 'string' && !!new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { return false; } };
 
+// A calendar is one person's: in a team Wrapped it would show their meetings as the whole team's, so teams don't get one.
+const offered = (kind: string) => (id: string) => !!toolFor(id) && (kind === 'me' || toolFor(id)!.slot !== 'calendar');
 export async function create(store: Store, b: any) {
   const tz = isZone(b.tz) ? b.tz : 'UTC';
   const kind = b.kind === 'me' ? 'me' : 'team';
   const t: Team = { id: newId(), share: newId(), connect: newId(), created: new Date().toISOString(), kind, name: str(b.name, 40) || (kind === 'me' ? 'Me' : 'Our team'), tz, year: wrappedYear(),
     accounts: [], channels: [], build: null, cards: null, hidden: [], consent: false, reviewerName: '', look: cleanLook(b.look) || undefined,
-    ...(b.usePhoto === true && { usePhoto: true }), ...(Array.isArray(b.wants) && { wants: b.wants.filter(toolFor).slice(0, 4) }) };
+    ...(b.usePhoto === true && { usePhoto: true }), ...(Array.isArray(b.wants) && { wants: b.wants.filter(offered(kind)).slice(0, 4) }) };
   await store.put(`team:${t.id}`, t);
   await store.put(`share:${t.share}`, t.id);
   await store.put(`connect:${t.connect}`, t.id, DAY / 1000 + 3600);
@@ -139,7 +141,7 @@ export const patch = (store: Store, id: string, b: any) => update(store, id, t =
   if ('consent' in b) t.consent = !!b.consent;
   if ('reviewerName' in b) t.reviewerName = str(b.reviewerName, 40);
   if ('name' in b) t.name = str(b.name, 40) || t.name;
-  if (Array.isArray(b.wants)) t.wants = b.wants.filter(toolFor).slice(0, 4);
+  if (Array.isArray(b.wants)) t.wants = b.wants.filter(offered(t.kind)).slice(0, 4);
   if ('look' in b) t.look = cleanLook(b.look) || t.look;
   // Off unless they ask for it, and turning it off deletes the pixels.
   if ('usePhoto' in b) { t.usePhoto = b.usePhoto === true; t.draw = t.usePhoto && b.draw === true; if ((!t.usePhoto || t.draw) && t.cards) { delete t.cards.avatar; delete t.cards.faces; } }
@@ -167,6 +169,7 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
   // Ours but unusable, or replacing an earlier sign-in in the same slot: delete the connection we drop, so no token is left behind in Truto.
   const drop = (gone: string) => truto.deleteAccount(gone).catch((e: any) => { if (e.status !== 404) console.error('could not delete a dropped connection:', e.status); });
   if (!slot) { await drop(iaid); throw new HttpError(400, `${integration || 'This tool'} is not supported yet`); }
+  if (slot === 'calendar' && was.kind !== 'me') { await drop(iaid); throw new HttpError(400, "A calendar only goes in a personal Wrapped: in a team one it would show one person's meetings as the team's."); }
   if (building(was)) throw new HttpError(409, 'Wait for the build to finish first');
   // A sign-in that couldn't finish is no use: remove it now, so no unused connection is left behind.
   if (['post_install_error', 'validation_error', 'needs_reauth'].includes(acc.status)) { await drop(iaid); throw new HttpError(400, `Signing in to ${TOOL[integration] || integration} didn't finish. Try connecting again.`); }
