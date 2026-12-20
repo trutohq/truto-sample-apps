@@ -1,0 +1,7 @@
+data/
+node_modules/
+.env
+dist/
+.wrangler/
+.dev.vars
+*.tsbuildinfo

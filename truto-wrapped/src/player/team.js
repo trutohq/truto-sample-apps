@@ -1,0 +1,21 @@
+// ---------- the Truto team, in join order (looks from the bonfire's TEAM) ----------
+export const TEAM=[
+ {n:'Nachi',hair:['quiff','#3a2416'],top:['sweat','#2a3a55','#e3b341']},
+ {n:'Roopi',hair:['swept','#17151c'],beard:'full',mo:'handle',top:['tee','#1d1e25'],chain:1},
+ {n:'Uday',hair:['messy','#3a2a22'],glasses:'round',mo:'thin',top:['flannel','#b33a3a','#f1ede4','#2b3558']},
+ {n:'Bhavani',hair:['longWavy','#3b2a25'],top:['yoke','#27335a','#e9e6f2'],bindi:1,ear:'stud'},
+ {n:'Yuvraj',hair:['messy','#16151b'],top:['blazer','#1c1d24','#f1ede4']},
+ {n:'Raaj',hair:['short','#17151c'],beard:'short',top:['polo','#2f7de1']},
+ {n:'Sidharth',hair:['short','#1b1a20'],beard:'short',top:['vest','#2c2f2a','#f4f1e8'],legs:'#ece8dc'},
+ {n:'Abdul',hair:['pomp','#131218'],mo:'thin',top:['shirt','#1b1c22']},
+ {n:'Rishabh',hair:['pomp','#15141a'],mo:'thin',top:['shirt','#f4f2ee']},
+ {n:'Nidhi',hair:['longWavy','#241a1c'],ear:'drop',top:['floral','#f4f1ea']},
+ {n:'Pranasri',hair:['long','#1d1719'],top:['stripesH','#f2a6b8','#f7d9b0']},
+ {n:'Wahab',hair:['short','#15141a'],beard:'stubble',top:['blazer','#1f2c4d','#f6f4ef']},
+ {n:'Gautham',hair:['curly','#1a171c'],glasses:'rect',beard:'stubble',top:['stripesV','#7fa6dc','#f4f6fb']},
+ {n:'Nitan',hair:['swept','#1c1a20'],glasses:'clear',mo:'thin',beard:'stubble',top:['tee','#f3f1ec']},
+ {n:'Raina',hair:['bob','#1e1719'],ear:'hoop',neck:1,top:['crop','#e9dcc4'],legs:'#3a5a8c'},
+ {n:'Hansikha',hair:['longCurly','#1a1416'],neck:1,top:['tee','#1f5fd0']},
+ {n:'Satwik',hair:['curly','#1d1a1f'],glasses:'rect',top:['blazer','#1b1b20','#2a2a31']},
+ {n:'Advik',hair:['hat','#1a171c'],top:['kurta','#f1efe9','#cfd6e4'],legs:'#ece8dc'},
+].map((p,i)=>({...p,key:'t'+i}));

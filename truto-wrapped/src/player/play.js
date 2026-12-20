@@ -1,0 +1,301 @@
+// Truto Wrapped player, ported from the single-page version: play(D, share) runs the whole story inside #stage.
+// Every motion is a Web Animation (so pausing is document.getAnimations()); GSAP drives the card transition.
+import {sprite} from '@/engine/sprites.js';
+import {snd,sndInit,tone,noise,IN,music} from '@/engine/audio.js';
+import {icon,keys,toggleFullscreen,onFullscreen} from '@/engine/ui.js';
+import {faceLook,faceSprite,loadImage} from './avatar.js';
+import {TEAM} from './team.js';
+import {CREW,DEFAULT_LOOK,lookSprite} from '@/lib/look.ts';
+import gsap from 'gsap';
+import {WORDMARK} from '@/lib/logo.ts';
+import {TYPES} from '@/lib/types.ts';
+import {wear} from './outfits.js';
+import { track } from '@/lib/analytics.ts';
+let finished=false; // piece_finish once per visit
+
+export const SAMPLE={sample:1,team:'Truto',year:2026,tools:['GitHub','Jira','Slack','Google Calendar'],closed:{total:4812,perDay:13,prs:1690,tickets:3122,weekend:211},friday:{pct:31},
+ peak:{day:1,hour:5},longestPr:{number:42,days:214,opened:'2026-02-03',merged:'2026-09-05'},reopened:{key:'TRU-1337',times:7},reviewer:{name:'Nitan',count:412},
+ reactions:[['🙏',2114],['🔥',1380],['👀',902],['✅',811],['😂',640]],channels:[['#truto-alerts',9412],['#random',8950],['#pr-reviews',6104],['#general',4320],['#fitness-challenge',212]],
+ meetings:{hours:1960,quick:52},genre:'The 5 am Shipper'};
+
+export function play(D,share){
+// Truto Wrapped player: Spotify-Wrapped-style cards built from a team's real numbers (GET /api/wrapped/<share>), or the
+// labelled sample when there is no ?s= link. Cards whose data is missing are left out. Every motion is a Web Animation, so pausing is
+// document.getAnimations() and a card change cancels its layer's animations. Sprites and the band come from the shared engine.
+
+const $=id=>document.getElementById(id),stage=$('stage');
+
+// ---------- the numbers: a real team's, or the sample ----------
+
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS=['Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays','Sundays'];
+const hr=h=>h===0?'midnight':h===12?'noon':(h%12)+(h<12?' am':' pm');
+const dt=iso=>{const d=new Date(iso);return MON[d.getUTCMonth()]+' '+d.getUTCDate()};
+const plural=(n,w)=>n===1?w:w+'s';
+document.title=`${D.team} ${D.year} Wrapped by Truto`;
+$('ftl').textContent=D.team+' · '+D.year;$('ch').innerHTML='';$('ch').append(D.team,document.createElement('br'),D.year+' Wrapped');
+$('cp').textContent=D.sample?'The team\'s year, from code, tickets, Slack and calendars. Made-up numbers.':'Your year, from '+D.tools.join(', ')+'.';
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C={lime:'#d4ff3a',cobalt:'#2c46ff',tomato:'#ff5b39',pink:'#ff8fd0',sun:'#ffd84a',teal:'#00c2a8',lilac:'#b9a7ff',ink:'#121212',night:'#1b1f5e',cream:'#f4efe6',white:'#ffffff'};
+
+// The sample stars Truto's team. In anyone else's Wrapped the same parts are played by characters who are nobody in particular.
+// The team's own people, as pixel photos or as drawn looks, whoever made the Wrapped first. With them in it, nobody is made up.
+const REAL=(D.faces||[]).map((f,i)=>f.hair?lookSprite(f):{...faceLook(f,CREW[i%CREW.length]),key:'face'+i});
+const CAST=D.sample?TEAM:REAL.length?REAL:TEAM.map((p,i)=>({...CREW[i],n:p.n})),HALF=Math.ceil(CAST.length/2),STARS=REAL.length?CAST.slice(0,4):CAST.slice(9,13);
+// The cards name their parts after Truto's team; real people take them in turn.
+const who=n=>REAL.length?REAL[TEAM.findIndex(p=>p.n===n)%REAL.length]:CAST.find(p=>p.n===n);
+// Personal Wrapped: the only sprite is the person themself, as they made it; nobody else walks on.
+// Their Slack photo, as pixels, is the head when they chose that.
+const LOOK=lookSprite(D.look||DEFAULT_LOOK),ME=D.face?faceLook(D.face,LOOK):LOOK;
+const P=!!D.personal,crew=ns=>P?[ME]:[...new Set(ns.map(who))].filter(Boolean),gang=l=>P?crew([]):l;
+const IMG=new Map();
+const pose=o=>({arm:'down',mouth:'smile',blink:0,side:0,hold:0,singed:0,ex:'',...o});
+const src=(p,o)=>{const q=pose(o),k=p.key+JSON.stringify(q);if(!IMG.has(k))IMG.set(k,wear(p.face?faceSprite(p,q):sprite(p,q),p.wear).toDataURL());return IMG.get(k)};
+
+// ---------- helpers: every one of them builds into the current layer ----------
+let layer,tickers=[],seed=1;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const EZ='cubic-bezier(.2,.8,.2,1)',POP='cubic-bezier(.34,1.56,.64,1)';
+const E=(tag,cls,txt,par=layer)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;par.append(e);return e};
+const NONE={cancel(){},set onfinish(f){}};
+const SP=.55,HOLD=.64,LOOP=.8; // pace: things arrive at 55% of their written time, cards stay for 64% (so the last line can be read), loops run at 80%
+function A(el,kf,o={}){if(reduce&&o.n===Infinity)return NONE;
+ return el.animate(kf,{duration:(reduce?1:(o.d??.6)*1000*(o.n===Infinity?LOOP:SP)),delay:reduce?0:(o.t??0)*1000*SP,easing:o.e||EZ,fill:o.f||'both',iterations:o.n??1,direction:o.dir||'normal'})}
+// run fn at t seconds into the card; pauses and cancels with everything else
+const at=(t,fn)=>{const a=A(E('i','dummy'),[{opacity:1},{opacity:1}],{t:0,d:Math.max(t,.001),e:'linear'});a.onfinish=fn};
+const box=(top,par=layer)=>{const d=E('div','txt',null,par);d.style.top=top+'%';return d};
+const up=(el,t,d=.7)=>A(el,[{opacity:0,transform:'translateY(40%)'},{opacity:1,transform:'none'}],{t,d});
+const pop=(el,t,d=.55)=>A(el,[{transform:'scale(0)'},{transform:'none'}],{t,d,e:POP});
+// a line of kinetic type: each word rises out of its own mask
+function words(text,cls,t,par=layer,st=.06){const d=E('div',cls,null,par);text.split(' ').forEach((w,k)=>{const o=E('span','w',null,d),i=E('span',null,w,o);d.append(' ');A(i,[{transform:'translateY(110%)'},{transform:'none'}],{t:t+k*st,d:.7})});return d}
+// an emoji from a reactions row [symbol, count, picture?]: custom Slack emoji are pictures, or their plain name if we have none
+function emo(r,par){if(!r[2])return E('span',/^:/.test(r[0])?'ename':null,label(r[0]),par);const im=E('img','emo',null,par);im.src=r[2];im.alt=label(r[0]);return im}
+const label=s=>s.replace(/^:|:$/g,'').replace(/[_-]+/g,' ');
+const fmt=n=>Math.round(n).toLocaleString('en-US'),short=n=>Math.round(n).toLocaleString('en-US',{notation:'compact',maximumSignificantDigits:2}),about=n=>'about '+short(n); // about: channels too big to count whole
+function count(el,to,t,d=1.6,f=fmt){const a=A(E('i','dummy'),[{opacity:1},{opacity:1}],{t,d,e:'cubic-bezier(.15,.75,.25,1)'});
+ tickers.push(()=>{el.textContent=f(to*(a.effect.getComputedTiming().progress??0))});a.onfinish=()=>{el.textContent=f(to);sfx.ding()}}
+function person(p,x,y,h,poses,o={}){if(P)h*=2; // alone on the card, so bigger
+ const d=E('div','spr',null,o.par||layer);d.style.cssText=`left:${x}%;top:${y}%;height:${h}cqw;width:${h*2/3}cqw;margin:-${h}cqw 0 0 -${h/3}cqw`;
+ // two poses take turns, and each hides while the other shows: a raised arm left underneath looks like a third hand
+ [].concat(poses).forEach((ps,k,l)=>{const im=E('img',null,null,d),a=k?0:1;im.src=src(p,ps);im.alt='';im.style.opacity=a;
+  if(l.length>1)A(im,[{opacity:a},{opacity:a,offset:.5},{opacity:1-a,offset:.5},{opacity:1-a}],{d:o.fps||.6,e:'linear',n:Infinity})});
+ if(o.label){const l=E('div','s',p.n,d);l.style.cssText='position:absolute;top:100%;left:50%;translate:-50% 0;white-space:nowrap;font-size:2.8cqw'}return d}
+// the team walking in from one side, bobbing as they go
+function walkIn(list,y,h,t,o={}){list.forEach((p,k)=>{const x=o.x0+(k+.5)*(o.w/list.length),d=person(p,x,y,h,[{ex:o.ex||'happy'},{ex:o.ex||'happy',blink:1}],{fps:1.6+k*.13,label:o.label});
+ A(d,[{translate:`${o.from??-110}cqw 0`},{translate:'0 0'}],{t:t+k*.12,d:1.1,e:'cubic-bezier(.25,.9,.3,1)'});
+ A(d,[{transform:'none'},{transform:'translateY(-6%)'},{transform:'none'}],{t:t+k*.12,d:.28,n:4,e:'ease-out'});
+ if(o.dance)A(d,[{transform:'none'},{transform:'translateY(-14%) rotate(-4deg)'},{transform:'none'},{transform:'translateY(-14%) rotate(4deg)'},{transform:'none'}],{t:o.dance+k*.07,d:.9,n:Infinity,e:'ease-in-out',f:'forwards'})})}
+// a pixel picture from a string map, cells popping in along the diagonal
+function shape(map,col,x,y,w,t,par=layer){const rows=map.trim().split('\n').map(r=>r.trim()),n=rows[0].length,g=E('div','shape',null,par);
+ g.style.cssText=`left:${x}%;top:${y}%;width:${w}cqw;margin-left:-${w/2}cqw;grid-template-columns:repeat(${n},1fr)`;
+ rows.forEach((r,yy)=>[...r].forEach((c,xx)=>{const q=E('i',null,null,g);if(c!=='.'){q.style.background=typeof col==='string'?col:col[c];q.style.boxShadow='0 0 0 .5px '+q.style.background;A(q,[{transform:'scale(0)'},{transform:'none'}],{t:t+(xx+yy)*.022,d:.32,e:POP})}}));return g}
+function confetti(t,cols,n=46){for(let k=0;k<n;k++){const q=E('i','conf'),s=1.2+rnd()*1.8;q.style.cssText=`left:${rnd()*100}%;width:${s}cqw;background:${cols[k%cols.length]}`;
+ A(q,[{transform:'translateY(-8cqh) rotate(0)'},{transform:`translateY(112cqh) rotate(${Math.round((rnd()*4-2)*360)}deg)`}],{t:t+rnd()*1.4,d:2.4+rnd()*1.8,e:'cubic-bezier(.3,.1,.6,1)'})}}
+// Wrapped's sliding colour bars: in from alternating sides, then a slow drift
+function bands(cols,t,y0,h){cols.forEach((c,k)=>{const b=E('div','band'),s=k%2?1:-1;b.style.cssText=`top:${y0+k*h}%;height:${h}%;background:${c}`;
+ A(b,[{transform:`translateX(${s*110}%)`,easing:EZ},{transform:`translateX(${s*4}%)`,offset:.12},{transform:`translateX(${-s*4}%)`}],{t:t+k*.09,d:7,e:'linear'})})}
+const bg=c=>{layer.style.background=c};
+// ---------- each card's own art: a pattern or texture behind the numbers, so no two cards share a look ----------
+// a full-bleed backdrop (any CSS background), slowly drifting or turning when asked
+function art(css,o={}){const d=E('div','art');d.style.cssText=css;layer.prepend(d);if(o.spin)A(d,[{rotate:'0deg'},{rotate:o.spin}],{d:o.d||30,e:'linear',n:Infinity});
+ if(o.drift)A(d,[{translate:'0 0'},{translate:o.drift}],{d:o.d||12,e:'linear',n:Infinity});if(o.t!=null)A(d,[{opacity:0},{opacity:1}],{t:o.t,d:.8});return d}
+// rows of repeated outlined type crossing the card, alternate rows running opposite ways
+function marquee(text,rows,o={}){const w=E('div','mq');w.style.cssText=`top:${o.top??0}%;rotate:${o.angle??-12}deg;opacity:${o.op??.22};--mc:${o.col||'var(--lfg)'}`;layer.prepend(w);
+ for(let k=0;k<rows;k++){const l=E('div','out',(text+' ').repeat(8),w);l.style.fontSize=(o.size||16)+'cqw';A(l,[{translate:k%2?'-50% 0':'0 0'},{translate:k%2?'0 0':'-50% 0'}],{d:o.d||26,e:'linear',n:Infinity})}return w}
+
+// ---------- sound: the engine's band, one loop and a drum roll ----------
+const sfx={ding:()=>{tone(1320,.16,{type:'square',v:.04});tone(1760,.26,{type:'square',v:.035,at:.07})},
+ whoosh:()=>noise(.5,{type:'bandpass',f:300,to:4200,v:.1,q:1.1}),thud:()=>{tone(110,.35,{type:'sine',to:40,v:.35});noise(.12,{f:900,v:.15})},
+ boop:()=>tone(520,.14,{type:'square',v:.05,to:390}),crash:()=>noise(1.4,{type:'highpass',f:3200,v:.16,a:.005})};
+const ROOT=[57,53,48,55],TRI=[[0,3,7],[0,4,7],[0,4,7],[0,4,7]];
+const TH={main:{bpm:()=>118,play(s,t,q){const st=s%16,b=Math.floor(s/16)%4,r=ROOT[b];
+  if(st%4===0)IN.kick(t,.85);if(st===4||st===12)IN.snare(t,.6);if(st%2)IN.hat(t,.6);
+  if([0,3,6,8,11,14].includes(st))IN.bass(t,r-24+(st===8?12:0),q*1.7,.12);
+  if(st%2===0)IN.pluck(t,r+TRI[b][(st/2)%3]+(st>=8?12:0),.03);if(st===0&&b===0)IN.crash(t,.35)}},
+ roll:{bpm:()=>118,play(s,t){IN.snare(t,.25+Math.min(s,40)/40*.75);if(s%4===0)IN.taiko(t,.45)}}};
+let want='main';
+function sndOn(v){if(v)sndInit();snd.on=!!(v&&snd.ctx);if(snd.ctx){if(snd.on)snd.ctx.resume();snd.master.gain.setTargetAtTime(snd.on&&!paused?snd.vol:0,snd.ctx.currentTime,.05)}
+ $('bSound').setAttribute('aria-pressed',String(snd.on));icon('bSound',snd.on?'sound':'mute','Sound','M')}
+
+// ---------- the cards ----------
+const MOON=`...#####.\n.#####...\n.####....\n####.....\n####.....\n####.....\n.####....\n.#####...\n...#####.`;
+const SPARK=`..#..\n#.#.#\n.###.\n#.#.#\n..#..`;
+const HEART=`.##...##.\n####.####\n#########\n#########\n.#######.\n..#####..\n...###...\n....#....`;
+const DISC=`...kkkkk...\n..kkkkkkk..\n.kkwggggkk.\nkkgkkkkkgkk\nkkgklllkgkk\nkkgkl.lkgkk\nkkgklllkgkk\nkkgkkkkkgkk\n.kkgggggkk.\n..kkkkkkk..\n...kkkkk...`;
+const dress=p=>({...p,key:p.key+D.genre,wear:D.genre});
+const CARDS=[
+// 0 cold open
+{bg:C.ink,fg:'#fff',dur:7,b(){marquee(D.year+' WRAPPED',6,{top:38,size:15,op:.14,angle:-14});bands([C.lime,C.cobalt,C.tomato,C.pink],.1,9,7.5);sfx.whoosh();
+ const big=E('div','big',String(D.year));big.style.cssText='position:absolute;left:0;right:0;top:44%;text-align:center;font-size:34cqw;color:#fff';
+ A(big,[{transform:'scale(2.4)',opacity:0},{transform:'none',opacity:1}],{t:.7,d:.8});at(.9,sfx.thud);
+ const b=box(P?63:62);words(D.team+',','k',1.3,b);words('this was your year.','h',1.6,b);
+ walkIn(gang(CAST.slice(0,HALF)),P?92:85,P?15:12,2.4,{x0:2,w:96});if(!P)walkIn(CAST.slice(HALF),94,13,3.1,{x0:2,w:96,from:110})}},
+// 1 the big number
+{need:'closed',bg:C.lime,fg:'#111',dur:7.5,b(){seed=11;art('background:radial-gradient(circle at 1.2cqw 1.2cqw,rgb(17 17 17/.16) .7cqw,transparent .8cqw) 0 0/4.8cqw 4.8cqw;-webkit-mask:linear-gradient(transparent 55%,#000);mask:linear-gradient(transparent 55%,#000)');
+ const strip=E('div','strip');const st=E('div','out',((!D.closed.tickets?'PULL REQUESTS':!D.closed.prs?'TICKETS':'TICKETS · PULL REQUESTS')+' · ').repeat(6),strip);A(strip,[{transform:'translateX(-110%)'},{transform:'none'}],{t:2.4,d:.7});A(st,[{translate:'0 0'},{translate:'-50% 0'}],{d:22,e:'linear',n:Infinity});
+ const L=fmt(D.closed.total).length,n=E('div','big vert','0');n.style.fontSize=Math.min(40,150/L)+'cqw';A(n,[{opacity:0,transform:'translateY(30%)'},{opacity:1,transform:'none'}],{t:.6,d:.5});count(n,D.closed.total,.7,1.9);
+ const b=box(14);b.style.right='38cqw';words(P?'This year you closed':'Together, this year you closed','h',.2,b);
+ words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2,b);const j=E('div','more',null,b);words(`That's ${D.closed.perDay} a day.`,'j',3.6,j)}},
+// 2 Friday night club
+{need:'friday',bg:C.night,fg:'#fff',dur:8,b(){seed=21;bg('linear-gradient(#070923,'+C.night+' 55%,#4a2a86)');art('background:radial-gradient(circle,#ffd84a .55cqw,transparent .65cqw) 0 0/3.2cqw 3.2cqw;-webkit-mask:linear-gradient(transparent 62%,#000 100%);mask:linear-gradient(transparent 62%,#000 100%);opacity:.5');
+ for(let k=0;k<22;k++){const q=E('i','conf');q.style.cssText=`left:${rnd()*100}%;top:${4+rnd()*36}%;width:${.6+rnd()*.8}cqw;background:#fff`;A(q,[{opacity:.15},{opacity:1}],{t:rnd()*2,d:.6+rnd(),n:Infinity,dir:'alternate',e:'ease-in-out'})}
+ const m=shape(MOON,'#fff4b8',80,11,16,.2);A(m,[{translate:'0 -30cqw'},{translate:'0 0'}],{t:0,d:1.4});
+ const ck=E('div','big','17:59');ck.style.cssText='position:absolute;left:7cqw;top:12%;font-size:13cqw;color:#ffd84a;padding:1.6cqw 3cqw;background:#0c0e33;border-radius:2cqw';up(ck,.3);
+ at(1.4,()=>{ck.textContent='18:00';sfx.boop()});at(2.1,()=>{ck.textContent='18:01';sfx.boop();A(ck,[{transform:'scale(1.15)'},{transform:'none'}],{d:.3,e:POP})});
+ const b=box(30);words('Friday nights','k',1,b);const n=E('div','big','0%',b);count(n,D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');
+ words('of Friday\'s work closed after 6 pm.','h',2.6,b);const j=E('div','more',null,b);words(D.friday.pct>=40?(P?'Weekend? You ship.':'Weekend? We ship.'):`The other ${100-D.friday.pct}% got home on time.`,'j',4,j);
+ crew(['Roopi','Nachi','Uday']).forEach((p,k)=>{const d=person(p,22+k*28,93,17,[{ex:'tired'},{ex:'tired',blink:1}],{fps:2.2+k*.3});up(d,.6+k*.15);
+  at(4.8+k*.25,()=>{const w=person(p,22+k*28,93,17,[{ex:'happy'},{ex:'happy',blink:1}],{fps:.3});d.remove();A(w,[{translate:'0 0'},{translate:'90cqw 0'}],{d:1.6,e:'ease-in'});A(w,[{transform:'none'},{transform:'translateY(-6%)'},{transform:'none'}],{d:.28,n:6})})})}},
+// 3 peak hour
+{need:'peak',bg:C.tomato,fg:'#111',dur:8,b(){seed=31;art('background:repeating-conic-gradient(from 0deg at 50% 118%,rgb(255 255 255/.13) 0 7.5deg,transparent 7.5deg 15deg)');const g=E('div','shape');g.style.cssText='left:9cqw;right:5cqw;top:15%;grid-template-columns:repeat(24,1fr);gap:.4cqw';
+ const pk=D.peak,v=(d,h)=>d===pk.day&&h===pk.hour?1:pk.grid?Math.min(.9,.04+pk.grid[d][h]*.86):(()=>{let x=h>=9&&h<=18?.35+.35*rnd():.04+.1*rnd();if(d>4)x*=.3;return x})();
+ let hot;for(let d=0;d<7;d++)for(let h=0;h<24;h++){const q=E('i',null,null,g),x=v(d,h);q.style.background=x===1?C.lime:`rgb(17 17 17/${x.toFixed(2)})`;q.style.borderRadius='.4cqw';
+  A(q,[{transform:'scale(0)'},{transform:'none'}],{t:.3+(d+h)*.03,d:.3,e:POP});if(x===1){hot=q;q.style.transformOrigin='100% 50%'}}
+ const dl=E('div','s');dl.style.cssText='position:absolute;left:5cqw;top:15%;display:grid;gap:.4cqw;font:700 2.6cqw/1 var(--font-archivo)';'MTWTFSS'.split('').forEach(c=>{const s=E('span',null,c,dl);s.style.height='3.2cqw'});
+ A(hot,[{transform:'none',boxShadow:'0 0 0 0 #111'},{transform:'scale(1.9)',boxShadow:'0 0 0 .5cqw #111'}],{t:2.8,d:.5,e:POP,f:'forwards'});at(2.8,sfx.ding);
+ const b=box(38);words('Your busiest hour','k',2.4,b);const n=E('div','big out',hr(pk.hour),b);n.style.fontSize=Math.min(28,140/hr(pk.hour).length)+'cqw';A(n,[{transform:'scale(.2)',opacity:0},{transform:'none',opacity:1}],{t:3.1,d:.6,e:POP});
+ words(DAYS[pk.day]+', mostly.','h',3.6,b);const j=E('div','more',null,b);words(pk.hour>=5&&pk.hour<8?'Right when the Claude usage limit resets.':pk.hour>=21||pk.hour<5?'Peak creativity. Or peak panic.':'Suspiciously normal hours.','j',4.6,j)}},
+// 4 the PR that would not die
+{need:'longestPr',bg:C.cobalt,fg:'#fff',dur:8.5,b(){art('background:linear-gradient(rgb(255 255 255/.22) .25cqw,transparent .25cqw) 0 0/100% 30cqw,linear-gradient(90deg,rgb(255 255 255/.22) .25cqw,transparent .25cqw) 0 0/30cqw 100%,linear-gradient(rgb(255 255 255/.08) .15cqw,transparent .15cqw) 0 0/100% 6cqw,linear-gradient(90deg,rgb(255 255 255/.08) .15cqw,transparent .15cqw) 0 0/6cqw 100%');const L=D.longestPr,m0=new Date(L.opened).getUTCMonth(),m1=new Date(L.merged).getUTCMonth()+12*(new Date(L.merged).getUTCFullYear()-new Date(L.opened).getUTCFullYear());const cd=E('div','card');cd.style.cssText='left:14cqw;right:14cqw;top:12%;height:18%;background:#fff;color:#111;padding:3.4cqw';up(cd,.2);
+ E('div','big','#'+L.number,cd).style.fontSize='11cqw';const mo=E('div','k','Opened '+dt(L.opened),cd);mo.style.marginTop='2cqw';
+ const ms=[];for(let k=m0+1;k<=m1;k++)ms.push(MON[k%12]);ms.slice(-7).forEach((m,k)=>at(1+k*.42,()=>{mo.textContent='Still open · '+m;sfx.boop()}));
+ A(cd,[{background:'#ffffff'},{background:'#e9dca8'}],{t:1,d:3,e:'linear'});
+ const th=E('i','conf',null,cd);th.style.cssText='left:78%;top:0;width:.4cqw;aspect-ratio:auto;height:0;background:#111';A(th,[{height:'0'},{height:'9cqw'}],{t:2.2,d:1.2});
+ const sp=E('i','conf',null,cd);sp.style.cssText='left:76.8%;width:2.8cqw;background:#111;border-radius:.6cqw';A(sp,[{top:'0'},{top:'9cqw'}],{t:2.2,d:1.2});
+ const st=E('div','stamp','MERGED');st.style.cssText+='left:44cqw;top:23.5%;color:'+C.lime+';background:'+C.cobalt;
+ A(st,[{transform:'scale(3) rotate(-8deg)',opacity:0},{transform:'rotate(-8deg)',opacity:1}],{t:4,d:.35,e:'cubic-bezier(.5,0,.75,0)'});at(4.3,()=>{mo.textContent='Merged '+dt(L.merged);sfx.thud();confetti(0,[C.lime,'#fff',C.pink],30)});
+ const b=box(37);words('The PR that would not die','k',.6,b);const n=E('div','big','0',b);n.style.fontSize='17cqw';count(n,L.days,1,3,v=>Math.round(v)+' days');
+ const j=E('div','more',null,b);const nsp=Math.floor(L.days/14);words(nsp>=2?`It outlived ${nsp} sprints.`:'Worth the wait.','j',5.4,j);
+ const U=crew(['Uday'])[0];if(U){const d=person(U,86,93,17,[{ex:'tired'},{ex:'tired',blink:1}]);up(d,.5);at(4.3,()=>{const h=person(U,86,93,17,[{arm:'both',mouth:'open',ex:'happy'},{arm:'down',mouth:'open',ex:'happy'}],{fps:.4});d.remove()})}}},
+// 5 the ticket that kept coming back
+{need:'reopened',bg:C.pink,fg:'#111',dur:8,b(){art('background:repeating-linear-gradient(-45deg,transparent 0 5cqw,rgb(255 255 255/.28) 5cqw 10cqw)',{drift:'14.14cqw 0',d:6});const R=D.reopened;['Open','Done'].forEach((c,k)=>{const l=E('div','k',c);l.style.cssText=`position:absolute;top:11%;left:${8+k*46}cqw;opacity:.7`;up(l,.1)});
+ const tk=E('div','card');tk.style.cssText='left:8cqw;width:38cqw;top:16%;height:15%;background:#fff;padding:3cqw;font:900 5.4cqw/1 var(--font-archivo);white-space:nowrap';tk.textContent=R.key;up(tk,.2);
+ const ct=E('div','big','');ct.style.cssText='position:absolute;right:7cqw;top:31%;font-size:12cqw';
+ const kf=[{transform:'none'}];for(let k=0;k<R.times;k++)kf.push({transform:'translateX(121%)',offset:(k+.45)/(R.times+.2)},{transform:'none',offset:(k+1)/(R.times+.2)});kf.push({transform:'translateX(121%)'});
+ A(tk,kf,{t:.7,d:4.6,e:'ease-in-out'});for(let k=0;k<R.times;k++)at(.7+4.6*(k+1)/(R.times+.2),()=>{ct.textContent='×'+(k+1);sfx.boop();A(ct,[{transform:'scale(1.4)'},{transform:'none'}],{d:.25,e:POP})});
+ const st=E('div','stamp','CLOSED. FOR REAL.');st.style.cssText+='left:20cqw;top:33%;font:900 5cqw/1 var(--font-archivo);color:#111';A(ct,[{opacity:1},{opacity:0}],{t:5.4,d:.3});A(st,[{transform:'scale(3) rotate(5deg)',opacity:0},{transform:'rotate(5deg)',opacity:1}],{t:5.5,d:.3,e:'cubic-bezier(.5,0,.75,0)'});at(5.8,sfx.thud);
+ const b=box(46);words('The ticket that kept coming back','k',.3,b);const n=E('div','big sticker',R.times+'×',b);pop(n,5.6);
+ const j=E('div','more',null,b);words('The SDETs send their regards.','j',6.4,j);crew(['Nidhi','Pranasri']).forEach((p,k)=>{const d=person(p,P?86:72+k*15,95,P?10:15,[{arm:'out',ex:'happy'},{arm:'down',ex:'happy',blink:1}],{fps:.7+k*.1});pop(d,6.6+k*.15)})}},
+// 6 thank-you card
+{need:'reviewer',bg:C.sun,fg:'#111',dur:8,b(){seed=61;art('inset:-40%;background:repeating-conic-gradient(from 0deg at 50% 38%,#ffe98a 0 9deg,transparent 9deg 18deg)',{spin:'360deg',d:60,t:0});const RV=D.reviewer,me=D.team==='Truto'&&RV.name==='Nitan'&&!RV.self;const ht=shape(HEART,C.tomato,50,13,40,.2);A(ht,[{transform:'none'},{transform:'scale(1.08)'},{transform:'none'}],{t:1,d:.6,n:Infinity,e:'ease-in-out'});
+ const p=RV.self?ME:D.sample&&who(RV.name)||CREW[6];if(p)pop(person(p,50,62,RV.self?20:30,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy',mouth:'open'}],{fps:.5}),.9);
+ const b=box(64);b.style.textAlign='center';words(RV.self?'You gave':'Most generous reviewer','k',1.3,b);if(!RV.self)words(me?'Nitan\'s Claudes':RV.name,'h',1.7,b);const n=E('div','big','0',b);count(n,RV.count,2,1.6,v=>fmt(v)+' '+plural(Math.round(v),'review'));n.style.fontSize='12cqw';
+ const j=E('div','j',null,b);words(me?'Each one reviewed by another Claude.':RV.self?'Your teammates thank you.':'Thank you. Most were even read.','j',4,j);
+ if(me)[[20,34],[80,34],[20,50]].forEach(([x,y],k)=>{const c=shape(SPARK,'#d97757',x,y,9,1.4+k*.35);A(c,[{transform:'rotate(0)'},{transform:'rotate(90deg)'}],{t:2+k*.2,d:1.2,n:Infinity,e:'steps(2,end)'})});confetti(3.6,[C.tomato,C.cobalt,'#fff',C.pink])}},
+// 7 reaction of the year
+{need:'reactions',bg:C.teal,fg:'#111',dur:8.5,b(){seed=71;const rg=art('background:repeating-radial-gradient(circle at 30% 24%,transparent 0 5cqw,rgb(17 17 17/.1) 5cqw 6cqw)');A(rg,[{scale:'1'},{scale:'1.18'}],{d:2.4,e:'ease-out',n:Infinity});rg.style.transformOrigin='30% 24%';const [best,...rest]=D.reactions,[top1,c1]=best;if(best[2]||!/^:/.test(top1))for(let k=0;k<26;k++){const r=E('span','rain');emo(best,r);r.style.left=rnd()*92+'%';A(r,[{transform:'translateY(-10cqh) rotate(-20deg)'},{transform:'translateY(110cqh) rotate(20deg)'}],{t:rnd()*2.2,d:1.8+rnd(),e:'cubic-bezier(.4,0,.8,.6)'})}
+ const b=box(12);words(P?'Your most-received reaction':'Your reaction of the year','k',.3,b);b.style.textAlign='center';const e=E('div','big top hero',null,b);emo(best,e).classList.add('heroemo');if(D.about)E('small',null,'about',e);const n=E('span',null,'0',e);count(n,c1,.8,1.8,D.about?short:fmt);
+ const lb=box(64);rest.slice(0,2).forEach((row,k)=>{const r=E('div','row',null,lb);E('span','r',String(k+2),r);emo(row,E('span','nm em',null,r));E('span','v',(D.about?about:fmt)(row[1]),r);A(r,[{transform:'translateX(110%)'},{transform:'none'}],{t:3+k*.18,d:.6})});
+ const j=E('div','more',null,lb);words(top1==='🙏'?'Grateful, or desperate.':'Said it all without typing.','j',4.6,j);crew(['Yuvraj']).forEach((p,k)=>{const d=person(p,86,95,P?11:16,[{arm:'both',ex:'happy',mouth:'open'},{arm:'out',ex:'happy'}],{fps:.5+k*.1});pop(d,3.6+k*.15)})}},
+// 8 loudest channels
+{need:'channels',bg:C.cream,fg:'#111',dur:8.5,b(){art('background:linear-gradient(transparent calc(100% - .25cqw),rgb(17 17 17/.14) 0) 0 0/100% 8cqw');const hs=E('div','big out','#');hs.style.cssText='position:absolute;right:-6cqw;bottom:6%;font-size:90cqw;opacity:.14;line-height:.8';A(hs,[{rotate:'-20deg',opacity:0},{rotate:'0deg',opacity:.14}],{t:.2,d:1.2});const b=box(12);words(P?'Where you talked most':D.channels.length>1?'Your loudest channels':'Your loudest channel','h',.2,b);
+ const L=D.channels.slice(0,3).map(([n,v],k)=>[n,v,[C.tomato,C.cobalt,C.teal,C.pink,C.sun][k]]),mx=L[0][1],lb=box(26);
+ L.forEach(([nm,v,c],k)=>{const r=E('div','row',null,lb);r.style.flexWrap='wrap';r.style.margin='0 0 2.2cqw';r.style.rowGap='1.6cqw';E('span','r',String(k+1),r);E('span','nm',nm,r);const vv=E('span','v','0',r);
+  const bar=E('div','bar',null,r);bar.style.cssText+=`flex:none;width:${Math.max(2,v/mx*100)}%;margin-right:${Math.min(98,100-v/mx*100)}%;background:${c}`;up(r,.6+k*.15);A(bar,[{transform:'scaleX(0)'},{transform:'none'}],{t:1+k*.15,d:1.4});count(vv,v,1+k*.15,1.4,D.about?.includes(nm)?about:fmt)});
+ const j=E('div','more',null,lb);if(L.length>1)words(`${L[0][0]} beat ${L[1][0]}.`,'j',3.8,j);
+ crew(['Raaj','Gautham']).forEach((p,k)=>{const d=person(p,78+k*12,93,14,[{ex:'shock',arm:'both'},{ex:'shock',arm:'out'}],{fps:.35});up(d,4.4+k*.1)})}},
+// 9 meetings
+{need:'meetings',bg:C.lilac,fg:'#111',dur:8.5,b(){seed=91;art('left:62%;top:64%;width:110cqw;height:110cqw;margin:-55cqw 0 0 -55cqw;border-radius:50%;background:repeating-conic-gradient(rgb(17 17 17/.12) 0 1deg,transparent 1deg 30deg),radial-gradient(circle,rgb(255 255 255/.35) 0 40%,transparent 40.5%)');const hand=art('left:62%;top:64%;width:110cqw;height:110cqw;margin:-55cqw 0 0 -55cqw',{spin:'360deg',d:9});const hn=E('i',null,null,hand);hn.style.cssText='position:absolute;left:calc(50% - .6cqw);top:8%;width:1.2cqw;height:42%;background:#111;opacity:.35;border-radius:1cqw';const g=E('div','shape');g.style.cssText='left:8cqw;right:8cqw;top:12%;grid-template-columns:repeat(5,1fr);gap:1cqw';
+ const cells=[];for(let k=0;k<45;k++){const q=E('i',null,null,g);q.style.cssText='aspect-ratio:2.6;border-radius:.8cqw;background:rgb(17 17 17/.08)';cells.push(q)}
+ const ord=cells.map((c,k)=>[rnd(),c]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,41);
+ ord.forEach((q,k)=>{const f=E('i',null,null,q);f.style.cssText=`display:block;height:100%;aspect-ratio:auto;border-radius:.8cqw;background:${[C.ink,C.cobalt,'#fff'][k%3]}`;A(f,[{transform:'scale(0)'},{transform:'none'}],{t:.4+3*Math.sqrt(k/41),d:.3,e:POP})});
+ const DY='MTWTF',hd=E('div','s');hd.style.cssText='position:absolute;left:8cqw;right:8cqw;top:9%;display:grid;grid-template-columns:repeat(5,1fr);text-align:center;font-weight:800';[...DY].forEach(c=>E('span',null,c,hd));
+ const b=box(56);words('Time in meetings this year','k',1,b);const n=E('div','big','0',b);count(n,D.meetings.hours,1.3,2.4,v=>fmt(v)+' h');n.style.fontSize='19cqw';
+ const j=E('div','more',null,b);words(D.meetings.quick?`${fmt(D.meetings.quick)} quick ${plural(D.meetings.quick,'sync')}. None were quick.`:'Not one quick sync. Respect.','j',4.2,j);
+ const W=crew(['Wahab'])[0];if(W)up(person(W,84,95,16,[{ex:'tired',blink:1},{ex:'tired',blink:1,mouth:'open'}],{fps:1.6}),4.6);
+ for(let k=0;k<3;k++){const z=E('div','k','z');z.style.cssText=`position:absolute;left:${86+k*3}%;top:${84-k*2.5}%`;A(z,[{transform:'none',opacity:0},{opacity:1,offset:.3},{transform:'translate(4cqw,-10cqw)',opacity:0}],{t:5+k*.4,d:1.6,n:Infinity})}}},
+// 10 the work type
+{need:'genre',bg:C.ink,fg:'#fff',dur:9.5,b(){want='roll';[[-1,0],[1,.4]].forEach(([s2,t])=>{const sp=art(`background:conic-gradient(from ${180-s2*18}deg at ${50-s2*55}% -6%,transparent 0deg,rgb(212 255 58/.28) 6deg,rgb(212 255 58/.28) 14deg,transparent 20deg)`);A(sp,[{rotate:`${-s2*8}deg`},{rotate:`${s2*8}deg`}],{t,d:3.2,e:'ease-in-out',n:Infinity,dir:'alternate'});sp.style.transformOrigin=`${50-s2*55}% 0`});const nm=D.genre.toUpperCase().replace(/^THE /,''),GW=nm.split(' ').reduce((l,w)=>{const p=l.at(-1);if(p&&(p+' '+w).length<8)l[l.length-1]=p+' '+w;else l.push(w);return l},[]),gl=Math.max(...GW.map(w=>w.length));const b=box(12);b.style.textAlign='center';words(P?'You are…':'Your team is…','h',.2,b);if(nm!==D.genre.toUpperCase())words('The','h',3.1,box(23)).parentNode.style.textAlign='center';
+ const dk=shape(DISC,{k:'#222',g:'#3a3a3a',w:'#fff',l:C.lime},50,26,52,.4);A(dk,[{transform:'rotate(0)'},{transform:'rotate(360deg)'}],{t:.4,d:.9,n:Infinity,e:'linear'});
+ at(3.2,()=>{want='main';sfx.crash();sfx.thud();const fl=E('i','conf');fl.style.cssText='inset:0;width:auto;aspect-ratio:auto;background:#fff;z-index:3';A(fl,[{opacity:1},{opacity:0}],{d:.6});
+  A(dk,[{opacity:1},{opacity:0,transform:'scale(.4)'}],{d:.3})});
+ const g=box(29);g.style.textAlign='center';GW.forEach((w,r)=>{const l=E('div','big',null,g);l.style.cssText=`font-size:${Math.min(22,108/gl)}cqw;color:${C.lime}`;[...w].forEach((c,k)=>{const s=E('span',null,c===' '?'\u00a0':c,l);s.style.display='inline-block';A(s,[{transform:'translateY(-60cqh)'},{transform:'none'}],{t:3.3+(r*5+k)*.06,d:.5,e:POP})})});
+  const j=box(59);j.style.textAlign='center';words(TYPES[D.genre]||'','j',5.2,j);
+ walkIn(gang(STARS).map(dress),94,P?18:20,3.6,{x0:6,w:88,from:110,dance:5})}},
+// 11 summary, laid out like Spotify's Wrapped summary card: one big square picture (the cast, where Spotify puts the top artist),
+// two numbered top-5 lists side by side, then two headline numbers. Save image draws the same card (summaryPng).
+{bg:C.cobalt,fg:'#fff',dur:14,b(){seed=111;want='main';
+ const sq=E('div','sq');A(sq,[{transform:'scale(.6) rotate(-6deg)',opacity:0},{transform:'none',opacity:1}],{t:.15,d:.7,e:POP});
+ const cast=(P?[ME]:STARS).map(dress),n=cast.length;cast.forEach((p,k)=>{const d=person(p,50+(k-(n-1)/2)*(P?0:11),36.4,P?17:14,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy'}],{fps:.5+k*.07});
+  A(d,[{translate:'0 4cqw',opacity:0},{translate:'0 0',opacity:1}],{t:.6+k*.1,d:.5,e:POP})});
+ const L=topLists(),cols=E('div','sqcols');L.forEach(([h,rows],c)=>{const col=E('div',null,null,cols);E('h3',null,h,col);
+  rows.forEach(([v,img],r)=>{const li=E('div','sqli',null,col);E('i',null,String(r+1),li);const b=E('b',null,null,li);if(img!==undefined)emo([v,0,img],b);else b.textContent=v;up(li,1.1+c*.25+r*.08)})});
+ const st=E('div','sqst');stats().forEach(([h,v],c)=>{const d=E('div',null,null,st);E('h3',null,h,d);const b=E('b',null,v,d);if(v.length>9)b.style.fontSize=Math.max(5.2,72/v.length)+'cqw';pop(d,2.2+c*.15)});
+ const tr=box(78);tr.style.textAlign='center';
+ const ac=E('div','acts',null,tr);[['Save image',saveImage],['Share',shareLink]].forEach(([l,f],k)=>{const b=E('button','cta',l,ac);b.style.cssText+=k?'background:none;color:#fff;box-shadow:inset 0 0 0 .6cqw #fff':'background:'+C.lime+';color:#111';b.onclick=e=>{e.stopPropagation();f(b)};pop(b,3+k*.1)});
+ // One link only: the footer badge already points to Truto, and a third line made the card crowded.
+ const mk=E('a','mine','Make your own Wrapped',tr);mk.href=utm(location.origin+'/','summary_card');mk.target='_blank';mk.rel='noopener';up(mk,3.2);
+ at(2.2,sfx.crash);confetti(2.2,[C.lime,C.pink,C.sun,'#fff'],30)}}];
+
+// The two top-5 lists: [heading, [[text, picture?]...]]. Channels and reactions when Slack is in, else people and tools.
+function topLists(){const ch=D.channels?.length&&[P?'Where you talked':'Top channels',D.channels.slice(0,5).map(c=>[c[0]])],
+ re=D.reactions?.length&&[P?'Reactions you got':'Top reactions',D.reactions.slice(0,5).map(r=>[label(r[0]),r[2]??null])],
+ pe=!P&&STARS.some(p=>p.name)&&['Top people',STARS.filter(p=>p.name).slice(0,5).map(p=>[p.name])],rp=D.repos?.length&&[P?'Your top repos':'Top repos',D.repos.slice(0,5).map(r=>[r[0]])],to=['Tools',D.tools.slice(0,5).map(t=>[t])];
+ return [ch,re,pe,rp,to].filter(Boolean).slice(0,2)}
+// The two big numbers under the lists.
+const stats=()=>[D.closed?[P?'Closed':'Closed together',fmt(D.closed.total)]:D.meetings?['Meeting hours',fmt(D.meetings.hours)]:['Tools',String(D.tools.length)],
+ ['Work type',(D.genre||(P?'My year':'Our year')).replace(/^The /,'')]];
+
+// ---------- sharing: every link carries its own UTM so signups can be traced to the card or link ----------
+const utm=(u,content)=>{const x=new URL(u);x.search=new URLSearchParams({utm_source:'truto_wrapped',utm_medium:D.personal?'personal':'team',utm_campaign:'truto_wrapped',utm_content:content}).toString();return x.href};
+const shareUrl=()=>{const x=new URL(utm(location.origin+location.pathname,'share_link'));if(share)x.searchParams.set('s',share);return x.href};
+function flash(b,t){const o=b.textContent;b.textContent=t;setTimeout(()=>b.textContent=o,1600)}
+async function shareLink(b){track('piece_share');const url=shareUrl();try{if(navigator.share){await navigator.share({title:document.title,text:D.genre?`${P?'I\'m':'We\'re'} ${D.genre}. Which one are you?`:undefined,url});return}await navigator.clipboard.writeText(url);flash(b,'Link copied')}catch(e){if(e.name!=='AbortError')flash(b,'Could not share')}}
+// The summary as a 1080x1920 PNG, drawn straight on a canvas (fonts are already loaded by the page).
+async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=1080,H=1920,u=W/100,cv=Object.assign(document.createElement('canvas'),{width:W,height:H}),g=cv.getContext('2d');
+ const fit=(t,w,px,wt)=>{do g.font=`${wt} ${px}px ${AR}`;while(g.measureText(t).width>w&&(px-=2)>16)};
+ g.fillStyle=C.cobalt;g.fillRect(0,0,W,H);
+ // the square, as on the card: lime, a pink sun, the cast
+ const s0=19*u,sw=62*u,sy=14*u;g.fillStyle=C.lime;g.fillRect(s0,sy,sw,sw);g.save();g.beginPath();g.rect(s0,sy,sw,sw);g.clip();g.fillStyle=C.pink;g.beginPath();g.arc(W/2,sy+sw*.62,sw*.34,0,7);g.fill();g.restore();
+ g.imageSmoothingEnabled=false;const up1=pose({arm:'up',side:1,ex:'happy',mouth:'open'}),cast=(P?[ME]:STARS).map(dress),n=cast.length,ch=(P?36:28)*u,feet=sy+sw-4*u;
+ cast.forEach((p,k)=>{const x=W/2+(k-(n-1)/2)*(P?0:14)*u;g.drawImage(wear(p.face?faceSprite(p,up1):sprite(p,up1),D.genre),x-ch/3,feet-ch,ch*2/3,ch)});
+ const L=topLists(),pics=await Promise.all(L.flatMap(([,rows])=>rows.map(r=>r[1]?loadImage(r[1]).catch(()=>null):null)));let pi=0;const ly=sy+sw+12*u;
+ L.forEach(([h,rows],c)=>{const x=10*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,ly);
+  rows.forEach(([v],r)=>{const y=ly+(r+1)*7*u,pic=pics[pi++];g.fillStyle='rgb(255 255 255/.6)';g.font=`800 ${4.4*u}px ${AR}`;g.fillText(r+1,x,y);g.fillStyle='#fff';
+   if(pic){const z=4.6*u/Math.max(pic.width,pic.height);g.drawImage(pic,x+5*u,y-4*u,pic.width*z,pic.height*z)}else{fit(v,34*u,4.6*u,800);g.fillText(v,x+5*u,y)}})});
+ const sy2=ly+6*7*u+7*u;stats().forEach(([h,v],c)=>{const x=10*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,sy2);g.fillStyle=C.lime;fit(v,38*u,9*u,900);g.fillText(v,x,sy2+9.4*u)});
+ g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
+ const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
+async function saveImage(b){track('piece_share');try{const blob=await summaryPng(),name=`${D.team}-${D.year}-wrapped.png`.replace(/[^\w.-]+/g,'-'),f=new File([blob],name,{type:'image/png'});
+ if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:document.title,text:'Make your own: '+utm(location.origin+'/','image_share')});return}
+ const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);flash(b,'Saved')}catch(e){if(e.name!=='AbortError')flash(b,'Could not save')}}
+
+// ---------- the player ----------
+CARDS.splice(0,CARDS.length,...CARDS.filter(c=>!c.need||D[c.need]));
+const bars=$('bars');CARDS.forEach(()=>E('i',null,null,bars).append(document.createElement('b')));
+let cur=-1,paused=false,prog=null,started=false;
+function go(i){i=Math.max(0,Math.min(CARDS.length-1,i));const c=CARDS[i],old=layer;cur=i;if(i===CARDS.length-1&&!finished){finished=true;track('piece_finish')}tickers=[];want='main';
+ [...bars.children].forEach((e,k)=>{const b=e.firstChild;b.getAnimations().forEach(a=>a.cancel());b.style.transform=k<i?'scaleX(1)':'scaleX(0)'});
+ prog=bars.children[i].firstChild.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:c.dur*1000*HOLD,easing:'linear',fill:'forwards'});
+ prog.onfinish=()=>{if(cur===i&&i<CARDS.length-1)go(i+1)};
+ layer=document.createElement('div');layer.className='layer';stage.insertBefore(layer,bars);bg(c.bg);layer.style.setProperty('--lfg',c.fg);stage.style.setProperty('--fg',c.fg);
+ if(!reduce)gsap.fromTo(layer,{clipPath:'inset(100% 0% 0% 0%)',y:'4%'},{clipPath:'inset(0% 0% 0% 0%)',y:0,duration:.34,ease:'power3.out'});
+ c.b();
+ if(old)setTimeout(()=>{old.getAnimations({subtree:true}).forEach(a=>a.cancel());old.remove()},450);
+ if(paused)document.getAnimations().forEach(a=>{if(a.playState==='running')a.pause()})}
+function setPaused(v){paused=!!v;icon('bPause',paused?'play':'pause',paused?'Play':'Pause','P');
+ for(const a of document.getAnimations()){if(paused&&a.playState==='running')a.pause();else if(!paused&&a.playState==='paused')a.play()}
+ paused?gsap.globalTimeline.pause():gsap.globalTimeline.resume();
+ if(snd.ctx)snd.master.gain.setTargetAtTime(snd.on&&!paused?snd.vol:0,snd.ctx.currentTime,.05)}
+const next=()=>{if(cur<CARDS.length-1)go(cur+1)},prev=()=>go(cur-1);
+function start(){if(started)return;started=true;$('cover').remove();sndOn(true);go(0)}
+(function frame(){for(const f of tickers)f();if(snd.ctx&&snd.on&&!paused)music(snd.ctx.currentTime,want,TH);requestAnimationFrame(frame)})();
+
+// controls: buttons, keys, tap left or right, hold to pause
+icon('bBack','back','Previous card','←');icon('bFwd','fwd','Next card','→');icon('bRestart','restart','Restart','R');icon('bFull','full','Fullscreen','F');setPaused(false);sndOn(false);
+$('bBack').onclick=()=>started&&prev();$('bFwd').onclick=()=>started?next():start();$('bPause').onclick=()=>started&&setPaused(!paused);
+$('bSound').onclick=()=>sndOn(!snd.on);$('bRestart').onclick=()=>{if(!started)return start();setPaused(false);go(0)};$('bFull').onclick=toggleFullscreen;
+onFullscreen(f=>icon('bFull',f?'unfull':'full',f?'Exit fullscreen':'Fullscreen','F'));
+$('start').onclick=e=>{e.stopPropagation();start()};
+keys({arrowleft:'bBack',arrowright:'bFwd',p:'bPause',m:'bSound',r:'bRestart',f:'bFull'},(k,e)=>{if(k===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();started?setPaused(!paused):start()}});
+let downAt=0,held=false,holdT=0;
+stage.addEventListener('pointerdown',e=>{if(!started||e.target.closest('button,a'))return;downAt=performance.now();held=false;clearTimeout(holdT);holdT=setTimeout(()=>{if(!paused){held=true;setPaused(true)}},220)});
+stage.addEventListener('pointerup',e=>{if(!started||e.target.closest('button,a')||!downAt)return;clearTimeout(holdT);downAt=0;if(held){held=false;setPaused(false);return}
+ const r=stage.getBoundingClientRect();(e.clientX-r.left<r.width*.3)?prev():next()});
+stage.addEventListener('pointercancel',()=>{clearTimeout(holdT);downAt=0;if(held){held=false;setPaused(false)}});
+
+// test handle
+window.wrapped={go,next,prev,start,png:summaryPng,get i(){return cur},get paused(){return paused},set paused(v){setPaused(v)},cards:CARDS.length,
+ set volume(v){snd.vol=v;if(snd.ctx)snd.master.gain.setTargetAtTime(snd.on&&!paused?v:0,snd.ctx.currentTime,.02)},get music(){return want}};
+
+}
