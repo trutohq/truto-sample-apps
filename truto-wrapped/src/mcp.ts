@@ -12,7 +12,7 @@ import { buildUrl, playUrl, REPO } from './lib/links.ts';
 import * as W from './lib/teams.ts';
 import { TOOLS, toolFor } from './lib/tools.ts';
 
-const WAIT = 'call get_wrapped with wait: true, which answers as soon as something changes. Repeat it up to 20 times without commenting on each; after that, let the person say when.';
+const WAIT = 'call get_wrapped with wait: true, which answers as soon as something changes (waited says whether anything did). Repeat it while nothing changed, without commenting on each, except a one-line note every 5 calls on what you are still waiting for; after 20, let the person say when.';
 // People answer by clicking where the app can show choices; only an app without that asks in text.
 const CLICK = 'Ask with a tool that shows clickable choices if you have one (AskUserQuestion in Claude Code, or a similar one), all questions on one card. Without such a tool, ask them in one short message. Ask nothing else, and leave out what they already told you, except where a question says to ask anyway.';
 const FIRST = `Say in one line what they get: an animated story of their year at work to play and share, in about two minutes, made by counting things and never from what they wrote. Then ask these together. 1. "Code and chat": GitHub, GitLab, Bitbucket, Slack (they can pick several, but one code tool). 2. "Tickets": Jira, Linear, Asana, None; say in the question that they can type ClickUp, monday.com, Shortcut or Wrike. 3. "Calendar": Google Calendar, Outlook, None. 4. "Whose year": Just me, My team; ask this even if they said "my Wrapped". ${CLICK}`;
@@ -20,6 +20,7 @@ const FIRST = `Say in one line what they get: an animated story of their year at
 type Deps = { store: W.Store; truto: W.Truto; origin: string; photos?: boolean; canCreate?(): Promise<boolean>; queue(id: string): Promise<W.Team> };
 
 // Tools still to connect: the ones they named, or GitHub and Slack when nothing is known yet.
+const and = (xs: string[]) => xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 const lacking = (t: W.Team) => (t.accounts.some(a => a.id) ? t.wants || [] : t.wants?.length ? t.wants : ['github', 'slack']).map(toolFor).filter(w => !!w).filter(w => !t.accounts.some(a => a.id && a.slot === w.slot));
 const SHOW = 'Ready. Answer right away: do not open, play or check the story first, they want to see it themselves. Give story_url first, as a link to click, then their work type and the two or three most striking highlights in one sentence. Use the numbers only as highlights words them. That is the whole message: no table, no list, no notes on what was or was not checked.';
 // How the Truto team's own characters were made: look at the real photo, then pick the parts.
@@ -59,14 +60,15 @@ function highlights(c: any, team: boolean) {
 
 // What Claude gets to see: the cards as the public story shows them, so a reviewer who hasn't said yes is never named.
 // photos: profile photos are on for this server (PHOTOS=1). Off, nobody is asked about them and none is read.
-function summary(t: W.Team, origin: string, top: string[] = [], photos = false) {
+// again: the person already has the connect link (any answer after start_wrapped), so it isn't given twice.
+function summary(t: W.Team, origin: string, top: string[] = [], photos = false, again = false) {
   const c = W.publicCards(t, photos), v = W.view(t), live = v.accounts.filter(a => a.id);
   const chat = live.some(a => a.slot === 'chat'), missing = c ? [] : lacking(t);
   const next = t.build?.state === 'running' && !t.build.story ? `Building. It usually takes ${t.kind === 'me' ? 'about a minute' : 'a few minutes'}; say so, then ${WAIT}`
     : t.build?.state === 'error' ? 'The build failed. Tell the person why, and build again if they want.'
     : c && undrawn(t).length ? DRAW_TEAM
     : c ? t.build?.state === 'running' || t.resume ? SHOW + ' One more card, the top reviewer, joins by itself once all reviews are read.' : SHOW + (t.kind === 'me' && t.cards?.avatar && t.usePhoto ? ' Add that the character is made from their profile photo, and that you can swap it for a drawn one (draw_character, from what you see in it).' : t.kind === 'me' && t.look ? ' Add that you drew their character, and can change anything about it (draw_character).' : !photos ? ` Add that you can draw their character if they describe themselves, and that for one drawn from their own photo they can run Wrapped themselves with their own Claude: ${REPO}` : '')
-    : missing.length ? `${live.length ? `${live.map(a => a.tool).join(' and ')} connected, still waiting for ${missing.map(m => m.name).join(' and ')}.` : `Step 2 of 3. Give connect_link as one link called "Connect ${missing.map(m => m.name).join(' and ')}", and say it takes them through each sign-in and that you carry on by yourself afterwards.`} Then ${WAIT}${live.length ? ' If they want to go on without the rest, ask last_questions.' : ''}`
+    : missing.length ? `${live.length ? `${and(live.map(a => a.tool))} connected, still waiting for ${and(missing.map(m => m.name))}.` : again ? `Still waiting for them to sign in to ${and(missing.map(m => m.name))}. They already have connect_link: give it again only if they ask for it.` : `Step 2 of 3. Give connect_link as one link called "Connect ${and(missing.map(m => m.name))}", and say it takes them through each sign-in and that you carry on by yourself afterwards.`} Then ${WAIT}${live.length ? ' If they want to go on without the rest, ask last_questions.' : ''}`
     : 'Step 3 of 3, the last one. Ask last_questions, then call build_wrapped with the answers.';
   // The one plug, and only with a finished story.
   const plug = c && next !== DRAW_TEAM ? ` End with this line, once and never again in this chat: "Want to build something like this? Start with Truto: ${buildUrl('mcp')}"` : '';
@@ -106,7 +108,7 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
   safe(async a => {
     if (!W.isZone(a.timezone)) throw new W.HttpError(400, `${a.timezone} is not a time zone. Use a name such as Europe/London.`);
     const slots = a.tools.map(x => toolFor(x)!.slot);
-    if (new Set(slots).size < slots.length) throw new W.HttpError(400, 'Pick one code tool, one ticket tool and one calendar at most.');
+    if (new Set(slots).size < slots.length) throw new W.HttpError(400, 'Name each tool once, with at most one code tool, one ticket tool and one calendar.');
     // Their own photo is used unless they say no. Teammates' photos need a yes first (build_wrapped).
     if (canCreate && !(await canCreate())) throw new W.HttpError(429, 'Too many new Wrapped stories from here. Wait a minute and try again.');
     return answer(summary(await W.create(store, { kind: a.kind, tz: a.timezone, wants: a.tools, usePhoto: photos && a.kind === 'me' }), origin, [], photos));
@@ -116,9 +118,10 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
     inputSchema: { wrapped_id: id, wait: z.boolean().optional().describe('true: answer only when a tool gets connected or the story is ready, or after 40 seconds') } },
     safe(async a => {
       let t = await W.load(store, a.wrapped_id);
-      const end = Date.now() + 40_000; // apps give up on a call after about a minute
+      const end = Date.now() + 40_000, before = JSON.stringify([t.accounts, t.build]); // apps give up on a call after about a minute
       while (a.wait && !settled(t) && Date.now() < end) { await new Promise(r => setTimeout(r, 2000)); t = await W.load(store, a.wrapped_id); }
-      const face = t.usePhoto && t.cards?.avatar, r = answer(summary(t, origin, await biggest(t), photos));
+      const waited = a.wait ? (JSON.stringify([t.accounts, t.build]) === before ? 'nothing changed in 40 seconds' : 'something changed') : undefined;
+      const face = t.usePhoto && t.cards?.avatar, r = answer({ ...summary(t, origin, await biggest(t), photos, true), waited });
       const people = (await Promise.all(undrawn(t).map(async (f: any) => ({ n: f.n, photo: await picture(f.url) })))).filter(p => p.photo);
       if (people.length) return { content: [...r.content, ...people.flatMap(({ n, photo }) => { const [, mimeType, data] = /^data:([^;]+);base64,(.+)$/.exec(photo!)!; return [{ type: 'text' as const, text: `Person ${n}` }, { type: 'image' as const, data, mimeType }]; })] };
       return face ? { content: [...r.content, { type: 'image' as const, data: face.split(',')[1], mimeType: 'image/png' }] } : r;
@@ -128,10 +131,12 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
     safe(async a => answer(await W.channels(store, truto, a.wrapped_id))));
 
   s.registerTool('build_wrapped', { title: 'Build the Wrapped', description: 'Reads the year and makes the cards, in the background. Afterwards the tools are disconnected, unless the result says more is left to read. Call it once the person answered last_questions, with their answers.', annotations: { destructiveHint: false, openWorldHint: true },
-    inputSchema: { wrapped_id: id, name: z.string().min(1).max(40).optional().describe("The person's or the team's name, shown on the story"), channels: z.array(z.string()).max(20).optional().describe('Slack channels to count, by name. Only ones the person picked; message text is never used'), character: z.enum(['like_me', 'photo', 'any']).optional().describe("Personal only. like_me: you get their profile photo in the answer and draw them from it; it is never saved. photo: the photo itself becomes a pixel-art head. any: their photo is not used"), use_photos: z.boolean().optional().describe("Team only: you draw up to 18 teammates from their Slack photos, without names; true only if the person said yes, since anyone with the story link sees them.") } },
+    inputSchema: { wrapped_id: id, name: z.string().min(1).max(40).optional().describe("The person's or the team's name, shown on the story"), channels: z.array(z.string()).max(20).optional().describe('Slack channels to count, by name. Only ones the person picked; message text is never used'), ...(photos ? { character: z.enum(['like_me', 'photo', 'any']).optional().describe("Personal only. like_me: this answer brings their profile photo, and you draw them from it with draw_character; it is never saved. photo: the photo itself becomes a pixel-art head. any: their photo is not used"), use_photos: z.boolean().optional().describe("Team only: once the story is built, get_wrapped brings up to 18 teammates' Slack photos, numbered and without names, and you draw them with draw_teammates; true only if the person said yes, since anyone with the story link sees them.") } : {}) } },
   safe(async a => {
     const t = await W.load(store, a.wrapped_id), chat = t.accounts.some(x => x.slot === 'chat' && x.id);
     if (a.use_photos && t.kind === 'team' && !chat) throw new W.HttpError(400, 'Connect Slack first to use photos from it.');
+    const no = W.cantBuild(t, !!a.channels?.length); // before anything is saved: a refused build changes nothing
+    if (no) throw no;
     const edit: any = { ...(a.name && { name: a.name }), ...(!photos ? {} : t.kind === 'me' ? a.character && { usePhoto: a.character === 'photo' } : a.use_photos !== undefined && { usePhoto: a.use_photos, draw: a.use_photos }) };
     if (a.channels?.length && chat) {
       const all = await W.channels(store, truto, a.wrapped_id);
@@ -149,19 +154,20 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
     return { content: [...r.content, { type: 'image' as const, data, mimeType }] };
   }));
 
-  s.registerTool('draw_character', { title: 'Draw their character', description: 'Draws the person in the story to look like their profile photo (the picture build_wrapped returns), or the way they describe themselves. If the photo itself was playing them, its pixels are deleted. Also for small changes afterwards, such as other hair or clothes: send every part again.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  s.registerTool('draw_character', { title: 'Draw their character', description: photos ? 'Draws the person in the story to look like their profile photo (the picture build_wrapped returns), or the way they describe themselves. If the photo itself was playing them, its pixels are deleted. Also for small changes afterwards, such as other hair or clothes: send every part again.' : 'Draws the person in the story the way they describe themselves. Also for small changes afterwards, such as other hair or clothes: send every part again.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
     inputSchema: { wrapped_id: id, ...LOOKS } },
   safe(async ({ wrapped_id, ...look }) => {
     if ((await W.load(store, wrapped_id)).kind === 'team') throw new W.HttpError(400, 'Only a personal Wrapped has one main character.');
-    return answer(summary(await W.patch(store, wrapped_id, { look, usePhoto: false }), origin, [], photos));
+    return answer(summary(await W.patch(store, wrapped_id, { look, usePhoto: false }), origin, [], photos, true));
   }));
 
-  s.registerTool('draw_teammates', { title: 'Draw the team', description: "Draws the teammates in a team's story to look like the numbered photos get_wrapped returned. Send everyone in one call; whoever is left out the first time stays out of the story. Later calls change only the people they name.", annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // Photo tools exist only where photos are on (PHOTOS=1): elsewhere Claude is never told about photos at all.
+  if (photos) s.registerTool('draw_teammates', { title: 'Draw the team', description: "Draws the teammates in a team's story to look like the numbered photos get_wrapped returned. Send everyone in one call; whoever is left out the first time stays out of the story. Later calls change only the people they name.", annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: { wrapped_id: id, people: z.array(z.object({ person: z.number().int().describe('The number above the photo'), ...LOOKS })).max(18) } },
-    safe(async a => answer(summary(await W.drawFaces(store, a.wrapped_id, a.people.map(({ person, ...look }) => ({ n: person, look }))), origin, [], photos))));
+    safe(async a => answer(summary(await W.drawFaces(store, a.wrapped_id, a.people.map(({ person, ...look }) => ({ n: person, look }))), origin, [], photos, true))));
 
-  s.registerTool('remove_photos', { title: 'Take photos out', description: 'Takes the pixel photos out of the story and deletes them; drawn characters play instead. For a person who does not like theirs, or a teammate who says no. Putting them back needs a new build.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, inputSchema: { wrapped_id: id } },
-    safe(async a => answer(summary(await W.patch(store, a.wrapped_id, { usePhoto: false }), origin, [], photos))));
+  if (photos) s.registerTool('remove_photos', { title: 'Take photos out', description: 'Takes the pixel photos out of the story and deletes them; drawn characters play instead. For a person who does not like theirs, or a teammate who says no. Putting them back needs a new build.', annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false }, inputSchema: { wrapped_id: id } },
+    safe(async a => answer(summary(await W.patch(store, a.wrapped_id, { usePhoto: false }), origin, [], photos, true))));
   return s;
 }
 

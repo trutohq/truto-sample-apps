@@ -502,7 +502,7 @@ test('mcp: from start to story, with no sign-in, secret or unnamed reviewer in t
   assert.ok(m.get(`team:${id}`).cards.reviewer && done.highlights.length > 4 && !/reviewer|undefined|NaN/.test(done.highlights.join()));
   assert.ok(done.next_step.includes('https://truto.one/docs/') && !one.next_step.includes('truto.one'));
   assert.ok(done.story_url.startsWith('https://w.test/w?s=') && !done.story_url.includes(id));
-  assert.equal(await call('get_wrapped', { wrapped_id: 'x' }), 'No such Wrapped');
+  assert.match(await call('get_wrapped', { wrapped_id: 'x' }), /^No such Wrapped/);
   store.get = async () => { throw new Error('KV at 10.0.0.1 is down'); };
   assert.match(await call('get_wrapped', { wrapped_id: id }), /^Server error/);
 });

@@ -1,0 +1,40 @@
+// What a blind test of the live MCP found: the link isn't repeated, a refused build changes nothing, and with photos off Claude never hears of them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handleMcp } from '../src/mcp.ts';
+import * as W from '../src/lib/teams.ts';
+
+const mem = () => { const kv = new Map<string, any>(); return { get: async k => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, structuredClone(v)); }, delete: async k => { kv.delete(k); } } as any; };
+const rpc = (store, method: string, params: any = {}, photos = false) => handleMcp(new Request('https://w.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), { store, truto: {} as any, origin: 'https://w.test', photos, queue: id => W.startBuild(store, id) }).then(r => r.json()).then((j: any) => j.result);
+const call = async (store, name: string, args: any) => { const r = await rpc(store, 'tools/call', { name, arguments: args }); return r.isError ? r.content[0].text : JSON.parse(r.content[0].text); };
+
+test('the connect link is given once: later answers say they already have it', async () => {
+  const store = mem();
+  const first = await call(store, 'start_wrapped', { kind: 'me', tools: ['github', 'slack', 'googlecalendar'], timezone: 'Asia/Kolkata' });
+  assert.match(first.next_step, /Give connect_link as one link called "Connect GitHub, Slack and Google Calendar"/);
+  const later = await call(store, 'get_wrapped', { wrapped_id: first.wrapped_id });
+  assert.ok(!/Give connect_link/.test(later.next_step) && /already have connect_link/.test(later.next_step), later.next_step);
+  assert.ok(later.connect_link && later.waited === undefined);
+});
+
+test('a build that is refused saves nothing, not even the name', async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['gitlab', 'linear'], timezone: 'UTC' });
+  assert.match(await call(store, 'build_wrapped', { wrapped_id, name: 'Team Falcon' }), /Connect a tool first/);
+  assert.notEqual((await W.load(store, wrapped_id)).name, 'Team Falcon');
+});
+
+test('with photos off, no tool or parameter mentions photos', async () => {
+  const off = (await rpc(mem(), 'tools/list')).tools, on = (await rpc(mem(), 'tools/list', {}, true)).tools;
+  const names = (ts: any[]) => ts.map(t => t.name);
+  assert.ok(!names(off).includes('draw_teammates') && !names(off).includes('remove_photos'));
+  assert.ok(names(on).includes('draw_teammates') && names(on).includes('remove_photos'));
+  assert.ok(!/photo/i.test(JSON.stringify(off)), 'a photo is mentioned with photos off');
+});
+
+test('the setup page knows which tools were picked in Claude', async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['gitlab', 'linear', 'outlookcalendar'], timezone: 'UTC' });
+  assert.deepEqual(W.view(await W.load(store, wrapped_id)).wants, ['gitlab', 'linear', 'outlookcalendar']);
+});

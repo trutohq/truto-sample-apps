@@ -12,7 +12,7 @@ import { playUrl, REPO } from '@/lib/links';
 import { makeSaver } from '@/lib/saver';
 
 type View = {
-  id: string; share: string; kind: 'me' | 'team'; name: string; year: number; mock: boolean; photos: boolean;
+  id: string; share: string; kind: 'me' | 'team'; name: string; year: number; mock: boolean; photos: boolean; wants: string[];
   accounts: { id: string | null; slot: string; tool: string }[]; channels: { id: string; name: string }[];
   build: null | { state: 'running' | 'done' | 'error'; started?: string; counts: Record<string, number>; error?: string | null; note?: string; story?: boolean };
   cards: any; hidden: string[]; consent: boolean; reviewerName: string; look?: Look; usePhoto: boolean; noFaces: string[];
@@ -105,7 +105,7 @@ export default function Setup() {
         <div className="grid items-start gap-5 sm:grid-cols-2">{[[SLOTS[0], SLOTS[2]], [SLOTS[1], SLOTS[3]]].map((col, i) => <div key={i} className="grid gap-5">
           {col.map(s => {
             const acc = T.accounts.find(a => a.slot === s.k);
-            const sel = pick[s.k] || s.tools[0].id;
+            const sel = pick[s.k] || T.wants.find(w => s.tools.some(t => t.id === w)) || s.tools[0].id; // what they told Claude they use
             return (
               <section key={s.k} className={`flex min-h-[260px] flex-col gap-3 rounded-[28px] p-6 ${s.bg}`}>
                 <h2 className="text-[34px] font-black leading-none tracking-[-.035em]">{s.name}</h2>

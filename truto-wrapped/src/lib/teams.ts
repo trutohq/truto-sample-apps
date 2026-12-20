@@ -66,7 +66,7 @@ export async function load(store: Store, id: string): Promise<Team> {
   return hydrate(store, id, ID.test(id) ? await store.get(`team:${id}`) : null);
 }
 async function hydrate(store: Store, id: string, t: any): Promise<Team> {
-  if (!t) throw new HttpError(404, 'No such Wrapped');
+  if (!t) throw new HttpError(404, 'No such Wrapped. It may have been deleted: start a new one.');
   if (building(t)) {
     const p = await store.get(`progress:${id}`), started = +new Date(t.build.started), heard = p?.at >= started;
     if (heard) t.build.counts = p.counts;
@@ -77,7 +77,7 @@ async function hydrate(store: Store, id: string, t: any): Promise<Team> {
 // Read, change, write only if nobody wrote in between, else again: two connects or builds at once both count, once.
 // fn may run more than once, so it must only change t.
 async function update(store: Store, id: string, fn: (t: Team) => void | false | Promise<void | false>) {
-  if (!ID.test(id)) throw new HttpError(404, 'No such Wrapped');
+  if (!ID.test(id)) throw new HttpError(404, 'No such Wrapped. It may have been deleted: start a new one.');
   for (let i = 0; ; i++) {
     const { value, version } = store.read ? await store.read(`team:${id}`) : { value: await store.get(`team:${id}`), version: 0 };
     const t = await hydrate(store, id, value);
@@ -225,13 +225,16 @@ export async function wrappedFor(store: Store, share: string, photos = true) {
 }
 
 // Marks the build running, so a second click gets 409. The build itself runs in build() below.
+// Why a build can't start yet, or null. Checked before a build saves anything, so a refused one changes nothing.
+export const cantBuild = (t: Team, channelsComing = false) => building(t) ? new HttpError(409, 'Already building')
+  : !t.accounts.some(a => a.id) ? new HttpError(400, 'Connect a tool first')
+  : !channelsComing && !t.channels.length && t.accounts.some(a => a.id && a.slot === 'chat') ? new HttpError(400, 'Pick at least one Slack channel first') : null;
+
 export async function startBuild(store: Store, id: string) {
   let why: HttpError | null = null;
   const t = await update(store, id, t => {
-    why = null;
-    if (building(t)) { why = new HttpError(409, 'Already building'); return false; }
-    if (!t.accounts.some(a => a.id)) { why = new HttpError(400, 'Connect a tool first'); return false; }
-    if (!t.channels.length && t.accounts.some(a => a.id && a.slot === 'chat')) { why = new HttpError(400, 'Pick at least one Slack channel first'); return false; }
+    why = cantBuild(t);
+    if (why) return false;
     t.build = { state: 'running', started: new Date().toISOString(), counts: {}, run: crypto.randomUUID() };
   });
   if (why) throw why;
