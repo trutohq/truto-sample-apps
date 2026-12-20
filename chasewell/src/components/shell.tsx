@@ -2,7 +2,7 @@ import * as React from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import { motion } from 'motion/react'
 import { AlertTriangle, CodeXml, Menu, Monitor, Moon, RefreshCw, Search, Sun } from 'lucide-react'
-import { Logo } from '@/components/brand'
+import { BuiltWithTruto, Logo } from '@/components/brand'
 import { CommandMenu } from '@/components/command-menu'
 import { ShortcutSheet } from '@/components/shortcut-sheet'
 import { UnderTheHood } from '@/components/under-the-hood'
@@ -167,8 +167,9 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
           </button>
         </Tooltip>
       </div>
-      <div className="border-t pt-3">
+      <div className="space-y-2 border-t pt-3">
         <Workspace />
+        <BuiltWithTruto />
       </div>
     </div>
   )

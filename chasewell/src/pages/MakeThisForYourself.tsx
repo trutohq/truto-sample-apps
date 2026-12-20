@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Download } from 'lucide-react'
 import setup from '../../SETUP.md?raw'
+import { SIGNUP_URL } from '@/components/brand'
 import { CopyButton } from '@/components/copy-button'
 import { MarkdownView } from '@/components/markdown'
 import { PageHeader } from '@/components/shell'
@@ -44,7 +45,10 @@ export function MakeThisForYourself() {
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Make this for yourself" />
       <p className="-mt-4 text-[13px] leading-6 text-muted-foreground sm:-mt-6">
-        Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.
+        Paste this prompt into your coding agent in an empty folder, with your Truto API key ready.{' '}
+        <a href={SIGNUP_URL} target="_blank" rel="noreferrer" className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+          No account? Start free on Truto
+        </a>
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <CopyButton text={setup} label="Copy prompt" copiedLabel="Copied" variant="default" size="default" onFailed={() => setCopyByHand(true)} />
