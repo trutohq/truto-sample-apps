@@ -201,7 +201,8 @@ export async function makeVideo(X,onProgress=()=>{}){
      if(tiles[c]){const q=p(t,.55,POP),cx=x+(r%2)*16*u+7*u,cy=ry+Math.floor(r/2)*12.5*u+5.25*u;if(q<=0)return;T({x:cx,y:cy,s:q},()=>{g.fillStyle='rgb(255 255 255/.16)';rr(-7*u,-5.25*u,14*u,10.5*u,2.4*u);g.fill();g.fillStyle='#fff';
        if(/^:/.test(v)&&!im){font(800,2.6*u);g.textAlign='center';g.textBaseline='middle';g.fillText(cut(v,12*u),0,0)}else emoji([v,0,im],0,0,6*u,'center')})}
      else{const q=p(t,.7);g.globalAlpha=q;font(800,4*u);g.textBaseline='middle';g.fillText(cut(v,c?40*u:(tiles[1]?lx[1]-11*u:44*u)),x,ry+r*6.4*u+3.2*u+(1-q)*2.5*u);g.globalAlpha=1}})});
-   const y2=.68*H;st.forEach(([h,v],c)=>{const x=c?43*u:7*u,q=p(2.2+c*.15,.55,POP);T({x,y:y2,s:q},()=>{g.textAlign='left';g.textBaseline='top';g.fillStyle='rgb(255 255 255/.8)';font(700,3.4*u);g.fillText(h,0,0);let px=7.6*u;font(900,px,-.04);while(g.measureText(v).width>(c?50:34)*u&&px>5.2*u){px-=u/2;font(900,px,-.04)}g.fillStyle=C.lime;g.fillText(v,0,3.4*u*1.2+2*u)})});
+   const y2=.68*H;let spx=7.6*u;st.forEach(([,v],c)=>{font(900,spx,-.04);while(g.measureText(v).width>(c?50:34)*u&&spx>4*u){spx-=u/5;font(900,spx,-.04)}});
+   st.forEach(([h,v],c)=>{const x=c?43*u:7*u,q=p(2.2+c*.15,.55,POP);T({x,y:y2,s:q},()=>{g.textAlign='left';g.textBaseline='top';g.fillStyle='rgb(255 255 255/.8)';font(700,3.4*u);g.fillText(h,0,0);font(900,spx,-.04);g.fillStyle=C.lime;g.fillText(v,0,3.4*u*1.2+2*u)})});
    // where the buttons are in the story: the address, so a video can be followed back
    const aq=p(3,.55,POP);T({x:W/2,y:.81*H,s:aq},()=>{font(900,4.4*u);const t='wrapped.builtwithtruto.dev',tw=g.measureText(t).width+9*u;g.fillStyle=C.lime;rr(-tw/2,-5*u,tw,10*u,5*u);g.fill();g.fillStyle='#111';g.textAlign='center';g.textBaseline='middle';g.fillText(t,0,.3*u)});conf()}},
  };

@@ -223,7 +223,9 @@ const CARDS=[
  // Pranasri's layout: the first list as lines, reactions as a 2 by 2 grid of tiles
  const L=topLists(),cols=E('div','sqcols');L.forEach(([h,rows],c)=>{const col=E('div',null,null,cols);E('h3',null,h,col);const tiles=rows[0]?.[1]!==undefined,box_=tiles?E('div','sqtiles',null,col):col;
   rows.forEach(([v,img],r)=>{const li=E(tiles?'span':'div',tiles?null:'sqli',null,box_);const b=tiles?li:E('b',null,null,li);if(tiles)emo([v,0,img],b);else b.textContent=v;(tiles?pop:up)(li,1.1+c*.25+r*.08)})});
- const st=E('div','sqst');stats().forEach(([h,v],c)=>{const d=E('div',null,null,st);E('h3',null,h,d);const b=E('b',null,v,d);if(v.length>11)b.style.fontSize=Math.max(5.2,84/v.length)+'cqw';pop(d,2.2+c*.15)});
+ const st=E('div','sqst');stats().forEach(([h,v],c)=>{const d=E('div',null,null,st);E('h3',null,h,d);E('b',null,v,d);pop(d,2.2+c*.15)});
+ // both numbers share one size (the one that fits the longer), so they sit on one baseline
+ const sb=[...st.querySelectorAll('b')];for(let px=7.6;px>=4&&sb.some(b=>b.scrollWidth>b.clientWidth);px-=.2)sb.forEach(b=>b.style.fontSize=px+'cqw');
  const tr=box(79);
  const ac=E('div','acts',null,tr);[['Save image',saveImage],[video&&phone(video)?'Share video':'Save video',saveVideo],['Share',shareLink]].forEach(([l,f],k)=>{const b=E('button','cta',l,ac);b.style.cssText+=k?'background:none;color:#fff;box-shadow:inset 0 0 0 .6cqw #fff':'background:'+C.lime+';color:#111';b.onclick=e=>{e.stopPropagation();f(b)};pop(b,3+k*.1)});
  // One link only: the footer badge already points to Truto, and a third line made the card crowded.
@@ -263,7 +265,8 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
    if(tiles[c]){const tx=x+(r%2)*16*u,ty=ry+Math.floor(r/2)*12.5*u;g.fillStyle='rgb(255 255 255/.16)';g.beginPath();g.roundRect(tx,ty,14*u,10.5*u,2.4*u);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';
     if(pic){const z=6*u/Math.max(pic.width,pic.height);g.drawImage(pic,tx+7*u-pic.width*z/2,ty+5.25*u-pic.height*z/2,pic.width*z,pic.height*z)}else{g.font=/^\w/.test(v)?`800 ${2.6*u}px ${AR}`:`400 ${6*u}px ${AR}`;g.fillText(trim(v,12*u),tx+7*u,ty+5.25*u)}g.textAlign='left';g.textBaseline='top'}
    else{g.font=`800 ${4*u}px ${AR}`;g.textBaseline='middle';g.fillText(trim(v,c?40*u:tiles[1]?lx[1]-11*u:44*u),x,ry+r*6.4*u+3.2*u);g.textBaseline='top'}})});
- stats().forEach(([h,v],c)=>{const x=c?43*u:7*u,y=.68*H;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,y);g.fillStyle=C.lime;fit(v,(c?50:34)*u,7.6*u,900);g.fillText(v,x,y+3.4*u*1.2+2*u)});
+ const SV=stats();let spx=7.6*u;SV.forEach(([,v],c)=>{fit(v,(c?50:34)*u,spx,900);spx=Math.min(spx,parseFloat(g.font.split(' ')[1]))});
+ SV.forEach(([h,v],c)=>{const x=c?43*u:7*u,y=.68*H;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,y);g.fillStyle=C.lime;g.font=`900 ${spx}px ${AR}`;g.fillText(v,x,y+3.4*u*1.2+2*u)});
  g.font=`900 ${4.4*u}px ${AR}`;const ad='wrapped.builtwithtruto.dev',aw=g.measureText(ad).width+9*u;g.fillStyle=C.lime;g.beginPath();g.roundRect(W/2-aw/2,.81*H-5*u,aw,10*u,5*u);g.fill();g.fillStyle='#111';g.textAlign='center';g.textBaseline='middle';g.fillText(ad,W/2,.81*H+.3*u);g.textAlign='left';g.textBaseline='alphabetic';
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),7*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-7*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
