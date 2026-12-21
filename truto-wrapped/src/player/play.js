@@ -62,7 +62,7 @@ const SP=.55,HOLD=.64,LOOP=.8; // pace: things arrive at 55% of their written ti
 function A(el,kf,o={}){if(reduce&&o.n===Infinity)return NONE;
  return el.animate(kf,{duration:(reduce?1:(o.d??.6)*1000*(o.n===Infinity?LOOP:SP)),delay:reduce?0:(o.t??0)*1000*SP,easing:o.e||EZ,fill:o.f||'both',iterations:o.n??1,direction:o.dir||'normal'})}
 // run fn at t seconds into the card; pauses and cancels with everything else
-const at=(t,fn)=>{const a=A(E('i','dummy'),[{opacity:1},{opacity:1}],{t:0,d:Math.max(t,.001),e:'linear'});a.onfinish=fn};
+const at=(t,fn)=>{const a=A(E('i','dummy'),[{opacity:1},{opacity:1}],{t:0,d:Math.max(t,.001),e:'linear'});a.onfinish=()=>fn()}; // no event passed on: the stings take a time
 const box=(top,par=layer)=>{const d=E('div','txt',null,par);d.style.top=top+'%';return d};
 const up=(el,t,d=.7)=>A(el,[{opacity:0,transform:'translateY(40%)'},{opacity:1,transform:'none'}],{t,d});
 const pop=(el,t,d=.55)=>A(el,[{transform:'scale(0)'},{transform:'none'}],{t,d,e:POP});
@@ -104,9 +104,10 @@ function marquee(text,rows,o={}){const w=E('div','mq');w.style.cssText=`top:${o.
  for(let k=0;k<rows;k++){const l=E('div','out',(text+' ').repeat(8),w);l.style.fontSize=(o.size||16)+'cqw';A(l,[{translate:k%2?'-50% 0':'0 0'},{translate:k%2?'0 0':'-50% 0'}],{d:o.d||26,e:'linear',n:Infinity})}return w}
 
 // ---------- sound: the engine's band, one loop and a drum roll ----------
-const sfx={ding:()=>{tone(1320,.16,{type:'square',v:.04});tone(1760,.26,{type:'square',v:.035,at:.07})},
- whoosh:()=>noise(.5,{type:'bandpass',f:300,to:4200,v:.1,q:1.1}),thud:()=>{tone(110,.35,{type:'sine',to:40,v:.35});noise(.12,{f:900,v:.15})},
- boop:()=>tone(520,.14,{type:'square',v:.05,to:390}),crash:()=>noise(1.4,{type:'highpass',f:3200,v:.16,a:.005})};
+// T: seconds from now, so the video can place them on its own clock
+const sfx={ding:(T=0)=>{tone(1320,.16,{type:'square',v:.04,at:T});tone(1760,.26,{type:'square',v:.035,at:T+.07})},
+ whoosh:(T=0)=>noise(.5,{type:'bandpass',f:300,to:4200,v:.1,q:1.1,at:T}),thud:(T=0)=>{tone(110,.35,{type:'sine',to:40,v:.35,at:T});noise(.12,{f:900,v:.15,at:T})},
+ boop:(T=0)=>tone(520,.14,{type:'square',v:.05,to:390,at:T}),crash:(T=0)=>noise(1.4,{type:'highpass',f:3200,v:.16,a:.005,at:T})};
 const ROOT=[57,53,48,55],TRI=[[0,3,7],[0,4,7],[0,4,7],[0,4,7]];
 const TH={main:{bpm:()=>118,play(s,t,q){const st=s%16,b=Math.floor(s/16)%4,r=ROOT[b];
   if(st%4===0)IN.kick(t,.85);if(st===4||st===12)IN.snare(t,.6);if(st%2)IN.hat(t,.6);
@@ -222,7 +223,7 @@ const CARDS=[
   rows.forEach(([v,img],r)=>{const li=E('div','sqli',null,col);const b=E('b',null,null,li);if(img!==undefined)emo([v,0,img],b);else b.textContent=v;up(li,1.1+c*.25+r*.08)})});
  const st=E('div','sqst');stats().forEach(([h,v],c)=>{const d=E('div',null,null,st);E('h3',null,h,d);const b=E('b',null,v,d);if(v.length>9)b.style.fontSize=Math.max(5.2,72/v.length)+'cqw';pop(d,2.2+c*.15)});
  const tr=box(78);tr.style.textAlign='center';
- const ac=E('div','acts',null,tr);[['Save image',saveImage],['Share',shareLink]].forEach(([l,f],k)=>{const b=E('button','cta',l,ac);b.style.cssText+=k?'background:none;color:#fff;box-shadow:inset 0 0 0 .6cqw #fff':'background:'+C.lime+';color:#111';b.onclick=e=>{e.stopPropagation();f(b)};pop(b,3+k*.1)});
+ const ac=E('div','acts',null,tr);[['Save image',saveImage],[video&&phone(video)?'Share video':'Save video',saveVideo],['Share',shareLink]].forEach(([l,f],k)=>{const b=E('button','cta',l,ac);b.style.cssText+=k?'background:none;color:#fff;box-shadow:inset 0 0 0 .6cqw #fff':'background:'+C.lime+';color:#111';b.onclick=e=>{e.stopPropagation();f(b)};pop(b,3+k*.1)});
  // One link only: the footer badge already points to Truto, and a third line made the card crowded.
  const mk=E('a','mine','Make your own Wrapped',tr);mk.href=utm(location.origin+'/','summary_card');mk.target='_blank';mk.rel='noopener';up(mk,3.2);
  at(2.2,sfx.crash);confetti(2.2,[C.lime,C.pink,C.sun,'#fff'],30)}}];
@@ -257,6 +258,20 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  const sy2=ly+6*7*u+7*u;g.textAlign='center';stats().forEach(([h,v],c)=>{const x=29*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,sy2);g.fillStyle=C.lime;fit(v,38*u,9*u,900);g.fillText(v,x,sy2+9.4*u)});g.textAlign='left';
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
+// The whole story as an MP4, made in the browser by video.js (loaded only when asked for). Kept once made, so a second tap is instant.
+let video=null;const phone=f=>matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]});
+const VX=()=>({D,C,P,SP,HOLD,LOOP,TH,sfx,font:getComputedStyle(stage).fontFamily,CARDS:CARDS.map((c,i)=>({key:c.need||(i?'summary':'open'),dur:c.dur,bg:c.bg,fg:c.fg})),
+ CAST,HALF,STARS,ME,CREW,who,crew,gang,dress,pose,topLists,stats,fmt,short,about,label,hr,dt,plural,DAYS,MON,MOON,SPARK,HEART,DISC,TYPES,WORDMARK,sprite,wear,faceSprite,loadImage});
+async function saveVideo(b){if(b.disabled)return;track('piece_share');const o=b.textContent;
+ try{if(!video){b.disabled=true;b.style.minWidth=b.offsetWidth+'px';b.textContent='Making…';const {makeVideo}=await import('./video.js');
+   // the button fills up as the frames are made; its width stays, so the row never wraps
+   const blob=await makeVideo(VX(),q=>{b.style.background=`linear-gradient(90deg,rgb(255 255 255/.35) ${q*100}%,transparent 0)`});b.disabled=false;b.style.background='none';
+   video=new File([blob],`${D.team}-${D.year}-wrapped.mp4`.replace(/[^\w.-]+/g,'-'),{type:'video/mp4'});
+   // a phone's share sheet needs a fresh tap, and making the video took longer than the browser waits
+   if(phone(video)){b.textContent='Share video';return}}
+  if(phone(video)){await navigator.share({files:[video],title:document.title,text:'Make your own: '+utm(location.origin+'/','video_share')});return}
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(video),download:video.name});a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);b.textContent='Save video';flash(b,'Saved')}
+ catch(e){b.disabled=false;b.style.background='none';b.textContent=o;if(e.name!=='AbortError'){console.error(e);flash(b,e.code==='codec'?'Try Chrome or Safari':'Could not make video')}}}
 async function saveImage(b){track('piece_share');try{const blob=await summaryPng(),name=`${D.team}-${D.year}-wrapped.png`.replace(/[^\w.-]+/g,'-'),f=new File([blob],name,{type:'image/png'});
  // Phones get the share sheet; computers save the file, since the Mac share sheet's Copy pastes the picture twice.
  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:document.title,text:'Make your own: '+utm(location.origin+'/','image_share')});return}
@@ -297,7 +312,7 @@ stage.addEventListener('pointerup',e=>{if(!started||e.target.closest('button,a')
 stage.addEventListener('pointercancel',()=>{clearTimeout(holdT);downAt=0;if(held){held=false;setPaused(false)}});
 
 // test handle
-window.wrapped={go,next,prev,start,png:summaryPng,get i(){return cur},get paused(){return paused},set paused(v){setPaused(v)},cards:CARDS.length,
+window.wrapped={go,next,prev,start,png:summaryPng,video:(f)=>import('./video.js').then(m=>m.makeVideo(VX(),f)),get i(){return cur},get paused(){return paused},set paused(v){setPaused(v)},cards:CARDS.length,
  set volume(v){snd.vol=v;if(snd.ctx)snd.master.gain.setTargetAtTime(snd.on&&!paused?v:0,snd.ctx.currentTime,.02)},get music(){return want}};
 
 }

@@ -57,7 +57,7 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #start,.cta{font:900 5.6cqw/1 var(--font-archivo);border:0;border-radius:99px;padding:4cqw 8cqw;cursor:pointer}
 #cover{position:absolute;inset:0;z-index:8;display:grid;place-items:center;align-content:center;gap:5cqw;background:#111;color:#fff;text-align:center;padding:8cqw}
 #cover h1{font:900 9.4cqw/1.02 var(--font-archivo);margin:0;letter-spacing:-.03em}#cover p{font:600 4cqw/1.4 var(--font-archivo);margin:0;opacity:.75}
-.acts{display:flex;gap:2cqw;justify-content:center;flex-wrap:wrap;margin-top:3cqw}.acts .cta{font-size:4cqw;padding:3cqw 4.6cqw}
+.acts{display:flex;gap:1.6cqw;justify-content:center;flex-wrap:wrap;margin-top:3cqw}.acts .cta{font-size:3.8cqw;padding:3cqw 3.4cqw;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mine{display:inline-block;margin-top:7cqw;font:800 4.4cqw/1.2 var(--font-archivo);color:inherit}.build{display:block;margin-top:3.5cqw;font-size:3.4cqw;font-weight:600}
 #start{background:#d4ff3a;color:#111}
 .hero{flex-direction:column;justify-content:center;gap:0;font-size:16cqw}.heroemo{font-size:3em;line-height:1.05;height:auto}img.heroemo{height:1em}
