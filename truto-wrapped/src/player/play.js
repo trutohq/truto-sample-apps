@@ -251,10 +251,10 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  g.imageSmoothingEnabled=false;const up1=pose({arm:'up',side:1,ex:'happy',mouth:'open'}),cast=(P?[ME]:STARS).map(dress),n=cast.length,ch=(P?36:28)*u,feet=sy+sw-4*u;
  cast.forEach((p,k)=>{const x=W/2+(k-(n-1)/2)*(P?0:14)*u;g.drawImage(wear(p.face?faceSprite(p,up1):sprite(p,up1),D.genre),x-ch/3,feet-ch,ch*2/3,ch)});
  const L=topLists(),pics=await Promise.all(L.flatMap(([,rows])=>rows.map(r=>r[1]?loadImage(r[1]).catch(()=>null):null)));let pi=0;const ly=sy+sw+12*u;
- g.textAlign='center';L.forEach(([h,rows],c)=>{const x=29*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,ly);
+ L.forEach(([h,rows],c)=>{g.textAlign=c?'center':'left';const x=c?71*u:8*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,ly);
   rows.forEach(([v],r)=>{const y=ly+(r+1)*7*u,pic=pics[pi++];g.fillStyle='#fff';
-   if(pic){const z=4.6*u/Math.max(pic.width,pic.height);g.drawImage(pic,x-pic.width*z/2,y-4*u,pic.width*z,pic.height*z)}else{fit(v,39*u,4.6*u,800);g.fillText(v,x,y)}})});
- const sy2=ly+6*7*u+7*u;stats().forEach(([h,v],c)=>{const x=29*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,sy2);g.fillStyle=C.lime;fit(v,38*u,9*u,900);g.fillText(v,x,sy2+9.4*u)});g.textAlign='left';
+   if(pic){const z=4.6*u/Math.max(pic.width,pic.height);g.drawImage(pic,c?x-pic.width*z/2:x,y-4*u,pic.width*z,pic.height*z)}else{fit(v,39*u,4.6*u,800);g.fillText(v,x,y)}})});
+ const sy2=ly+6*7*u+7*u;g.textAlign='center';stats().forEach(([h,v],c)=>{const x=29*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,sy2);g.fillStyle=C.lime;fit(v,38*u,9*u,900);g.fillText(v,x,sy2+9.4*u)});g.textAlign='left';
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
 async function saveImage(b){track('piece_share');try{const blob=await summaryPng(),name=`${D.team}-${D.year}-wrapped.png`.replace(/[^\w.-]+/g,'-'),f=new File([blob],name,{type:'image/png'});
