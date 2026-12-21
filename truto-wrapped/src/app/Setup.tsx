@@ -146,7 +146,8 @@ export default function Setup() {
           <div className="mt-auto flex h-[150px] items-end justify-center pt-4">{(me ? [lookSprite(mine)] : CREW.slice(0, 3).map((p, i) => (T.cards?.faces?.[i]?.look ? lookSprite(T.cards.faces[i].look) : p))).map((p, i) => <Person key={me ? 'me' : p.key} p={p} face={!T.photos ? undefined : me ? T.cards?.avatar : T.cards?.faces?.[i]?.img} type={T.cards?.genre} pose={done ? 'up' : 'down'} className="h-full" />)}</div>
           {done && <a href={playUrl(T)} target="_blank" rel="noopener" className={`${btn} mt-4 min-h-14 bg-lime text-lg text-ink hover:bg-white`}>{me ? 'Play my Wrapped' : 'Play our Wrapped'}</a>}
           {(!done || can) && <button disabled={!can} onClick={act(build)} className={`${btn} mt-4 min-h-14 text-lg ${done ? 'text-white shadow-[inset_0_0_0_2px_#fff]' : 'bg-lime text-ink hover:bg-white'} disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/70`}>
-            {running ? 'Building…' : b?.state === 'error' ? 'Try again' : done ? 'Build again' : me ? 'Build my Wrapped' : 'Build our Wrapped'}</button>}
+            {(running || starting) && <i aria-hidden className="mr-2.5 inline-block size-5 shrink-0 rounded-full border-[3px] border-current border-t-transparent align-[-3px] motion-safe:animate-spin" />}
+            {running || starting ? 'Building…' : b?.state === 'error' ? 'Try again' : done ? 'Build again' : me ? 'Build my Wrapped' : 'Build our Wrapped'}</button>}
         </aside>
       </div>
       {err && <p role="alert" className="mt-5 font-bold text-alert">{err}</p>}
