@@ -89,7 +89,7 @@ export async function makeVideo(X,onProgress=()=>{}){
   return ()=>{mq();bd();const q=p(.7,.8);font(900,34*u,-.045);g.textAlign='center';g.textBaseline='middle';T({x:W/2,y:.44*H+16*u,s:lerp(2.4,1,q),a:q},()=>{g.fillStyle='#fff';g.fillText(String(D.year),0,0)});b.draw();w.forEach(f=>f())}},
  closed(){seed=11;const bgd=still(g0=>dots(g0,'rgb(17 17 17/.16)',.7*u,4.8*u,.55)),M=D.closed.more?'+':'',L=X.fmt(D.closed.total).length+M.length,px=Math.min(40,150/L)*u;
   const strip=(!D.closed.tickets?'PULL REQUESTS':!D.closed.prs?'TICKETS':'TICKETS · PULL REQUESTS')+' · ';ding(.7+1.9);
-  const b=box(14,{right:38});b.words(PP?'This year you closed':'Together, this year you closed','h',.2);b.words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2);b.words(`That's ${D.closed.perDay} a day.`,'j',3.6,{more:1});
+  const b=box(14,{right:38});b.words(PP?'This year you closed':'Together you closed','h',.2);b.words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2);
   return ()=>{bgd();
    // the strip of outlined words across the bottom, tilted
    const sh=13.8*u,sq=p(2.4,.7);T({x:W/2+lerp(-1.1,0,sq)*1.1*W,y:.88*H-sh/2,r:-3*Math.PI/180},()=>{g.fillStyle='#111';g.fillRect(-.55*W,-sh/2,1.1*W,sh);g.save();g.beginPath();g.rect(-.55*W,-sh/2,1.1*W,sh);g.clip();
@@ -99,8 +99,8 @@ export async function makeVideo(X,onProgress=()=>{}){
    T({x:W-4*u-.41*px,y:.12*H+tw+(1-q)*.3*tw,r:-Math.PI/2,a:q},()=>{g.textAlign='left';g.textBaseline='middle';g.fillStyle=FG;g.fillText(v,0,0)});b.draw()}},
  friday(){seed=21;const sky=still(g0=>{const gr=g0.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#070923');gr.addColorStop(.55,C.night);gr.addColorStop(1,'#4a2a86');g0.fillStyle=gr;g0.fillRect(0,0,W,H);dots(g0,'#ffd84a',.55*u,3.2*u,.62,.5)});
   const stars=Array.from({length:22},()=>({x:rnd()*W,y:(.04+rnd()*.36)*H,s:(.6+rnd()*.8)*u,t:rnd()*2,d:.6+rnd()})),moon=shape(X.MOON,'#fff4b8',80,11,16,.2);sfx('boop',1.4);sfx('boop',2.1);
-  const b=box(30);b.words('Friday nights','k',1);b.count(D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');b.words('of Friday\'s work closed after 6 pm.','h',2.6);
-  b.words(D.friday.pct>=40?(PP?'Weekend? You ship.':'Weekend? We ship.'):`The other ${100-D.friday.pct}% got home on time.`,'j',4,{more:1});
+  const b=box(30);b.words('Friday nights','k',1);b.count(D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');b.words('closed after 6 pm.','h',2.6);
+  
   const crew=X.crew(['Roopi','Nachi','Uday']).map((pr,k)=>[person(pr,22+k*28,93,17,[{ex:'tired'},{ex:'tired',blink:1}],{fps:2.2+k*.3}),person(pr,22+k*28,93,17,[{ex:'happy'},{ex:'happy',blink:1}],{fps:.3}),k]);
   return ()=>{sky();stars.forEach(s=>{const x=lp(s.d,s.t),a=S<s.t*SP?.15:Math.floor(x)%2?1-IO(x%1)*.85:.15+IO(x%1)*.85;g.globalAlpha=a;g.fillStyle='#fff';g.fillRect(s.x,s.y,s.s,s.s);g.globalAlpha=1});
    T({y:lerp(-30*u,0,p(0,1.4))},()=>moon());
@@ -112,7 +112,7 @@ export async function makeVideo(X,onProgress=()=>{}){
   const c=(86*u-23*.4*u)/24,cells=[];for(let d=0;d<7;d++)for(let h=0;h<24;h++)cells.push([d,h,v(d,h)]);sfx('ding',2.8);
   const hr=X.hr(pk.hour),b=box(38);b.words('Your busiest hour','k',2.4);const hp=Math.min(28,140/hr.length)*u;
   b.add(.95*hp,y0=>{const q=p(3.1,.6,POP);font(900,hp,-.045);g.textAlign='left';g.textBaseline='middle';const tw=g.measureText(hr).width;T({x:b.mid,y:y0+.475*hp,s:lerp(.2,1,q),a:p(3.1,.6)},()=>out(hr,b.x0-b.mid,0,.45*u,FG))});
-  b.words(X.DAYS[pk.day]+', mostly.','h',3.6);b.words(pk.hour>=5&&pk.hour<8?'Right when the Claude usage limit resets.':pk.hour>=21||pk.hour<5?'Peak creativity. Or peak panic.':'Suspiciously normal hours.','j',4.6,{more:1});
+  b.words(X.DAYS[pk.day]+', mostly.','h',3.6);
   return ()=>{rays();font(700,2.6*u);g.textAlign='left';g.textBaseline='middle';g.fillStyle=FG;'MTWTFSS'.split('').forEach((ch,d)=>g.fillText(ch,5*u,.15*H+d*(c+.4*u)+c/2));
    let hot;for(const [d,h,x] of cells){const q=POP(cl((S-(.3+(d+h)*.03)*SP)/(.3*SP)));if(q<=0)continue;const X0=9*u+h*(c+.4*u),Y0=.15*H+d*(c+.4*u);if(x===1){hot=[X0,Y0];continue}
     g.fillStyle=`rgb(17 17 17/${x.toFixed(2)})`;T({x:X0+c/2,y:Y0+c/2,s:q},()=>{rr(-c/2,-c/2,c,c,.4*u);g.fill()})}
@@ -143,7 +143,7 @@ export async function makeVideo(X,onProgress=()=>{}){
   const pr=RV.self?X.ME:D.sample&&X.who(RV.name)||X.CREW[6],hero=pr&&person(pr,50,62,RV.self?20:30,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy',mouth:'open'}],{fps:.5});
   const sparks=me?[[20,34],[80,34],[20,50]].map(([x,y],k)=>[shape(X.SPARK,'#d97757',x,y,9,1.4+k*.35),k]):[];
   const b=box(64,{center:1});b.words(RV.self?'You gave':'Most generous reviewer','k',1.3);if(!RV.self)b.words(me?'Nitan\'s Claudes':RV.name,'h',1.7);b.count(RV.count,2,1.6,v=>X.fmt(v)+' '+X.plural(Math.round(v),'review'),{size:12});
-  b.words(me?'Each one reviewed by another Claude.':RV.self?'Your teammates thank you.':'Thank you. Most were even read.','j',4);
+  
   return ()=>{T({x:W/2,y:.284*H},()=>{g.rotate(lp(60)%1*2*Math.PI);g.fillStyle='#ffe98a';for(let a=0;a<360;a+=18){g.beginPath();g.moveTo(0,0);g.arc(0,0,3*H,(a-90)*Math.PI/180,(a+9-90)*Math.PI/180);g.fill()}});
    const pu=lp(.6,1),z=S<SP?1:1+.08*Math.sin(Math.PI*IO(pu%1));ht({s:z});sparks.forEach(([s,k])=>s({r:S<(2+k*.2)*SP?0:Math.floor(lp(1.2,2+k*.2)%1*2)*Math.PI/4}));
    if(hero)hero({s:p(.9,.55,POP)});b.draw();conf()}},
@@ -151,7 +151,7 @@ export async function makeVideo(X,onProgress=()=>{}){
   const b=box(12,{center:1});b.words(PP?'Your most-received reaction':'Your reaction of the year','k',.3);
   b.add(50.4*u+16*u*.95,y0=>{emoji(best,W/2,y0+25*u,48*u,'center');font(900,16*u,-.045);g.textAlign='center';g.textBaseline='middle';g.fillStyle=FG;g.fillText((D.about?'about ':'')+(D.about?X.short:X.fmt)(c1*COUNT(p(.8,1.8,LIN))),W/2,y0+50.4*u+8*u)});ding(.8+1.8);
   const lb=box(64);rest.slice(0,2).forEach((row,k)=>lb.add(8*u,y0=>{const q=p(3+k*.18,.6);T({x:lerp(86*u*1.1,0,q)},()=>{g.fillStyle=FG;font(900,5.2*u);g.textBaseline='middle';
-   emoji(row,lb.x0,y0+4*u,8*u);g.fillStyle=FG;font(900,5.2*u);g.textAlign='right';g.fillText((D.about?X.about:X.fmt)(row[1]),lb.x1,y0+4*u)})}));lb.words(top1==='🙏'?'Grateful, or desperate.':'Said it all without typing.','j',4.6,{more:1});
+   emoji(row,lb.x0,y0+4*u,8*u);g.fillStyle=FG;font(900,5.2*u);g.textAlign='right';g.fillText((D.about?X.about:X.fmt)(row[1]),lb.x1,y0+4*u)})}));
   const y=X.crew(['Yuvraj']).map(pr=>person(pr,86,95,PP?11:16,[{arm:'both',ex:'happy',mouth:'open'},{arm:'out',ex:'happy'}],{fps:.5}));
   return ()=>{const z=1+.18*EOUT(lp(2.4)%1);T({x:.3*W,y:.24*H,s:z},()=>{g.strokeStyle='rgb(17 17 17/.1)';g.lineWidth=u;for(let r=5.5*u;r<2.2*H;r+=6*u){g.beginPath();g.arc(0,0,r,0,7);g.stroke()}});
    rain.forEach(r=>{const q=p(r.t,r.d,RAIN);if(q<=0||q>=1)return;T({x:r.x,y:lerp(-.1*H,1.1*H,q),r:lerp(-20,20,q)*Math.PI/180},()=>emoji(best,0,0,7*u))});

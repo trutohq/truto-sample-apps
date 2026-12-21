@@ -135,8 +135,8 @@ const CARDS=[
 {need:'closed',bg:C.lime,fg:'#111',dur:7.5,b(){seed=11;art('background:radial-gradient(circle at 1.2cqw 1.2cqw,rgb(17 17 17/.16) .7cqw,transparent .8cqw) 0 0/4.8cqw 4.8cqw;-webkit-mask:linear-gradient(transparent 55%,#000);mask:linear-gradient(transparent 55%,#000)');
  const strip=E('div','strip');const st=E('div','out',((!D.closed.tickets?'PULL REQUESTS':!D.closed.prs?'TICKETS':'TICKETS · PULL REQUESTS')+' · ').repeat(6),strip);A(strip,[{transform:'translateX(-110%)'},{transform:'none'}],{t:2.4,d:.7});A(st,[{translate:'0 0'},{translate:'-50% 0'}],{d:22,e:'linear',n:Infinity});
  const M=D.closed.more?'+':'',L=fmt(D.closed.total).length+M.length,n=E('div','big vert','0');n.style.fontSize=Math.min(40,150/L)+'cqw';A(n,[{opacity:0,transform:'translateY(30%)'},{opacity:1,transform:'none'}],{t:.6,d:.5});count(n,D.closed.total,.7,1.9,v=>fmt(v)+M);
- const b=box(14);b.style.right='38cqw';words(P?'This year you closed':'Together, this year you closed','h',.2,b);
- words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2,b);const j=E('div','more',null,b);words(`That's ${D.closed.perDay} a day.`,'j',3.6,j)}},
+ const b=box(14);b.style.right='38cqw';words(P?'This year you closed':'Together you closed','h',.2,b);
+ words(!D.closed.tickets?'pull requests.':!D.closed.prs?'tickets.':'tickets and pull requests.','k',2.2,b);}},
 // 2 Friday night club
 {need:'friday',bg:C.night,fg:'#fff',dur:8,b(){seed=21;bg('linear-gradient(#070923,'+C.night+' 55%,#4a2a86)');art('background:radial-gradient(circle,#ffd84a .55cqw,transparent .65cqw) 0 0/3.2cqw 3.2cqw;-webkit-mask:linear-gradient(transparent 62%,#000 100%);mask:linear-gradient(transparent 62%,#000 100%);opacity:.5');
  for(let k=0;k<22;k++){const q=E('i','conf');q.style.cssText=`left:${rnd()*100}%;top:${4+rnd()*36}%;width:${.6+rnd()*.8}cqw;background:#fff`;A(q,[{opacity:.15},{opacity:1}],{t:rnd()*2,d:.6+rnd(),n:Infinity,dir:'alternate',e:'ease-in-out'})}
@@ -144,7 +144,7 @@ const CARDS=[
  const ck=E('div','big','5:59 pm');ck.style.cssText='position:absolute;left:7cqw;top:12%;font-size:11cqw;color:#ffd84a;padding:1.6cqw 3cqw;background:#0c0e33;border-radius:2cqw';up(ck,.3);
  at(1.4,()=>{ck.textContent='6:00 pm';sfx.boop()});at(2.1,()=>{ck.textContent='6:01 pm';sfx.boop();A(ck,[{transform:'scale(1.15)'},{transform:'none'}],{d:.3,e:POP})});
  const b=box(30);words('Friday nights','k',1,b);const n=E('div','big','0%',b);count(n,D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');
- words('of Friday\'s work closed after 6 pm.','h',2.6,b);const j=E('div','more',null,b);words(D.friday.pct>=40?(P?'Weekend? You ship.':'Weekend? We ship.'):`The other ${100-D.friday.pct}% got home on time.`,'j',4,j);
+ words('closed after 6 pm.','h',2.6,b);
  crew(['Roopi','Nachi','Uday']).forEach((p,k)=>{const d=person(p,22+k*28,93,17,[{ex:'tired'},{ex:'tired',blink:1}],{fps:2.2+k*.3});up(d,.6+k*.15);
   at(4.8+k*.25,()=>{const w=person(p,22+k*28,93,17,[{ex:'happy'},{ex:'happy',blink:1}],{fps:.3});d.remove();A(w,[{translate:'0 0'},{translate:'90cqw 0'}],{d:1.6,e:'ease-in'});A(w,[{transform:'none'},{transform:'translateY(-6%)'},{transform:'none'}],{d:.28,n:6})})})}},
 // 3 peak hour
@@ -155,7 +155,7 @@ const CARDS=[
  const dl=E('div','s');dl.style.cssText='position:absolute;left:5cqw;top:15%;display:grid;gap:.4cqw;font:700 var(--t-2xs)/1 var(--font-archivo)';'MTWTFSS'.split('').forEach(c=>{const s=E('span',null,c,dl);s.style.height='3.2cqw'});
  A(hot,[{transform:'none',boxShadow:'0 0 0 0 #111'},{transform:'scale(1.9)',boxShadow:'0 0 0 .5cqw #111'}],{t:2.8,d:.5,e:POP,f:'forwards'});at(2.8,sfx.ding);
  const b=box(38);words('Your busiest hour','k',2.4,b);const n=E('div','big out',hr(pk.hour),b);n.style.fontSize=Math.min(28,140/hr(pk.hour).length)+'cqw';A(n,[{transform:'scale(.2)',opacity:0},{transform:'none',opacity:1}],{t:3.1,d:.6,e:POP});
- words(DAYS[pk.day]+', mostly.','h',3.6,b);const j=E('div','more',null,b);words(pk.hour>=5&&pk.hour<8?'Right when the Claude usage limit resets.':pk.hour>=21||pk.hour<5?'Peak creativity. Or peak panic.':'Suspiciously normal hours.','j',4.6,j)}},
+ words(DAYS[pk.day]+', mostly.','h',3.6,b);}},
 // 4 the PR that would not die
 {need:'longestPr',bg:C.cobalt,fg:'#fff',dur:8.5,b(){art('background:linear-gradient(rgb(255 255 255/.22) .25cqw,transparent .25cqw) 0 0/100% 30cqw,linear-gradient(90deg,rgb(255 255 255/.22) .25cqw,transparent .25cqw) 0 0/30cqw 100%,linear-gradient(rgb(255 255 255/.08) .15cqw,transparent .15cqw) 0 0/100% 6cqw,linear-gradient(90deg,rgb(255 255 255/.08) .15cqw,transparent .15cqw) 0 0/6cqw 100%');const L=D.longestPr,m0=new Date(L.opened).getUTCMonth(),m1=new Date(L.merged).getUTCMonth()+12*(new Date(L.merged).getUTCFullYear()-new Date(L.opened).getUTCFullYear());const cd=E('div','card');cd.style.cssText='left:14cqw;right:14cqw;top:12%;height:18%;background:#fff;color:#111;padding:3.4cqw';up(cd,.2);
  E('div','big','#'+L.number,cd).style.fontSize='11cqw';const mo=E('div','k','Opened '+dt(L.opened),cd);mo.style.marginTop='2cqw';
@@ -181,13 +181,13 @@ const CARDS=[
 {need:'reviewer',bg:C.sun,fg:'#111',dur:8,b(){seed=61;art('inset:-40%;background:repeating-conic-gradient(from 0deg at 50% 38%,#ffe98a 0 9deg,transparent 9deg 18deg)',{spin:'360deg',d:60,t:0});const RV=D.reviewer,me=D.team==='Truto'&&RV.name==='Nitan'&&!RV.self;const ht=shape(HEART,C.tomato,50,13,40,.2);A(ht,[{transform:'none'},{transform:'scale(1.08)'},{transform:'none'}],{t:1,d:.6,n:Infinity,e:'ease-in-out'});
  const p=RV.self?ME:D.sample&&who(RV.name)||CREW[6];if(p)pop(person(p,50,62,RV.self?20:30,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy',mouth:'open'}],{fps:.5}),.9);
  const b=box(64);b.style.textAlign='center';words(RV.self?'You gave':'Most generous reviewer','k',1.3,b);if(!RV.self)words(me?'Nitan\'s Claudes':RV.name,'h',1.7,b);const n=E('div','big','0',b);count(n,RV.count,2,1.6,v=>fmt(v)+' '+plural(Math.round(v),'review'));n.style.fontSize='12cqw';
- const j=E('div','j',null,b);words(me?'Each one reviewed by another Claude.':RV.self?'Your teammates thank you.':'Thank you. Most were even read.','j',4,j);
+ 
  if(me)[[20,34],[80,34],[20,50]].forEach(([x,y],k)=>{const c=shape(SPARK,'#d97757',x,y,9,1.4+k*.35);A(c,[{transform:'rotate(0)'},{transform:'rotate(90deg)'}],{t:2+k*.2,d:1.2,n:Infinity,e:'steps(2,end)'})});confetti(3.6,[C.tomato,C.cobalt,'#fff',C.pink])}},
 // 7 reaction of the year
 {need:'reactions',bg:C.teal,fg:'#111',dur:8.5,b(){seed=71;const rg=art('background:repeating-radial-gradient(circle at 30% 24%,transparent 0 5cqw,rgb(17 17 17/.1) 5cqw 6cqw)');A(rg,[{scale:'1'},{scale:'1.18'}],{d:2.4,e:'ease-out',n:Infinity});rg.style.transformOrigin='30% 24%';const [best,...rest]=D.reactions,[top1,c1]=best;if(best[2]||!/^:/.test(top1))for(let k=0;k<26;k++){const r=E('span','rain');emo(best,r);r.style.left=rnd()*92+'%';A(r,[{transform:'translateY(-10cqh) rotate(-20deg)'},{transform:'translateY(110cqh) rotate(20deg)'}],{t:rnd()*2.2,d:1.8+rnd(),e:'cubic-bezier(.4,0,.8,.6)'})}
  const b=box(12);words(P?'Your most-received reaction':'Your reaction of the year','k',.3,b);b.style.textAlign='center';const e=E('div','big top hero',null,b);emo(best,e).classList.add('heroemo');if(D.about)E('small',null,'about',e);const n=E('span',null,'0',e);count(n,c1,.8,1.8,D.about?short:fmt);
  const lb=box(64);rest.slice(0,2).forEach((row,k)=>{const r=E('div','row',null,lb);emo(row,E('span','nm em',null,r));E('span','v',(D.about?about:fmt)(row[1]),r);A(r,[{transform:'translateX(110%)'},{transform:'none'}],{t:3+k*.18,d:.6})});
- const j=E('div','more',null,lb);words(top1==='🙏'?'Grateful, or desperate.':'Said it all without typing.','j',4.6,j);crew(['Yuvraj']).forEach((p,k)=>{const d=person(p,86,95,P?11:16,[{arm:'both',ex:'happy',mouth:'open'},{arm:'out',ex:'happy'}],{fps:.5+k*.1});pop(d,3.6+k*.15)})}},
+ crew(['Yuvraj']).forEach((p,k)=>{const d=person(p,86,95,P?11:16,[{arm:'both',ex:'happy',mouth:'open'},{arm:'out',ex:'happy'}],{fps:.5+k*.1});pop(d,3.6+k*.15)})}},
 // 8 loudest channels
 {need:'channels',bg:C.cream,fg:'#111',dur:8.5,b(){art('background:linear-gradient(transparent calc(100% - .25cqw),rgb(17 17 17/.14) 0) 0 0/100% 8cqw');const hs=E('div','big out','#');hs.style.cssText='position:absolute;right:-6cqw;bottom:6%;font-size:90cqw;opacity:.14;line-height:.8';A(hs,[{rotate:'-20deg',opacity:0},{rotate:'0deg',opacity:.14}],{t:.2,d:1.2});const b=box(12);words(P?'Where you talked most':D.channels.length>1?'Your loudest channels':'Your loudest channel','h',.2,b);
  const L=D.channels.slice(0,3).map(([n,v],k)=>[n,v,[C.tomato,C.cobalt,C.teal,C.pink,C.sun][k]]),mx=L[0][1],lb=box(26);
