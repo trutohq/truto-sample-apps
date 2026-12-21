@@ -38,6 +38,7 @@ export type Team = {
   noFaces?: string[]; // Slack ids of people taken out of the team's story
   wants?: string[]; // tools they told Claude they use, so it knows what to wait for
   resume?: { reviewed: string[]; reviews: any[] };
+  ai?: boolean; // their answer to "add cards from my AI coding?" (Just me only); asked up front so the assistant adds them while the story builds
   extra?: Extra[]; // cards an assistant added from numbers Truto can't see (set_extra_cards), played before the work type
 };
 // A card of the person's own: a big number, a top 3, or one statement. Plain text only, in the story's colours.
@@ -150,7 +151,7 @@ export async function create(store: Store, b: any) {
   const kind = b.kind === 'me' ? 'me' : 'team';
   const t: Team = { id: newId(), share: newId(), connect: newId(), created: new Date().toISOString(), kind, name: str(b.name, 40) || (kind === 'me' ? 'Me' : 'Our team'), tz, year: wrappedYear(),
     accounts: [], channels: [], build: null, cards: null, hidden: [], consent: false, reviewerName: '', look: cleanLook(b.look) || undefined,
-    ...(b.usePhoto === true && { usePhoto: true }), ...(Array.isArray(b.wants) && { wants: b.wants.filter(offered(kind)).slice(0, 4) }) };
+    ...(b.usePhoto === true && { usePhoto: true }), ...(kind === 'me' && typeof b.ai === 'boolean' && { ai: b.ai }), ...(Array.isArray(b.wants) && { wants: b.wants.filter(offered(kind)).slice(0, 4) }) };
   await store.put(`team:${t.id}`, t);
   await store.put(`share:${t.share}`, t.id);
   await store.put(`connect:${t.connect}`, t.id, DAY / 1000 + 3600);

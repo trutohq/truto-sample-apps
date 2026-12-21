@@ -63,3 +63,16 @@ test('cards of their own: checked, shown in the story, replaced, removed', async
   await call(store, 'set_extra_cards', { wrapped_id, cards: [] });
   assert.equal(W.publicCards({ ...(await W.load(store, wrapped_id)), cards: { genre: 'x' } }).extra, undefined);
 });
+
+test('a yes to "your year with AI" up front: the cards are asked for while the story builds, once', async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC', ai_cards: true });
+  const t = await W.load(store, wrapped_id);
+  await store.put(`team:${wrapped_id}`, { ...t, accounts: [{ id: 'x', slot: 'code', integration: 'github' }], build: { state: 'running', counts: {} } });
+  assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /^Building.*set_extra_cards/);
+  const done = await call(store, 'set_extra_cards', { wrapped_id, cards: [] }); // nothing to count: done all the same
+  assert.ok(!/First add their AI/.test(done.next_step) && !/First add their AI/.test((await call(store, 'get_wrapped', { wrapped_id })).next_step));
+  // a team's story is not one person's AI year
+  const team = await call(store, 'start_wrapped', { kind: 'team', tools: ['github'], timezone: 'UTC', ai_cards: true });
+  assert.equal((await W.load(store, team.wrapped_id)).ai, undefined);
+});
