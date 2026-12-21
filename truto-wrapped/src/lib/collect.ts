@@ -60,7 +60,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
     // A calendar that refuses (Google can turn down a sign-in a minute after it was made) only loses the meetings card, when there is more to count.
     if (acc.slot === 'calendar' && team.accounts.some((a: any) => a.id && a !== acc)) {
       console.error('calendar left out:', e.status ?? e);
-      resume.note = [resume.note, `${e.tool} turned down the sign-in, so the meetings card is left out.`].filter(Boolean).join(' ');
+      resume.note = [resume.note, e.missing ? `${e.say} Until then the meetings card is left out.` : `${e.tool} turned down the sign-in, so the meetings card is left out.`].filter(Boolean).join(' ');
       return;
     }
     throw e;

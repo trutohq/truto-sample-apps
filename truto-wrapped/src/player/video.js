@@ -242,14 +242,16 @@ export async function makeVideo(X,onProgress=()=>{}){
  // ---------- encode ----------
  const target=new ArrayBufferTarget(),mux=new Muxer({target,fastStart:'in-memory',video:{codec:'avc',width:size.w,height:size.h,frameRate:FPS},...(aac?{audio:{codec:'aac',numberOfChannels:2,sampleRate:48000}}:{})});
  let fail=null;const ve=new VideoEncoder({output:(ch,m)=>mux.addVideoChunk(ch,m),error:e=>{fail=e}});ve.configure({codec:size.codec,width:size.w,height:size.h,bitrate:size.w>720?3e6:2e6,framerate:FPS,avc:{format:'avc'}});
+let ae=null;try{ // a failure part way still frees the encoders: some browsers have only a few
 const frames=Math.round(total*FPS);
  for(let f=0;f<frames;f++){if(fail)throw fail;frame(f/FPS);const vf=new VideoFrame(cv,{timestamp:Math.round(f*1e6/FPS),duration:Math.round(1e6/FPS)});ve.encode(vf,{keyFrame:f%(FPS*2)===0});vf.close();
   while(ve.encodeQueueSize>6)await new Promise(r=>{ve.addEventListener('dequeue',r,{once:true});setTimeout(r,50)});if(f%10===0){onProgress(f/frames);await tick()}}
  await ve.flush();ve.close();
- if(aac){const sound=await soundP,ae=new AudioEncoder({output:(ch,m)=>mux.addAudioChunk(ch,m),error:e=>{fail=e}});ae.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:128000});
+ if(aac){const sound=await soundP;ae=new AudioEncoder({output:(ch,m)=>mux.addAudioChunk(ch,m),error:e=>{fail=e}});ae.configure({codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:2,bitrate:128000});
   const N=sound.length,L=sound.getChannelData(0),R=sound.getChannelData(1),step=48000;for(let i=0;i<N;i+=step){const n=Math.min(step,N-i),d=new Float32Array(n*2);d.set(L.subarray(i,i+n));d.set(R.subarray(i,i+n),n);
    const ad=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});ae.encode(ad);ad.close()}await ae.flush();ae.close()}
  if(fail)throw fail;mux.finalize();onProgress(1);return new Blob([target.buffer],{type:'video/mp4'})}
+ finally{for(const e of [ve,ae])if(e&&e.state!=='closed')e.close()}}
 
 // lets the page paint between frames; a message, unlike a timer, isn't slowed down when the tab is in the background
 const tick=()=>new Promise(r=>{const m=new MessageChannel();m.port1.onmessage=()=>r();m.port2.postMessage(0)});
