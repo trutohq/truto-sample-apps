@@ -68,7 +68,14 @@ test('"show me what I could add" up front: cards are offered as choices while th
   const store = mem();
   const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC', ai_cards: true });
   const t = await W.load(store, wrapped_id);
-  await store.put(`team:${wrapped_id}`, { ...t, accounts: [{ id: 'x', slot: 'code', integration: 'github' }], build: { state: 'running', counts: {} } });
+  await store.put(`team:${wrapped_id}`, { ...t, accounts: [{ id: 'x', slot: 'code', integration: 'github' }] });
+  // the pick goes on the last card, and a wait with nothing left to wait for says so
+  const last = await call(store, 'get_wrapped', { wrapped_id, wait: true });
+  assert.ok(last.last_questions.ask.some(q => /Which AI cards go in/.test(q)) && /set_extra_cards/.test(last.last_questions.how), JSON.stringify(last.last_questions));
+  assert.equal(last.waited, 'no wait: nothing was left to wait for');
+  assert.match((await call(store, 'set_extra_cards', { wrapped_id, cards: [{ layout: 'line', label: 'x', line: 'y' }] })).next_step, /call build_wrapped with those answers now/);
+  await call(store, 'set_extra_cards', { wrapped_id, cards: [] }); await store.put(`team:${wrapped_id}`, { ...(await W.load(store, wrapped_id)), extra: undefined });
+  await store.put(`team:${wrapped_id}`, { ...(await W.load(store, wrapped_id)), build: { state: 'running', counts: {} } });
   assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /^Building.*offer up to three cards as choices.*Add only the ones they pick/);
   const done = await call(store, 'set_extra_cards', { wrapped_id, cards: [] }); // nothing to count: done all the same
   assert.ok(!/First add their AI/.test(done.next_step) && !/First add their AI/.test((await call(store, 'get_wrapped', { wrapped_id })).next_step));
