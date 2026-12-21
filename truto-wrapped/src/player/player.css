@@ -66,6 +66,6 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .sq{position:absolute;left:25cqw;width:50cqw;top:9.5%;aspect-ratio:1;background:radial-gradient(circle at 50% 62%,#ff8fc8 34%,transparent 34.3%),#d4ff3a;box-shadow:0 2cqw 5cqw rgb(0 0 0/.25)}
 .sqcols{position:absolute;left:10cqw;right:6cqw;top:42.5%;display:grid;grid-template-columns:1fr 1fr;gap:4cqw}
 .sqcols h3,.sqst h3{font:700 3.4cqw/1.2 var(--font-archivo);opacity:.8;margin:0 0 2cqw}
-.sqli{display:flex;gap:2cqw;align-items:baseline;font:800 4.2cqw/1.5 var(--font-archivo);min-width:0}.sqli i{font-style:normal;opacity:.6;width:2.6cqw;flex:none}
+.sqli{display:flex;gap:2cqw;align-items:baseline;font:800 4.2cqw/1.5 var(--font-archivo);min-width:0}
 .sqli b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sqli img.heroemo,.sqli img{height:1.1em;vertical-align:-.2em}
 .sqst{position:absolute;left:10cqw;right:6cqw;top:67.5%;display:grid;grid-template-columns:1fr 1fr;gap:4cqw}.sqst b{display:block;font:900 9cqw/1 var(--font-archivo);letter-spacing:-.04em;color:#d4ff3a;white-space:nowrap}

@@ -219,7 +219,7 @@ const CARDS=[
  const cast=(P?[ME]:STARS).map(dress),n=cast.length;cast.forEach((p,k)=>{const d=person(p,50+(k-(n-1)/2)*(P?0:11),36.4,P?17:14,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy'}],{fps:.5+k*.07});
   A(d,[{translate:'0 4cqw',opacity:0},{translate:'0 0',opacity:1}],{t:.6+k*.1,d:.5,e:POP})});
  const L=topLists(),cols=E('div','sqcols');L.forEach(([h,rows],c)=>{const col=E('div',null,null,cols);E('h3',null,h,col);
-  rows.forEach(([v,img],r)=>{const li=E('div','sqli',null,col);E('i',null,rows.length>1?String(r+1):'',li);const b=E('b',null,null,li);if(img!==undefined)emo([v,0,img],b);else b.textContent=v;up(li,1.1+c*.25+r*.08)})});
+  rows.forEach(([v,img],r)=>{const li=E('div','sqli',null,col);const b=E('b',null,null,li);if(img!==undefined)emo([v,0,img],b);else b.textContent=v;up(li,1.1+c*.25+r*.08)})});
  const st=E('div','sqst');stats().forEach(([h,v],c)=>{const d=E('div',null,null,st);E('h3',null,h,d);const b=E('b',null,v,d);if(v.length>9)b.style.fontSize=Math.max(5.2,72/v.length)+'cqw';pop(d,2.2+c*.15)});
  const tr=box(78);tr.style.textAlign='center';
  const ac=E('div','acts',null,tr);[['Save image',saveImage],['Share',shareLink]].forEach(([l,f],k)=>{const b=E('button','cta',l,ac);b.style.cssText+=k?'background:none;color:#fff;box-shadow:inset 0 0 0 .6cqw #fff':'background:'+C.lime+';color:#111';b.onclick=e=>{e.stopPropagation();f(b)};pop(b,3+k*.1)});
@@ -227,7 +227,7 @@ const CARDS=[
  const mk=E('a','mine','Make your own Wrapped',tr);mk.href=utm(location.origin+'/','summary_card');mk.target='_blank';mk.rel='noopener';up(mk,3.2);
  at(2.2,sfx.crash);confetti(2.2,[C.lime,C.pink,C.sun,'#fff'],30)}}];
 
-// The two top-5 lists: [heading, [[text, picture?]...]]. A list of one shows no rank: "1 👍" read as one reaction. Channels and reactions when Slack is in, else people and tools.
+// The two top-5 lists: [heading, [[text, picture?]...]]. No rank numbers: the lists are already in order. Channels and reactions when Slack is in, else people and tools.
 function topLists(){const ch=D.channels?.length&&[P?'Where you talked':'Top channels',D.channels.slice(0,5).map(c=>[c[0]])],
  re=D.reactions?.length&&[P?'Reactions you got':'Top reactions',D.reactions.slice(0,5).map(r=>[label(r[0]),r[2]??null])],
  pe=!P&&STARS.some(p=>p.name)&&['Top people',STARS.filter(p=>p.name).slice(0,5).map(p=>[p.name])],rp=D.repos?.length&&[P?'Your top repos':'Top repos',D.repos.slice(0,5).map(r=>[r[0]])],to=['Tools',D.tools.slice(0,5).map(t=>[t])];
@@ -252,8 +252,8 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  cast.forEach((p,k)=>{const x=W/2+(k-(n-1)/2)*(P?0:14)*u;g.drawImage(wear(p.face?faceSprite(p,up1):sprite(p,up1),D.genre),x-ch/3,feet-ch,ch*2/3,ch)});
  const L=topLists(),pics=await Promise.all(L.flatMap(([,rows])=>rows.map(r=>r[1]?loadImage(r[1]).catch(()=>null):null)));let pi=0;const ly=sy+sw+12*u;
  L.forEach(([h,rows],c)=>{const x=10*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,ly);
-  rows.forEach(([v],r)=>{const y=ly+(r+1)*7*u,pic=pics[pi++];g.fillStyle='rgb(255 255 255/.6)';g.font=`800 ${4.4*u}px ${AR}`;if(rows.length>1)g.fillText(r+1,x,y);g.fillStyle='#fff';
-   if(pic){const z=4.6*u/Math.max(pic.width,pic.height);g.drawImage(pic,x+5*u,y-4*u,pic.width*z,pic.height*z)}else{fit(v,34*u,4.6*u,800);g.fillText(v,x+5*u,y)}})});
+  rows.forEach(([v],r)=>{const y=ly+(r+1)*7*u,pic=pics[pi++];g.fillStyle='#fff';
+   if(pic){const z=4.6*u/Math.max(pic.width,pic.height);g.drawImage(pic,x,y-4*u,pic.width*z,pic.height*z)}else{fit(v,39*u,4.6*u,800);g.fillText(v,x,y)}})});
  const sy2=ly+6*7*u+7*u;stats().forEach(([h,v],c)=>{const x=10*u+c*42*u;g.fillStyle='rgb(255 255 255/.8)';g.font=`700 ${3.4*u}px ${AR}`;g.fillText(h,x,sy2);g.fillStyle=C.lime;fit(v,38*u,9*u,900);g.fillText(v,x,sy2+9.4*u)});
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
