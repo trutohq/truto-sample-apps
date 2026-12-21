@@ -64,12 +64,12 @@ test('cards of their own: checked, shown in the story, replaced, removed', async
   assert.equal(W.publicCards({ ...(await W.load(store, wrapped_id)), cards: { genre: 'x' } }).extra, undefined);
 });
 
-test('a yes to "your year with AI" up front: the cards are asked for while the story builds, once', async () => {
+test('"show me what I could add" up front: cards are offered as choices while the story builds, once', async () => {
   const store = mem();
   const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC', ai_cards: true });
   const t = await W.load(store, wrapped_id);
   await store.put(`team:${wrapped_id}`, { ...t, accounts: [{ id: 'x', slot: 'code', integration: 'github' }], build: { state: 'running', counts: {} } });
-  assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /^Building.*set_extra_cards/);
+  assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /^Building.*offer up to three cards as choices.*Add only the ones they pick/);
   const done = await call(store, 'set_extra_cards', { wrapped_id, cards: [] }); // nothing to count: done all the same
   assert.ok(!/First add their AI/.test(done.next_step) && !/First add their AI/.test((await call(store, 'get_wrapped', { wrapped_id })).next_step));
   // a team's story is not one person's AI year
