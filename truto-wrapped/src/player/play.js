@@ -259,14 +259,16 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  g.fillStyle='#fff';g.font=`700 ${3.4*u}px ${AR}`;g.fillText((P?D.team+"'s ":D.team+' ')+D.year+' Wrapped'+(D.sample?' · made-up numbers':''),10*u,H-7*u);
  const z=1.4;g.setTransform(z,0,0,z,W-10*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
 // The whole story as an MP4, made in the browser by video.js (loaded only when asked for). Kept once made, so a second tap is instant.
-let video=null;const phone=f=>matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]});
+let video=null,making=null,vbtn=null;const phone=f=>matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]});
 const VX=()=>({D,C,P,SP,HOLD,LOOP,TH,sfx,font:getComputedStyle(stage).fontFamily,CARDS:CARDS.map((c,i)=>({key:c.need||(i?'summary':'open'),dur:c.dur,bg:c.bg,fg:c.fg})),
  CAST,HALF,STARS,ME,CREW,who,crew,gang,dress,pose,topLists,stats,fmt,short,about,label,hr,dt,plural,DAYS,MON,MOON,SPARK,HEART,DISC,TYPES,WORDMARK,sprite,wear,faceSprite,loadImage});
-async function saveVideo(b){if(b.disabled)return;track('piece_share');const o=b.textContent;
- try{if(!video){b.disabled=true;b.style.minWidth=b.offsetWidth+'px';b.textContent='Making…';const {makeVideo}=await import('./video.js');
-   // the button fills up as the frames are made; its width stays, so the row never wraps
-   const blob=await makeVideo(VX(),q=>{b.style.background=`linear-gradient(90deg,rgb(255 255 255/.35) ${q*100}%,transparent 0)`});b.disabled=false;b.style.background='none';
-   video=new File([blob],`${D.team}-${D.year}-wrapped.mp4`.replace(/[^\w.-]+/g,'-'),{type:'video/mp4'});
+async function saveVideo(b){if(b.disabled)return;track('piece_share');const o=b.textContent;vbtn=b;
+ try{if(!video){b.disabled=true;b.style.minWidth=b.offsetWidth+'px';b.textContent='Making…';
+   // one video at a time: the card's buttons are made again when the card is, so a new button joins the one being made.
+   // The button shown fills up as the frames are made; its width stays, so the row never wraps.
+   making??=import('./video.js').then(m=>m.makeVideo(VX(),q=>{vbtn.style.background=`linear-gradient(90deg,rgb(255 255 255/.35) ${q*100}%,transparent 0)`}))
+    .then(blob=>{video=new File([blob],`${D.team}-${D.year}-wrapped.mp4`.replace(/[^\w.-]+/g,'-'),{type:'video/mp4'})}).finally(()=>{making=null});
+   await making;b.disabled=false;b.style.background='none';
    // a phone's share sheet needs a fresh tap, and making the video took longer than the browser waits
    if(phone(video)){b.textContent='Share video';return}}
   if(phone(video)){await navigator.share({files:[video],title:document.title,text:'Make your own: '+utm(location.origin+'/','video_share')});return}

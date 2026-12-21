@@ -207,7 +207,7 @@ export async function makeVideo(X,onProgress=()=>{}){
  const built=cards.map((c,k)=>{CT=starts[k];seed=1;const d=B[c.key]();return d});CT=0;
  // the card k at s seconds in, with the bars and footer the player shows
  function card(k,s){S=s;const c=cards[k];FG=c.fg;fill(c.bg);built[k]();FG=c.fg;
-  g.textBaseline='middle';g.fillStyle=FG;g.globalAlpha=.85;font(700,3.1*u);g.textAlign='left';g.fillText(`${D.team} · ${D.year}`,6*u,H-3.6*u-1.55*u);const bw=g.measureText('Built with ').width,lw=76*2.5*u/24;
+  g.textBaseline='middle';g.fillStyle=FG;g.globalAlpha=.85;font(700,3.1*u);g.textAlign='left';const bw=g.measureText('Built with ').width,lw=76*2.5*u/24,room=W-12*u-lw-bw-5*u;let name=`${D.team} · ${D.year}`;while(g.measureText(name).width>room&&name.length>2)name=name.slice(0,-2)+'…';g.fillText(name,6*u,H-3.6*u-1.55*u);
   g.fillText('Built with ',W-6*u-lw-bw-u,H-3.6*u-1.55*u);g.fillStyle=FG;T({x:W-6*u-lw,y:H-3.6*u-1.55*u-1.4*u,s:2.5*u/24},()=>g.fill(new Path2D(X.WORDMARK)));g.globalAlpha=1;
   const n=cards.length,bw2=(W-6*u-(n-1)*u)/n,bh=Math.max(3,.7*u);cards.forEach((_,i)=>{const x=3*u+i*(bw2+u);g.fillStyle=FG;g.globalAlpha=.3;rr(x,2.4*u,bw2,bh,9);g.fill();g.globalAlpha=1;
    const f=i<k?1:i>k?0:cl(s/c.len);if(f>0){g.save();rr(x,2.4*u,bw2,bh,9);g.clip();g.fillRect(x,2.4*u,bw2*f,bh);g.restore()}})}
