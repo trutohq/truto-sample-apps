@@ -48,7 +48,7 @@ export default function Connect() {
   const more = TOOLS.filter(t => !has(T, t) && !all.some(w => w.slot === t.slot) && (T.kind === 'me' || t.slot !== 'calendar'));
   return (
     <Page>
-      {all.length > 1 && <div role="img" aria-label={`${count} of ${all.length} connected`} className="flex gap-1.5">{all.map(t => <i key={t.id} className={`h-2 flex-1 rounded-full ${has(T, t) ? 'bg-ink' : 'bg-line'}`} />)}</div>}
+      {all.length > 1 && <div role="img" aria-label={`${count} of ${all.length} connected`} className="flex gap-2">{all.map(t => <i key={t.id} className={`h-2 flex-1 rounded-full ${has(T, t) ? 'bg-ink' : 'bg-line'}`} />)}</div>}
       <div role="status">
         {!done && <p className="text-sm font-bold">You&apos;re connecting to the Wrapped “{T.name}”. Whoever gave you this link sees its totals and can build it, so only connect if they&apos;re you or someone you trust.</p>}
         <h1 className={H1}>{done ? 'All set' : tool ? `Connect ${tool.name}` : 'Connect a tool'}</h1>
@@ -59,12 +59,12 @@ export default function Connect() {
         <button className={`${btn} ${dark} min-h-14 text-lg`} onClick={() => run(tool)}>{err ? 'Try again' : `Connect ${tool.name}`}</button>
         {(live(T).length > 0 || all.length > 1) && <button className="min-h-11 font-bold underline underline-offset-4" onClick={skip}>Skip {tool.name}</button>}
       </div>}
-      {!busy && !tool && more.length > 0 && <div><h2 className="mb-2 text-[15px] font-bold">Connect more for more cards</h2>
+      {!busy && !tool && more.length > 0 && <div><h2 className="mb-2 text-sm font-bold">Connect more for more cards</h2>
         <div className="flex flex-wrap gap-2">{more.map(t => <button key={t.id} className="min-h-11 rounded-full bg-white px-4 font-bold hover:bg-lilac" onClick={() => run(t)}>{t.name}</button>)}</div></div>}
       <p className="text-sm leading-normal text-mute">We only count things, and never use what you write. {T.photos && T.kind === 'me' && 'Your character can be drawn from your profile photo; Claude asks you first. '}Your connection is removed once your Wrapped is made.</p>
     </Page>
   );
 }
 
-const H1 = 'text-[clamp(40px,9vw,72px)] font-black leading-[.95] tracking-[-.045em] [word-spacing:.1em]', SUB = 'mt-4 text-[19px] leading-normal text-mute';
+const H1 = 'text-[clamp(40px,9vw,72px)] font-black leading-[.95] tracking-tighter [word-spacing:.1em]', SUB = 'mt-4 text-xl leading-normal text-mute';
 const Page = ({ children }: { children: React.ReactNode }) => <><Header dark={false} /><main className="mx-auto grid max-w-[640px] gap-6 px-[max(4vw,20px)] pb-20 pt-[8vh]">{children}</main></>;
