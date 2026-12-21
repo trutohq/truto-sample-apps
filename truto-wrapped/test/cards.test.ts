@@ -691,3 +691,13 @@ test('mcp without photos (Truto\'s own site): no photo question, none read, and 
   await call('build_wrapped', { wrapped_id: id, character: 'photo' });
   assert.ok(!(await W.load(store, id)).usePhoto);
 });
+
+test('a calendar that turns down its sign-in loses only the meetings card; alone, it still fails the build', async () => {
+  const truto = mockTruto({ year: 2026 }), list = truto.list;
+  truto.list = async (r, ...a) => r === 'calendar/events' ? Promise.reject(Object.assign(new Error('Invalid Credentials'), { status: 401 })) : list.call(truto, r, ...a);
+  const resume: any = {};
+  const r = await collect(truto, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }, { id: 'd', slot: 'calendar', integration: 'googlecalendar' }] }, () => {}, resume);
+  assert.ok(r.closed && !r.meetings);
+  assert.match(resume.note, /Google Calendar turned down the sign-in, so the meetings card is left out/);
+  await assert.rejects(collect(truto, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'd', slot: 'calendar', integration: 'googlecalendar' }] }), /Invalid Credentials/);
+});

@@ -57,6 +57,12 @@ export async function collect(truto: any, team: any, progress: (label: string, n
   await Promise.all(team.accounts.map(acc => readAccount(acc).catch((e: any) => {
     e.tool ??= toolFor(acc.integration)?.name || acc.integration; // so the error can say which tool refused
     if (e.missing && !e.say) e.say = `${e.tool} wasn't given every permission it asks for. Disconnect it, connect again and allow them all.`;
+    // A calendar that refuses (Google can turn down a sign-in a minute after it was made) only loses the meetings card, when there is more to count.
+    if (acc.slot === 'calendar' && team.accounts.some((a: any) => a.id && a !== acc)) {
+      console.error('calendar left out:', e.status ?? e);
+      resume.note = [resume.note, `${e.tool} turned down the sign-in, so the meetings card is left out.`].filter(Boolean).join(' ');
+      return;
+    }
     throw e;
   })));
   async function readAccount(acc: any) {
