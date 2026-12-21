@@ -6,7 +6,6 @@ import {icon,keys,toggleFullscreen,onFullscreen} from '@/engine/ui.js';
 import {faceLook,faceSprite,loadImage} from './avatar.js';
 import {TEAM} from './team.js';
 import {CREW,DEFAULT_LOOK,lookSprite} from '@/lib/look.ts';
-import gsap from 'gsap';
 import {WORDMARK} from '@/lib/logo.ts';
 import {TYPES} from '@/lib/types.ts';
 import {wear} from './outfits.js';
@@ -300,13 +299,15 @@ function go(i){i=Math.max(0,Math.min(CARDS.length-1,i));const c=CARDS[i],old=lay
  prog=bars.children[i].firstChild.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:c.dur*1000*HOLD,easing:'linear',fill:'forwards'});
  prog.onfinish=()=>{if(cur===i&&i<CARDS.length-1)go(i+1)};
  layer=document.createElement('div');layer.className='layer';stage.insertBefore(layer,bars);bg(c.bg);layer.style.setProperty('--lfg',c.fg);stage.style.setProperty('--fg',c.fg);
- if(!reduce)gsap.fromTo(layer,{clipPath:'inset(100% 0% 0% 0%)',y:'4%'},{clipPath:'inset(0% 0% 0% 0%)',y:0,duration:.34,ease:'power3.out'});
+ if(!reduce)layer.animate([{clipPath:'inset(100% 0 0 0)',translate:'0 4%'},{clipPath:'inset(0 0 0 0)',translate:'0 0'}],{duration:340,easing:'cubic-bezier(.215,.61,.355,1)'});
  c.b();
  if(old)setTimeout(()=>{old.getAnimations({subtree:true}).forEach(a=>a.cancel());old.remove()},450);
- if(paused)document.getAnimations().forEach(a=>{if(a.playState==='running')a.pause()})}
+ // paused and moved to another card: the card still builds (silently, the sound is down), then holds; only its timer waits
+ if(paused){prog.pause();settle(layer)}}
+function settle(L){if(!paused||layer!==L)return;const fin=L.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect.getTiming().iterations!==Infinity);
+ if(fin.length)Promise.all(fin.map(a=>a.finished.catch(()=>{}))).then(()=>settle(L));else L.getAnimations({subtree:true}).forEach(a=>{if(a.playState==='running')a.pause()})}
 function setPaused(v){paused=!!v;icon('bPause',paused?'play':'pause',paused?'Play':'Pause','P');
  for(const a of document.getAnimations()){if(paused&&a.playState==='running')a.pause();else if(!paused&&a.playState==='paused')a.play()}
- paused?gsap.globalTimeline.pause():gsap.globalTimeline.resume();
  if(snd.ctx)snd.master.gain.setTargetAtTime(snd.on&&!paused?snd.vol:0,snd.ctx.currentTime,.05)}
 const next=()=>{if(cur<CARDS.length-1)go(cur+1)},prev=()=>go(cur-1);
 function start(){if(started)return;started=true;$('cover').remove();sndOn(true);go(0)}

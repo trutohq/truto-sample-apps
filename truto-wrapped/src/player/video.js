@@ -222,7 +222,7 @@ export async function makeVideo(X,onProgress=()=>{}){
    const f=i<k?1:i>k?0:cl(s/c.len);if(f>0){g.save();rr(x,2.4*u,bw2,bh,9);g.clip();g.fillRect(x,2.4*u,bw2*f,bh);g.restore()}})}
  function frame(t){g.setTransform(k0,0,0,k0,0,0);g.globalAlpha=1;let k=starts.findLastIndex(s=>s<=t);if(t>=at){const s0=t-at;if(s0<.34){card(cards.length-1,t-starts.at(-1));wipe(s0,()=>{S=s0;ending()})}else{S=s0;ending()}return}
   const s=t-starts[k];if(k>0&&s<.34){card(k-1,t-starts[k-1]);wipe(s,()=>card(k,s))}else card(k,s)}
- // the player's card change: the new card wipes up from the bottom over the old one (gsap, power3.out, .34 s)
+ // the player's card change: the new card wipes up from the bottom over the old one (power3.out, .34 s)
  function wipe(s,draw){const q=1-(1-cl(s/.34))**3;g.save();g.beginPath();g.rect(0,H*(1-q),W,H*q+1);g.clip();g.translate(0,(1-q)*.04*H);draw();g.restore()}
 
  // ---------- sound ----------

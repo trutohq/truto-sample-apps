@@ -16,7 +16,6 @@
     "@fontsource-variable/archivo": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "fast-png": "^8.0.0",
-    "gsap": "^3.15.1",
     "hono": "^5.0.3",
     "jpeg-js": "^0.4.4",
     "mp4-muxer": "^5.2.2",
