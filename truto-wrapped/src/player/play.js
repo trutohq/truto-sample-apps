@@ -106,7 +106,7 @@ function marquee(text,rows,o={}){const w=E('div','mq');w.style.cssText=`top:${o.
 // T: seconds from now, so the video can place them on its own clock
 const sfx={ding:(T=0)=>{tone(1320,.16,{type:'square',v:.04,at:T});tone(1760,.26,{type:'square',v:.035,at:T+.07})},
  whoosh:(T=0)=>noise(.5,{type:'bandpass',f:300,to:4200,v:.1,q:1.1,at:T}),thud:(T=0)=>{tone(110,.35,{type:'sine',to:40,v:.35,at:T});noise(.12,{f:900,v:.15,at:T})},
- boop:(T=0)=>tone(520,.14,{type:'square',v:.05,to:390,at:T}),crash:(T=0)=>noise(1.4,{type:'highpass',f:3200,v:.16,a:.005,at:T})};
+ boop:(T=0)=>tone(520,.14,{type:'square',v:.05,to:390,at:T}),crash:(T=0)=>noise(.6,{type:'highpass',f:6000,v:.05,a:.01,at:T})}; // the confetti's: a soft sparkle, not a cymbal
 const ROOT=[57,53,48,55],TRI=[[0,3,7],[0,4,7],[0,4,7],[0,4,7]];
 const TH={main:{bpm:()=>118,play(s,t,q){const st=s%16,b=Math.floor(s/16)%4,r=ROOT[b];
   if(st%4===0)IN.kick(t,.85);if(st===4||st===12)IN.snare(t,.6);if(st%2)IN.hat(t,.6);
@@ -124,6 +124,14 @@ const SPARK=`..#..\n#.#.#\n.###.\n#.#.#\n..#..`;
 const HEART=`.##...##.\n####.####\n#########\n#########\n.#######.\n..#####..\n...###...\n....#....`;
 const DISC=`...kkkkk...\n..kkkkkkk..\n.kkwggggkk.\nkkgkkkkkgkk\nkkgklllkgkk\nkkgkl.lkgkk\nkkgklllkgkk\nkkgkkkkkgkk\n.kkgggggkk.\n..kkkkkkk..\n...kkkkk...`;
 const dress=p=>({...p,key:p.key+D.genre,wear:D.genre});
+// A card of the person's own, added by an assistant (set_extra_cards): plain text in one of the story's colours.
+function extraCard(x){const dark=x.colour==='ink'||x.colour==='cobalt';return {x,bg:C[x.colour]||C.lime,fg:dark?'#fff':'#111',dur:7,b(){
+ art('inset:0;background:radial-gradient(circle at 50% 115%,rgb(255 255 255/.3),transparent 60%)');
+ if(x.layout==='list'){const b=box(12);words(x.label,'h',.2,b);const lb=box(30);
+  x.rows.forEach(({name,value},k)=>{const r=E('div','row',null,lb);E('span','nm',name,r);E('span','v',value,r);up(r,.6+k*.15)});return}
+ const b=box(36);words(x.label,'k',.3,b);if(x.layout==='line'){words(x.line,'h',.8,b);return}
+ const n=E('div','big',x.value,b);n.style.fontSize='19cqw';for(let px=19;px>=8&&n.scrollWidth>n.clientWidth;px-=.5)n.style.fontSize=px+'cqw';up(n,.8);at(.8,sfx.thud);
+ if(x.line){const j=E('div','more',null,b);words(x.line,'j',1.6,j)}}}}
 const CARDS=[
 // 0 cold open
 {bg:C.ink,fg:'#fff',dur:7,b(){marquee(D.year+' WRAPPED',6,{top:38,size:15,op:.14,angle:-14});bands([C.lime,C.cobalt,C.tomato,C.pink],.1,9,7.5);sfx.whoosh();
@@ -271,7 +279,7 @@ async function summaryPng(){const AR=getComputedStyle(stage).fontFamily;const W=
  const z=1.4;g.setTransform(z,0,0,z,W-7*u-76*z,H-7*u-17*z);g.fill(new Path2D(WORDMARK));return new Promise(r=>cv.toBlob(r,'image/png'))}
 // The whole story as an MP4, made in the browser by video.js (loaded only when asked for). Kept once made, so a second tap is instant.
 let video=null,making=null,vbtn=null;const phone=f=>matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]});
-const VX=()=>({D,C,P,SP,HOLD,LOOP,TH,sfx,font:getComputedStyle(stage).fontFamily,CARDS:CARDS.map((c,i)=>({key:c.need||(i?'summary':'open'),dur:c.dur,bg:c.bg,fg:c.fg})),
+const VX=()=>({D,C,P,SP,HOLD,LOOP,TH,sfx,font:getComputedStyle(stage).fontFamily,CARDS:CARDS.map((c,i)=>({key:c.x?'extra':c.need||(i?'summary':'open'),dur:c.dur,bg:c.bg,fg:c.fg,x:c.x})),
  CAST,HALF,STARS,ME,CREW,who,crew,gang,dress,pose,topLists,stats,fmt,short,about,label,hr,dt,plural,DAYS,MON,MOON,SPARK,HEART,DISC,TYPES,WORDMARK,sprite,wear,faceSprite,loadImage});
 async function saveVideo(b){if(b.disabled)return;track('piece_share');const o=b.textContent;vbtn=b;
  try{if(!video){b.disabled=true;b.style.minWidth=b.offsetWidth+'px';b.textContent='Making…';
@@ -292,6 +300,7 @@ async function saveImage(b){track('piece_share');try{const blob=await summaryPng
 
 // ---------- the player ----------
 CARDS.splice(0,CARDS.length,...CARDS.filter(c=>!c.need||D[c.need]));
+{const gi=CARDS.findIndex(c=>c.need==='genre');CARDS.splice(gi<0?CARDS.length-1:gi,0,...(D.extra||[]).slice(0,3).map(extraCard))} // just before the work type
 const bars=$('bars');CARDS.forEach(()=>E('i',null,null,bars).append(document.createElement('b')));
 let cur=-1,paused=false,prog=null,started=false;
 function go(i){i=Math.max(0,Math.min(CARDS.length-1,i));const c=CARDS[i],old=layer;cur=i;if(i===CARDS.length-1&&!finished){finished=true;track('piece_finish')}tickers=[];want='main';

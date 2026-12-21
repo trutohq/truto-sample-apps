@@ -40,3 +40,26 @@ test('the setup page knows which tools were picked in Claude', async () => {
   // A team's calendar would be one person's meetings shown as the team's.
   assert.match(await call(store, 'start_wrapped', { kind: 'team', tools: ['gitlab', 'outlookcalendar'], timezone: 'UTC' }), /Leave the calendar out/);
 });
+
+test('cards of their own: checked, shown in the story, replaced, removed', async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC' });
+  const card = { layout: 'number', colour: 'cobalt', label: 'Tokens with Claude Code', value: '2.4M', line: 'Mostly at 5 am.' };
+  // refused: an unknown layout, a number card with no number, four cards, a long value; each changes nothing
+  assert.match(await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, layout: 'chart' }] }), /layout/i);
+  assert.match(await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, value: '' }] }), /value/);
+  assert.ok(typeof await call(store, 'set_extra_cards', { wrapped_id, cards: [card, card, card, card] }) === 'string');
+  assert.ok(typeof await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, value: '1234567890123' }] }) === 'string');
+  assert.equal((await W.load(store, wrapped_id)).extra, undefined);
+  // a direct save (the setup page's patch) is checked the same way
+  await assert.rejects(W.patch(store, wrapped_id, { extra: [{ layout: 'list', label: 'Models', rows: [] }] }), /at least one row/);
+
+  const list = { layout: 'list', label: 'Models you used', rows: [{ name: 'Opus', value: '61%' }, { name: 'Sonnet', value: '39%' }] };
+  const ok = await call(store, 'set_extra_cards', { wrapped_id, cards: [card, list, { layout: 'line', label: 'Longest session', line: 'Nine hours on one bug.' }] });
+  assert.match(ok.next_step, /Added 3 cards/);
+  const t = await W.load(store, wrapped_id);
+  assert.deepEqual(W.publicCards({ ...t, cards: { genre: 'x' } }).extra.map(c => c.layout), ['number', 'list', 'line']);
+  assert.equal(t.extra[1].colour, 'lime'); // no colour given: the first of the story's colours
+  await call(store, 'set_extra_cards', { wrapped_id, cards: [] });
+  assert.equal(W.publicCards({ ...(await W.load(store, wrapped_id)), cards: { genre: 'x' } }).extra, undefined);
+});

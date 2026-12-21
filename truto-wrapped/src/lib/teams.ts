@@ -38,7 +38,27 @@ export type Team = {
   noFaces?: string[]; // Slack ids of people taken out of the team's story
   wants?: string[]; // tools they told Claude they use, so it knows what to wait for
   resume?: { reviewed: string[]; reviews: any[] };
+  extra?: Extra[]; // cards an assistant added from numbers Truto can't see (set_extra_cards), played before the work type
 };
+// A card of the person's own: a big number, a top 3, or one statement. Plain text only, in the story's colours.
+export const EXTRA_COLOURS = ['lime', 'cobalt', 'tomato', 'pink', 'sun', 'teal', 'lilac', 'ink'] as const;
+export const EXTRA_MAX = { cards: 3, label: 40, value: 12, line: 70, rows: 3, name: 24, rowValue: 10 };
+export type Extra = { layout: 'number' | 'list' | 'line'; colour: typeof EXTRA_COLOURS[number]; label: string; value?: string; line?: string; rows?: { name: string; value: string }[] };
+// Refuses what doesn't make a card (so the assistant hears why) and trims what's too long.
+export function cleanExtra(list: unknown): Extra[] {
+  if (!Array.isArray(list)) throw new HttpError(400, 'cards must be a list');
+  if (list.length > EXTRA_MAX.cards) throw new HttpError(400, `At most ${EXTRA_MAX.cards} cards`);
+  return list.map((c: any, i) => {
+    const layout = c?.layout, colour = EXTRA_COLOURS.includes(c?.colour) ? c.colour : 'lime', label = str(c?.label, EXTRA_MAX.label), M = EXTRA_MAX;
+    if (!['number', 'list', 'line'].includes(layout)) throw new HttpError(400, `Card ${i + 1}: layout is number, list or line`);
+    if (!label) throw new HttpError(400, `Card ${i + 1}: a label is needed`);
+    if (layout === 'number') { const value = str(c.value, M.value); if (!value) throw new HttpError(400, `Card ${i + 1}: a number card needs a value`); return { layout, colour, label, value, ...(str(c.line, M.line) && { line: str(c.line, M.line) }) }; }
+    if (layout === 'line') { const line = str(c.line, M.line); if (!line) throw new HttpError(400, `Card ${i + 1}: a line card needs a line`); return { layout, colour, label, line }; }
+    const rows = (Array.isArray(c.rows) ? c.rows : []).slice(0, M.rows).map((r: any) => ({ name: str(r?.name, M.name), value: str(r?.value, M.rowValue) })).filter((r: any) => r.name);
+    if (!rows.length) throw new HttpError(400, `Card ${i + 1}: a list card needs at least one row`);
+    return { layout, colour, label, rows };
+  });
+}
 export class HttpError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const TOOL: Record<string, string> = { ...Object.fromEntries(TOOLS.map(t => [t.id, t.name])), google: 'Google Calendar', microsoft: 'Outlook' };
@@ -113,6 +133,7 @@ export function publicCards(t: Team, photos = true) {
   if (!t.usePhoto || !photos) { delete c.avatar; delete c.faces; } // photos off on this server: pixels saved earlier don't play either
   c.faces = c.faces?.map((f: Face) => f.look || f.img).filter(Boolean); // no ids or photo addresses on the public page
   for (const k of t.hidden || []) delete c[k];
+  if (t.extra?.length) c.extra = t.extra;
   if (c.reviewer?.self) c.reviewer = { self: true, name: t.name, count: c.reviewer.count }; // their own reviews: nobody else is named
   else if (c.reviewer && !(t.consent && t.reviewerName)) delete c.reviewer;
   else if (c.reviewer) c.reviewer = { name: t.reviewerName, count: c.reviewer.count };
@@ -146,6 +167,7 @@ export const patch = (store: Store, id: string, b: any) => update(store, id, t =
   // Off unless they ask for it, and turning it off deletes the pixels.
   if ('usePhoto' in b) { t.usePhoto = b.usePhoto === true; t.draw = t.usePhoto && b.draw === true; if ((!t.usePhoto || t.draw) && t.cards) { delete t.cards.avatar; delete t.cards.faces; } }
   if (Array.isArray(b.noFaces)) { t.noFaces = b.noFaces.map((x: unknown) => str(x, 40)).filter(Boolean).slice(-500); if (t.cards?.faces) t.cards.faces = t.cards.faces.filter((f: any) => !t.noFaces!.includes(f.id)); }
+  if ('extra' in b) t.extra = cleanExtra(b.extra);
   if (Array.isArray(b.channels)) t.channels = b.channels.slice(0, 20).map((c: any) => ({ id: str(c?.id, 40), name: str(c?.name, 80) })).filter((c: any) => c.id && c.name);
 });
 

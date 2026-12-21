@@ -165,6 +165,16 @@ export async function makeVideo(X,onProgress=()=>{}){
   const crew=X.crew(['Raaj','Gautham']).map((pr,k)=>[person(pr,78+k*12,93,14,[{ex:'shock',arm:'both'},{ex:'shock',arm:'out'}],{fps:.35}),k]);
   return ()=>{lines_();const hq=p(.2,1.2);font(900,90*u);g.textAlign='right';g.textBaseline='bottom';T({x:W+6*u,y:.94*H,r:lerp(-20,0,hq)*Math.PI/180,a:.14*hq},()=>out('#',0,0,.45*u,FG));
    b.draw();lb.draw();crew.forEach(([d,k])=>{const q=p(4.4+k*.1,.7);d({a:q,dy:(1-q)*.4})})}},
+ // set_extra_cards' own cards, as play.js's extraCard
+ extra({x}){const R=Math.hypot(W/2,1.15*H)*.6,glow=still(g0=>{const gr=g0.createRadialGradient(W/2,1.15*H,0,W/2,1.15*H,R);gr.addColorStop(0,'rgb(255 255 255/.3)');gr.addColorStop(1,'rgb(255 255 255/0)');g0.fillStyle=gr;g0.fillRect(0,0,W,H)});
+  const upq=(t,f)=>{const q=p(t,.7);T({y:(1-q)*.4*f.h,a:q},f.d)};let b;
+  if(x.layout==='list'){b=box(12);b.words(x.label,'h',.2);const lb=box(30);
+   x.rows.forEach(({name,value},k)=>lb.add(5.2*u+3*u,y0=>upq(.6+k*.15,{h:5.2*u,d:()=>{g.fillStyle=FG;g.textBaseline='middle';font(900,5.2*u);const vw=g.measureText(value).width;g.textAlign='right';g.fillText(value,lb.x1,y0+2.6*u);
+    font(800,5.2*u);g.textAlign='left';let nm=name;const room=lb.x1-lb.x0-vw-3*u;while(g.measureText(nm).width>room&&nm.length>2)nm=nm.slice(0,-2)+'…';g.fillText(nm,lb.x0,y0+2.6*u)}})));return ()=>{glow();b.draw();lb.draw()}}
+  b=box(36);b.words(x.label,'k',.3);if(x.layout==='line'){b.words(x.line,'h',.8);return ()=>{glow();b.draw()}}
+  font(900,19*u,-.045);let px=19*u;while(px>8*u&&g.measureText(x.value).width>b.x1-b.x0){px-=.5*u;font(900,px,-.045)}const LH=.95*px;sfx('thud',.8);
+  b.add(LH,y0=>upq(.8,{h:LH,d:()=>{font(900,px,-.045);g.textBaseline='middle';g.textAlign='left';g.fillStyle=FG;g.fillText(x.value,b.x0,y0+LH/2)}}));
+  if(x.line)b.words(x.line,'j',1.6,{more:1});return ()=>{glow();b.draw()}},
  meetings(){seed=91;const face=still(g0=>{const cx=.62*W,cy=.64*H,R=55*u;g0.save();g0.beginPath();g0.arc(cx,cy,R,0,7);g0.clip();g0.fillStyle='rgb(255 255 255/.35)';g0.beginPath();g0.arc(cx,cy,.4*Math.SQRT2*R,0,7);g0.fill();
    g0.fillStyle='rgb(17 17 17/.12)';for(let a=0;a<360;a+=30){g0.beginPath();g0.moveTo(cx,cy);g0.arc(cx,cy,R,(a-90)*Math.PI/180,(a+1-90)*Math.PI/180);g0.fill()}g0.restore()});
   const cw=16*u,chh=cw/2.6,ord=Array.from({length:45},(_,k)=>[rnd(),k]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,41),fillAt=new Map(ord.map((c,k)=>[c,k]));
@@ -213,7 +223,7 @@ export async function makeVideo(X,onProgress=()=>{}){
 
  // ---------- the timeline: each card for dur × HOLD seconds, as in the player ----------
  const cards=X.CARDS.map(c=>({...c,len:c.dur*HOLD})),starts=[];let at=0;for(const c of cards){starts.push(at);at+=c.len}const total=at+END;
- const built=cards.map((c,k)=>{CT=starts[k];seed=1;const d=B[c.key]();return d});CT=0;
+ const built=cards.map((c,k)=>{CT=starts[k];seed=1;const d=B[c.key](c);return d});CT=0;
  // the card k at s seconds in, with the bars and footer the player shows
  function card(k,s){S=s;const c=cards[k];FG=c.fg;fill(c.bg);built[k]();FG=c.fg;
   g.textBaseline='middle';g.fillStyle=FG;g.globalAlpha=.85;font(700,3.4*u);g.textAlign='left';const bw=g.measureText('Built with ').width,lw=76*2.5*u/24,room=W-14*u-lw-bw-5*u;let name=`${D.team} · ${D.year}`;while(g.measureText(name).width>room&&name.length>2)name=name.slice(0,-2)+'…';g.fillText(name,7*u,H-4*u-1.7*u);

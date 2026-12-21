@@ -23,6 +23,8 @@ type Deps = { store: W.Store; truto: W.Truto; origin: string; photos?: boolean; 
 const and = (xs: string[]) => xs.length < 3 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 const lacking = (t: W.Team) => (t.accounts.some(a => a.id) ? t.wants || [] : t.wants?.length ? t.wants : ['github', 'slack']).map(toolFor).filter(w => !!w).filter(w => !t.accounts.some(a => a.id && a.slot === w.slot));
 const SHOW = 'Ready. Answer right away: do not open, play or check the story first, they want to see it themselves. Give story_url first, as a link to click, then their work type and the two or three most striking highlights in one sentence. Use the numbers only as highlights words them. That is the whole message: no table, no list, no notes on what was or was not checked.';
+// After the story is shown: only an assistant that can read such data offers cards of their own, and only until there are some.
+const OFFER = ' After that message, and only if where you run you can read their AI coding history (Claude Code, Cursor or another app that keeps local logs), offer in one more line to add a card or two about their year with AI to the story (set_extra_cards).';
 // How the Truto team's own characters were made: look at the real photo, then pick the parts.
 const LOOK = 'Look closely and take the closest choice for every part. Check for glasses with thin or clear frames, a moustache, and stubble: they are easy to miss and make the likeness.';
 const DRAW = `The picture in this answer is their profile photo. While the story is being built, draw them from it with draw_character, without asking them. ${LOOK} If the picture shows no person, skip this and tell them a standard character plays them. Then `;
@@ -67,7 +69,7 @@ function summary(t: W.Team, origin: string, top: string[] = [], photos = false, 
   const next = t.build?.state === 'running' && !t.build.story ? `Building. It usually takes ${t.kind === 'me' ? 'about a minute' : 'a few minutes'}; say so, then ${WAIT}`
     : t.build?.state === 'error' ? 'The build failed. Tell the person why, and build again if they want.'
     : c && undrawn(t).length ? DRAW_TEAM
-    : c ? t.build?.state === 'running' || t.resume ? SHOW + ' One more card, the top reviewer, joins by itself once all reviews are read.' : SHOW + (t.kind === 'me' && t.cards?.avatar && t.usePhoto ? ' Add that the character is made from their profile photo, and that you can swap it for a drawn one (draw_character, from what you see in it).' : t.kind === 'me' && t.look ? ' Add that you drew their character, and can change anything about it (draw_character).' : !photos ? ` Add that you can draw their character if they describe themselves, and that for one drawn from their own photo they can run Wrapped themselves with their own Claude: ${REPO}` : '')
+    : c ? (t.build?.state === 'running' || t.resume ? SHOW + ' One more card, the top reviewer, joins by itself once all reviews are read.' : SHOW + (t.kind === 'me' && t.cards?.avatar && t.usePhoto ? ' Add that the character is made from their profile photo, and that you can swap it for a drawn one (draw_character, from what you see in it).' : t.kind === 'me' && t.look ? ' Add that you drew their character, and can change anything about it (draw_character).' : !photos ? ` Add that you can draw their character if they describe themselves, and that for one drawn from their own photo they can run Wrapped themselves with their own Claude: ${REPO}` : '')) + (t.extra?.length ? '' : OFFER)
     : missing.length ? `${live.length ? `${and(live.map(a => a.tool))} connected, still waiting for ${and(missing.map(m => m.name))}.` : again ? `Still waiting for them to sign in to ${and(missing.map(m => m.name))}. They already have connect_link: give it again only if they ask for it.` : `Step 2 of 3. Give connect_link as one link called "Connect ${and(missing.map(m => m.name))}", and say it takes them through each sign-in and that you carry on by yourself afterwards.`} Then ${WAIT}${live.length ? ' If they want to go on without the rest, ask last_questions.' : ''}`
     : 'Step 3 of 3, the last one. Ask last_questions, then call build_wrapped with the answers.';
   // The one plug, and only with a finished story.
@@ -160,6 +162,23 @@ export function mcpServer({ store, truto, origin, photos = false, canCreate, que
   safe(async ({ wrapped_id, ...look }) => {
     if ((await W.load(store, wrapped_id)).kind === 'team') throw new W.HttpError(400, 'Only a personal Wrapped has one main character.');
     return answer(summary(await W.patch(store, wrapped_id, { look, usePhoto: false }), origin, [], photos, true));
+  }));
+
+  // Cards of their own, from what the assistant can read where it runs and Truto can't: AI coding usage, say. Any MCP app.
+  const row = z.object({ name: z.string().min(1).max(W.EXTRA_MAX.name), value: z.string().max(W.EXTRA_MAX.rowValue) });
+  s.registerTool('set_extra_cards', { title: 'Add cards of their own', description: `Adds up to ${W.EXTRA_MAX.cards} cards of the person's own to their story, played just before their work type, for things Truto can't read. The usual one is their AI coding year, worked out from logs an app keeps on their computer: Claude Code keeps one JSON line per message in ~/.claude/projects/*/*.jsonl (timestamps, model, token usage), and Cursor and other editors keep their own. Add up the numbers where you are and send only the totals: never prompts, code, file names or file contents. Use only numbers you actually read, and ask the person first: anyone with the story link sees these cards. Each call replaces the earlier extra cards; an empty list removes them. Layouts: number (label, a short big value such as "2.4M" or "312 h", and an optional line), list (label and up to 3 rows of name and value), line (label and one short statement).`, annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    inputSchema: { wrapped_id: id, cards: z.array(z.object({
+      layout: z.enum(['number', 'list', 'line']),
+      colour: z.enum(W.EXTRA_COLOURS).optional().describe('Background, from the story\'s colours. Use a different one for each card'),
+      label: z.string().min(1).max(W.EXTRA_MAX.label).describe('Small heading, such as "Tokens with Claude Code"'),
+      value: z.string().max(W.EXTRA_MAX.value).optional().describe('number layout: the big value, such as "2.4M"'),
+      line: z.string().max(W.EXTRA_MAX.line).optional().describe('number layout: an optional line under the value. line layout: the statement'),
+      rows: z.array(row).max(W.EXTRA_MAX.rows).optional().describe('list layout: the rows, biggest first'),
+    })).max(W.EXTRA_MAX.cards) } },
+  safe(async ({ wrapped_id, cards }) => {
+    const t = await W.patch(store, wrapped_id, { extra: cards });
+    const n = t.extra?.length || 0;
+    return answer({ ...summary(t, origin, [], photos, true), next_step: n ? `Added ${n === 1 ? 'the card' : `${n} cards`}; they play just before the work type. Give story_url again so they can watch them.` : 'Their own cards are gone from the story.' });
   }));
 
   // Photo tools exist only where photos are on (PHOTOS=1): elsewhere Claude is never told about photos at all.

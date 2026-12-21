@@ -546,7 +546,7 @@ test('mcp: from start to story, with no sign-in, secret or unnamed reviewer in t
   const queue = async id => W.startBuild(store, id);
   const rpc = async (method, params = {}) => (await (await handleMcp(new Request('https://w.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), { store, truto, origin: 'https://w.test', photos: true, queue })).json()).result;
   const call = async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }); return r.isError ? r.content[0].text : JSON.parse(r.content[0].text); };
-  assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['start_wrapped', 'get_wrapped', 'list_slack_channels', 'build_wrapped', 'draw_character', 'draw_teammates', 'remove_photos']);
+  assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['start_wrapped', 'get_wrapped', 'list_slack_channels', 'build_wrapped', 'draw_character', 'set_extra_cards', 'draw_teammates', 'remove_photos']);
 
   assert.match(await call('start_wrapped', { kind: 'team', tools: ['github'], timezone: 'Mars/Base' }), /not a time zone/);
   assert.match(await call('start_wrapped', { kind: 'me', tools: ['jira', 'linear'], timezone: 'UTC' }), /one ticket tool/);
