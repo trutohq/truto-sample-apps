@@ -300,7 +300,7 @@ async function saveImage(b){track('piece_share');try{const blob=await summaryPng
 
 // ---------- the player ----------
 CARDS.splice(0,CARDS.length,...CARDS.filter(c=>!c.need||D[c.need]));
-{const gi=CARDS.findIndex(c=>c.need==='genre');CARDS.splice(gi<0?CARDS.length-1:gi,0,...(D.extra||[]).slice(0,3).map(extraCard))} // just before the work type
+{const gi=CARDS.findIndex(c=>c.need==='genre');CARDS.splice(gi<0?CARDS.length-1:gi,0,...(D.extra||[]).slice(0,5).map(extraCard))} // just before the work type
 const bars=$('bars');CARDS.forEach(()=>E('i',null,null,bars).append(document.createElement('b')));
 let cur=-1,paused=false,prog=null,started=false;
 function go(i){i=Math.max(0,Math.min(CARDS.length-1,i));const c=CARDS[i],old=layer;cur=i;if(i===CARDS.length-1&&!finished){finished=true;track('piece_finish')}tickers=[];want='main';

@@ -43,7 +43,7 @@ export type Team = {
 };
 // A card of the person's own: a big number, a top 3, or one statement. Plain text only, in the story's colours.
 export const EXTRA_COLOURS = ['lime', 'cobalt', 'tomato', 'pink', 'sun', 'teal', 'lilac', 'ink'] as const;
-export const EXTRA_MAX = { cards: 3, label: 40, value: 12, line: 70, rows: 3, name: 24, rowValue: 10 };
+export const EXTRA_MAX = { cards: 5, label: 40, value: 12, line: 70, rows: 3, name: 24, rowValue: 10 };
 export type Extra = { layout: 'number' | 'list' | 'line'; colour: typeof EXTRA_COLOURS[number]; label: string; value?: string; line?: string; rows?: { name: string; value: string }[] };
 // Refuses what doesn't make a card (so the assistant hears why) and trims what's too long.
 export function cleanExtra(list: unknown): Extra[] {

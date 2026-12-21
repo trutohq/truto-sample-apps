@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleMcp } from '../src/mcp.ts';
 import * as W from '../src/lib/teams.ts';
+import { collect } from '../src/lib/collect.ts';
+import { mockTruto } from '../src/lib/mock.ts';
 
 const mem = () => { const kv = new Map<string, any>(); return { get: async k => kv.get(k) ?? null, put: async (k, v) => { kv.set(k, structuredClone(v)); }, delete: async k => { kv.delete(k); } } as any; };
 const rpc = (store, method: string, params: any = {}, photos = false) => handleMcp(new Request('https://w.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
@@ -45,10 +47,10 @@ test('cards of their own: checked, shown in the story, replaced, removed', async
   const store = mem();
   const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC' });
   const card = { layout: 'number', colour: 'cobalt', label: 'Tokens with Claude Code', value: '2.4M', line: 'Mostly at 5 am.' };
-  // refused: an unknown layout, a number card with no number, four cards, a long value; each changes nothing
+  // refused: an unknown layout, a number card with no number, six cards, a long value; each changes nothing
   assert.match(await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, layout: 'chart' }] }), /layout/i);
   assert.match(await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, value: '' }] }), /value/);
-  assert.ok(typeof await call(store, 'set_extra_cards', { wrapped_id, cards: [card, card, card, card] }) === 'string');
+  assert.ok(typeof await call(store, 'set_extra_cards', { wrapped_id, cards: Array(6).fill(card) }) === 'string');
   assert.ok(typeof await call(store, 'set_extra_cards', { wrapped_id, cards: [{ ...card, value: '1234567890123' }] }) === 'string');
   assert.equal((await W.load(store, wrapped_id)).extra, undefined);
   // a direct save (the setup page's patch) is checked the same way
@@ -82,4 +84,15 @@ test('"show me what I could add" up front: cards are offered as choices while th
   // a team's story is not one person's AI year
   const team = await call(store, 'start_wrapped', { kind: 'team', tools: ['github'], timezone: 'UTC', ai_cards: true });
   assert.equal((await W.load(store, team.wrapped_id)).ai, undefined);
+});
+
+test('a ready story says cards of their own are possible, about anything, until they add some', async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'me', tools: ['github'], timezone: 'UTC' });
+  const t = await W.load(store, wrapped_id);
+  await store.put(`team:${wrapped_id}`, { ...t, accounts: [{ id: 'x', slot: 'code', integration: 'github' }], build: { state: 'done', counts: {} }, cards: await collect(mockTruto({ year: 2026 }), { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] }) });
+  assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /up to 5 cards of their own about anything.*Do nothing about it unless they ask/);
+  const after = await call(store, 'set_extra_cards', { wrapped_id, cards: [{ layout: 'line', label: 'Most played', line: 'Lo-fi beats, 400 hours.' }] });
+  assert.ok(!/cards of their own about anything/.test(after.next_step) && /extra_cards/.test(after.next_step));
+  assert.deepEqual(after.extra_cards, ['Most played']);
 });

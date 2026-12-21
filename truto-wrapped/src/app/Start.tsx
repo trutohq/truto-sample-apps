@@ -119,7 +119,7 @@ function Ask() {
       <div className="mx-auto grid max-w-[1240px] gap-x-16 gap-y-10 px-[max(4vw,20px)] py-[clamp(64px,9vw,120px)] lg:grid-cols-[1fr_minmax(0,34rem)]">
         <div>
           <h2 className="text-[clamp(48px,8vw,116px)] font-black leading-[.88] tracking-tighter">Or ask your AI.</h2>
-          <p className="mt-8 max-w-[40ch] text-[clamp(18px,1.7vw,23px)] font-semibold leading-snug">Add Wrapped to Claude, ChatGPT, Cursor or any app that takes an MCP server, and say &ldquo;wrap my year&rdquo;. It sends you the sign-in links and builds the story. In Claude Code or Cursor it can add a card about your year with AI.</p>
+          <p className="mt-8 max-w-[40ch] text-[clamp(18px,1.7vw,23px)] font-semibold leading-snug">Add Wrapped to Claude, ChatGPT, Cursor or any app that takes an MCP server, and say &ldquo;wrap my year&rdquo;. It sends you the sign-in links and builds the story. It can also add up to five cards of your own about anything it can reach, like your year with AI, your music or your runs.</p>
         </div>
         <div className="grid min-w-0 content-center gap-6">
           <Row label="In Claude: Settings, Connectors, Add custom connector" text={url} />
