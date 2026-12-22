@@ -4,8 +4,9 @@
 //   share:<id>  -> team id, for the public player
 //   progress:<id>  a running build's counts and when it was last heard from; apart from team:<id>, so it can't undo an edit
 import { collect, listChannels, slotOf } from './collect.ts';
+import { capped } from './sources.ts';
 import type { Face } from './collect.ts';
-import { TOOLS, toolFor } from './tools.ts';
+import { SLOW, TOOLS, toolFor } from './tools.ts';
 import { cleanLook, type Look } from './look.ts';
 import { wrappedYear } from './year.ts';
 
@@ -27,7 +28,7 @@ export type Truto = {
   join?(accountId: string, channel: string): Promise<void>;
   ours?(): Promise<{ id: string; tenant_id: string; created_at: string }[]>;
 };
-export type Account = { id: string | null; integration: string; slot: string };
+export type Account = { id: string | null; integration: string; slot: string; slow?: boolean }; // slow: Slack gives this workspace 15 messages a minute, too few to count
 export type Team = {
   id: string; share: string; connect?: string; kind: 'me' | 'team'; name: string; tz: string; year: number; created?: string;
   accounts: Account[]; channels: { id: string; name: string }[];
@@ -44,20 +45,22 @@ export type Team = {
 // A card of the person's own: a big number, a top 3, or one statement. Plain text only, in the story's colours.
 export const EXTRA_COLOURS = ['lime', 'cobalt', 'tomato', 'pink', 'sun', 'teal', 'lilac', 'ink'] as const;
 export const EXTRA_MAX = { cards: 5, label: 40, value: 12, line: 70, rows: 3, name: 24, rowValue: 10 };
-export type Extra = { layout: 'number' | 'list' | 'line'; colour: typeof EXTRA_COLOURS[number]; label: string; value?: string; line?: string; rows?: { name: string; value: string }[] };
+export type Extra = { layout: 'number' | 'list' | 'line'; colour: typeof EXTRA_COLOURS[number]; label: string; value?: string; line?: string; rows?: { name: string; value: string }[]; emoji?: string };
+const PICTURE = /^(\p{Extended_Pictographic}|\p{Regional_Indicator}{2})/u;
 // Refuses what doesn't make a card (so the assistant hears why) and trims what's too long.
 export function cleanExtra(list: unknown): Extra[] {
   if (!Array.isArray(list)) throw new HttpError(400, 'cards must be a list');
   if (list.length > EXTRA_MAX.cards) throw new HttpError(400, `At most ${EXTRA_MAX.cards} cards`);
   return list.map((c: any, i) => {
-    const layout = c?.layout, colour = EXTRA_COLOURS.includes(c?.colour) ? c.colour : 'lime', label = str(c?.label, EXTRA_MAX.label), M = EXTRA_MAX;
+    const layout = c?.layout, colour = EXTRA_COLOURS.includes(c?.colour) ? c.colour : EXTRA_COLOURS[i], label = str(c?.label, EXTRA_MAX.label), M = EXTRA_MAX;
     if (!['number', 'list', 'line'].includes(layout)) throw new HttpError(400, `Card ${i + 1}: layout is number, list or line`);
     if (!label) throw new HttpError(400, `Card ${i + 1}: a label is needed`);
-    if (layout === 'number') { const value = str(c.value, M.value); if (!value) throw new HttpError(400, `Card ${i + 1}: a number card needs a value`); return { layout, colour, label, value, ...(str(c.line, M.line) && { line: str(c.line, M.line) }) }; }
-    if (layout === 'line') { const line = str(c.line, M.line); if (!line) throw new HttpError(400, `Card ${i + 1}: a line card needs a line`); return { layout, colour, label, line }; }
+    const first = [...graphemes.segment(str(c.emoji, 20))][0]?.segment, pic = first && PICTURE.test(first) && { emoji: first }; // anything else: the card's own spark
+    if (layout === 'number') { const value = str(c.value, M.value); if (!value) throw new HttpError(400, `Card ${i + 1}: a number card needs a value`); return { layout, colour, label, value, ...pic, ...(str(c.line, M.line) && { line: str(c.line, M.line) }) }; }
+    if (layout === 'line') { const line = str(c.line, M.line); if (!line) throw new HttpError(400, `Card ${i + 1}: a line card needs a line`); return { layout, colour, label, line, ...pic }; }
     const rows = (Array.isArray(c.rows) ? c.rows : []).slice(0, M.rows).map((r: any) => ({ name: str(r?.name, M.name), value: str(r?.value, M.rowValue) })).filter((r: any) => r.name);
     if (!rows.length) throw new HttpError(400, `Card ${i + 1}: a list card needs at least one row`);
-    return { layout, colour, label, rows };
+    return { layout, colour, label, rows, ...pic };
   });
 }
 export class HttpError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -121,10 +124,10 @@ export async function connectTeam(store: Store, key: string) {
 }
 // What the connect page sees: the name it shows and which tools are in, nothing to manage.
 export const connectView = (t: Team, photos = false) => ({ photos, kind: t.kind, name: t.name, connectExpired: false, wants: t.wants || [],
-  accounts: t.accounts.map(a => ({ id: a.id ? 'connected' : null, slot: a.slot, tool: TOOL[a.integration] || a.integration })) });
+  accounts: t.accounts.map(a => ({ id: a.id ? 'connected' : null, slot: a.slot, tool: TOOL[a.integration] || a.integration, slow: a.slow })) });
 // What the admin page sees. Raw records are never stored, so there is nothing else to hide.
 export const view = (t: Team, mock = false, photos = false) => ({ photos, id: t.id, share: t.share, connect: t.connect, kind: t.kind, name: t.name, connectExpired: connectExpired(t), year: t.year, tz: t.tz, mock,
-  accounts: t.accounts.map(a => ({ id: a.id, slot: a.slot, tool: TOOL[a.integration] || a.integration })),
+  accounts: t.accounts.map(a => ({ id: a.id, slot: a.slot, tool: TOOL[a.integration] || a.integration, slow: a.slow })),
   channels: t.channels, build: t.build, cards: t.cards, hidden: t.hidden, consent: t.consent, reviewerName: t.reviewerName, look: t.look, usePhoto: !!t.usePhoto, noFaces: t.noFaces || [], wants: t.wants || [] });
 
 // What the public player sees: only cards that were kept, and the named card only with that person's OK.
@@ -200,10 +203,27 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
   const granted = acc.context?.oauth?.token?.scope;
   if (['googlecalendar', 'google'].includes(integration) && typeof granted === 'string' && !granted.includes('/auth/calendar')) { await drop(iaid); throw new HttpError(400, "Google Calendar didn't get permission to see your events. Connect again and tick \"See events on all your calendars\"."); }
   const old = was.accounts.filter(a => a.slot === slot && a.id && a.id !== iaid).map(a => a.id!);
-  const t = await update(store, id, t => { t.accounts = t.accounts.filter(a => a.slot !== slot && a.id !== iaid).concat({ id: iaid, integration, slot }); });
+  const slow = slot === 'chat' && await isSlow(truto, iaid);
+  const t = await update(store, id, t => {
+    t.accounts = t.accounts.filter(a => a.slot !== slot && a.id !== iaid).concat({ id: iaid, integration, slot, ...(slow && { slow }) });
+    if (t.build?.state === 'error' && !t.cards) t.build = null; // what failed is out of date with another tool in
+  });
   for (const o of old) await drop(o);
   return t;
 }
+
+// Is this a workspace where Slack gives us too little to count? Only a channel the app is already in can tell without posting
+// "joined" anywhere, so for a company's first Wrapped the build finds out instead (collect.ts). Anything unclear counts as no.
+async function isSlow(truto: Truto, id: string) {
+  const ask = async () => {
+    const c = truto.history && (await listChannels(truto, id)).find((c: any) => c.member);
+    return !!c && capped(await truto.history!(id, { channel: c.id, oldest: 0, latest: Date.now() / 1000 }));
+  };
+  let timer: any;
+  return Promise.race([ask().catch(() => false), new Promise<boolean>(r => { timer = setTimeout(() => r(false), 10_000); })]).finally(() => clearTimeout(timer));
+}
+// Slack is all there is, and it can't be counted: nothing to build until another tool is in.
+export const stuck = (t: Team) => { const live = t.accounts.filter(a => a.id); return live.length === 1 && !!live[0].slow; };
 
 export async function disconnect(store: Store, truto: Truto, id: string, slotIn: unknown) {
   const slot = str(slotIn, 20), t = await load(store, id);
@@ -260,7 +280,8 @@ export async function wrappedFor(store: Store, share: string, photos = true) {
 // Why a build can't start yet, or null. Checked before a build saves anything, so a refused one changes nothing.
 export const cantBuild = (t: Team, channelsComing = false) => building(t) ? new HttpError(409, 'Already building')
   : !t.accounts.some(a => a.id) ? new HttpError(400, 'Connect a tool first')
-  : !channelsComing && !t.channels.length && t.accounts.some(a => a.id && a.slot === 'chat') ? new HttpError(400, 'Pick at least one Slack channel first') : null;
+  : stuck(t) ? new HttpError(400, `${SLOW}. Connect your code or tickets as well.`)
+  : !channelsComing && !t.channels.length && t.accounts.some(a => a.id && a.slot === 'chat' && !a.slow) ? new HttpError(400, 'Pick at least one Slack channel first') : null;
 
 export async function startBuild(store: Store, id: string) {
   let why: HttpError | null = null;
@@ -336,6 +357,7 @@ export async function build(store: Store, truto: Truto, t: Team) {
     else if (cards) delete x.resume;
     if (resume.note) x.build.note = [x.build.note, resume.note].filter(Boolean).join(' ');
     if (cards) take(x, cards, used);
-    x.accounts = x.accounts.map(a => (gone.includes(a.id!) ? { ...a, id: null } : a));
+    const slow = t.accounts.find(a => a.slow)?.id; // found out during this build
+    x.accounts = x.accounts.map(a => ({ ...a, ...(slow && a.id === slow && { slow: true }), ...(gone.includes(a.id!) && { id: null }) }));
   });
 }

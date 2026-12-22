@@ -15,3 +15,5 @@ export const TOOLS: { id: string; name: string; slot: string; scopes?: string[] 
   { id: 'outlookcalendar', name: 'Outlook', slot: 'calendar', scopes: ['offline_access', 'https://graph.microsoft.com/Calendars.Read', 'https://graph.microsoft.com/User.Read'] },
 ];
 export const toolFor = (id: unknown) => TOOLS.find(t => t.id === id);
+// Slack's limit for apps outside its Marketplace, in other companies' workspaces (README).
+export const SLOW = "Slack lets Truto's app read only 15 messages a minute in your workspace, too few to count a year";

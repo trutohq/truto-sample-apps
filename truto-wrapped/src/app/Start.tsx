@@ -65,7 +65,7 @@ export default function Start() {
       <main className="mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-x-12 gap-y-12 px-[max(4vw,20px)] pb-10 pt-2 lg:grid-cols-[1fr_auto]">
         <div>
           <h1 className="text-[clamp(56px,8.4vw,124px)] font-black leading-[.86] tracking-tighter [word-spacing:.08em]">Your year at work, wrapped.</h1>
-          <p className="mt-8 max-w-[42ch] text-xl font-medium leading-snug">Connect GitHub or Slack and get a story made from your own numbers, ready to share.</p>
+          <p className="mt-8 max-w-[42ch] text-xl font-medium leading-snug">Connect GitHub, add your tickets or Slack, and get a story made from your own numbers, ready to share.</p>
           <form className="mt-8 max-w-[560px]" onSubmit={e => { e.preventDefault(); go(((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'me'); }}>
             <label htmlFor="name" className="mb-2 block font-bold">Your name, or your team&apos;s</label>
             <input id="name" required pattern=".*\S.*" title="Type a name" maxLength={40} autoComplete="off" value={name} onChange={e => setName(e.target.value)}

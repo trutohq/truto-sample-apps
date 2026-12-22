@@ -120,6 +120,8 @@ export async function githubPulls(truto: Truto, id: string, owner: string, repo:
   }
 }
 
+export const capped = (r: { rows: unknown[]; next?: string }) => r.rows.length === 15 && !!r.next;
+
 const WEEK = 7 * 86400, EVERY = 4;
 // A Slack channel's year, as rows and how many messages each stands for. Up to 5,000 messages are read straight through. With more,
 // every fourth week comes first: if those say the channel fits under `cap` the weeks between are read too, side by side, and
@@ -132,7 +134,7 @@ export async function readChannel(truto: Truto, id: string, channel: string, sta
     do {
       const r = await truto.history(id, { channel, oldest, latest, cursor });
       // Asked for 999 and got 15 with more to come: Slack's limit for apps outside its Marketplace, one such call a minute.
-      if (r.rows.length === 15 && r.next) throw Object.assign(new Error('Slack gives this app 15 messages a minute'), { status: 429, slow: true });
+      if (capped(r)) throw Object.assign(new Error('Slack gives this app 15 messages a minute'), { status: 429, slow: true });
       rows.push(...r.rows); cursor = r.next;
     } while (cursor && --pages > 0);
     return { rows, more: !!cursor };

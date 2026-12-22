@@ -56,12 +56,16 @@ test('cards of their own: checked, shown in the story, replaced, removed', async
   // a direct save (the setup page's patch) is checked the same way
   await assert.rejects(W.patch(store, wrapped_id, { extra: [{ layout: 'list', label: 'Models', rows: [] }] }), /at least one row/);
 
+  // the picture is one emoji; words, digits or a second emoji are left out
+  await W.patch(store, wrapped_id, { extra: ['🏃‍♀️', '🇮🇳🚀', '<b>', '7', undefined].map(emoji => ({ ...card, emoji })) });
+  assert.deepEqual((await W.load(store, wrapped_id)).extra.map(c => c.emoji), ['🏃‍♀️', '🇮🇳', undefined, undefined, undefined]);
+
   const list = { layout: 'list', label: 'Models you used', rows: [{ name: 'Opus', value: '61%' }, { name: 'Sonnet', value: '39%' }] };
   const ok = await call(store, 'set_extra_cards', { wrapped_id, cards: [card, list, { layout: 'line', label: 'Longest session', line: 'Nine hours on one bug.' }] });
   assert.match(ok.next_step, /Added 3 cards/);
   const t = await W.load(store, wrapped_id);
   assert.deepEqual(W.publicCards({ ...t, cards: { genre: 'x' } }).extra.map(c => c.layout), ['number', 'list', 'line']);
-  assert.equal(t.extra[1].colour, 'lime'); // no colour given: the first of the story's colours
+  assert.equal(t.extra[1].colour, 'cobalt'); // no colour given: the story's colours in turn
   await call(store, 'set_extra_cards', { wrapped_id, cards: [] });
   assert.equal(W.publicCards({ ...(await W.load(store, wrapped_id)), cards: { genre: 'x' } }).extra, undefined);
 });
@@ -95,4 +99,50 @@ test('a ready story says cards of their own are possible, about anything, until 
   const after = await call(store, 'set_extra_cards', { wrapped_id, cards: [{ layout: 'line', label: 'Most played', line: 'Lo-fi beats, 400 hours.' }] });
   assert.ok(!/cards of their own about anything/.test(after.next_step) && /extra_cards/.test(after.next_step));
   assert.deepEqual(after.extra_cards, ['Most played']);
+});
+
+// A Slack whose workspace gives the app 15 messages a minute. joined: the app is already in a channel, so connecting can tell.
+const slowSlack = (joined: boolean) => ({ ...mockTruto({ year: 2026 }), account: async id => ({ id, integration: id, tenant_id: slowSlack.tenant }),
+  list: async (r, id, q) => (r === 'instant-messaging/channels' ? [{ id: 'C1', name: 'general', type: 'channel', remote_data: { is_member: joined } }] : mockTruto({ year: 2026 }).list(r, id, q)),
+  join: async () => {}, history: async () => ({ rows: Array(15).fill({ created_at: '2026-05-01T10:00:00Z', remote_data: {} }), next: 'more' }) }) as any;
+slowSlack.tenant = '';
+
+test('a Slack that is too slow to count is said right after connecting, with a way on', async () => {
+  const store = mem(), truto = slowSlack(true);
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['slack'], timezone: 'UTC' });
+  slowSlack.tenant = W.tenant(await W.load(store, wrapped_id));
+  assert.equal((await W.addAccount(store, truto, wrapped_id, 'slack')).accounts[0].slow, true);
+  const now = await call(store, 'get_wrapped', { wrapped_id });
+  assert.match(now.next_step, /^Slack lets Truto's app read only 15 messages a minute.*connect_link/);
+  assert.ok(now.connect_link && !now.last_questions);
+  await assert.rejects(W.startBuild(store, wrapped_id), /Connect your code or tickets as well/);
+  // with GitHub in, no Slack channel is asked for and the build may start
+  await W.addAccount(store, truto, wrapped_id, 'github');
+  const then = await call(store, 'get_wrapped', { wrapped_id });
+  assert.ok(/so the Slack cards are left out/.test(then.next_step) && !then.last_questions.ask.some(q => /channels/.test(q)));
+  assert.equal((await W.startBuild(store, wrapped_id)).build.state, 'running');
+});
+
+test('a Slack found too slow only by the build: remembered, and another tool clears the error', async () => {
+  const store = mem(), truto = slowSlack(false);
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['slack'], timezone: 'UTC' });
+  slowSlack.tenant = W.tenant(await W.load(store, wrapped_id));
+  assert.equal((await W.addAccount(store, truto, wrapped_id, 'slack')).accounts[0].slow, undefined); // nothing joined, so nothing asked
+  await W.patch(store, wrapped_id, { channels: [{ id: 'C1', name: 'general' }] });
+  const t = await W.build(store, truto, await W.startBuild(store, wrapped_id));
+  assert.deepEqual([t.build.state, t.accounts[0].slow, t.accounts[0].id], ['error', true, 'slack']);
+  assert.match((await call(store, 'get_wrapped', { wrapped_id })).next_step, /^Slack lets.*connect_link/);
+  assert.equal((await W.addAccount(store, truto, wrapped_id, 'github')).build, null);
+});
+
+test("a team's top reviewer: the assistant says a card is waiting for a name and a yes, never whose it is", async () => {
+  const store = mem();
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['github'], timezone: 'UTC' });
+  const t = await W.load(store, wrapped_id), ready = { ...t, build: { state: 'done', counts: {} }, cards: { genre: 'The Night Owl', reviewer: { login: 'octocat', count: 40 } } };
+  const step = async (over = {}) => { await store.put(`team:${wrapped_id}`, { ...ready, ...over }); const a = await call(store, 'get_wrapped', { wrapped_id }); assert.ok(!/octocat/.test(JSON.stringify(a))); return a.next_step; };
+  assert.match(await step(), /one more card is waiting.*setup_url/);
+  assert.ok(!/card is waiting/.test(await step({ consent: true, reviewerName: 'Ann' })));
+  assert.ok(!/card is waiting/.test(await step({ hidden: ['reviewer'] })));
+  const reading = await step({ resume: { reviewed: [], reviews: [] }, cards: { genre: 'The Night Owl' } });
+  assert.ok(/that teammate's yes on setup_url/.test(reading) && !/joins by itself/.test(reading));
 });

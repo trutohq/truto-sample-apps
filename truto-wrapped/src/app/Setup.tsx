@@ -1,5 +1,5 @@
 // Truto Wrapped setup page: start a Wrapped, connect tools through Truto's Connect UI, build, review, share, delete.
-import { TOOLS, toolFor } from '@/lib/tools';
+import { SLOW, TOOLS, toolFor } from '@/lib/tools';
 import { useCallback, useEffect, useState } from 'react';
 import { connect } from './signin';
 import { Faces } from './Faces';
@@ -13,7 +13,7 @@ import { makeSaver } from '@/lib/saver';
 
 type View = {
   id: string; share: string; kind: 'me' | 'team'; name: string; year: number; mock: boolean; photos: boolean; wants: string[];
-  accounts: { id: string | null; slot: string; tool: string }[]; channels: { id: string; name: string }[];
+  accounts: { id: string | null; slot: string; tool: string; slow?: boolean }[]; channels: { id: string; name: string }[];
   build: null | { state: 'running' | 'done' | 'error'; started?: string; counts: Record<string, number>; error?: string | null; note?: string; story?: boolean };
   cards: any; hidden: string[]; consent: boolean; reviewerName: string; look?: Look; usePhoto: boolean; noFaces: string[];
 };
@@ -27,7 +27,7 @@ const SLOTS = ([
   { k: 'calendar', name: 'Calendar', bg: 'bg-sun', reads: 'When meetings started and ended. Never the titles.' },
 ] as { k: string; name: string; bg: string; reads: string; mine?: string }[]).map(s => ({ ...s, tools: TOOLS.filter(t => t.slot === s.k) }));
 // What people miss on a tool's own sign-in screen, shown while that tool is the one picked.
-const HINT: Record<string, string> = { github: 'On GitHub’s screen, click Grant next to each organization, or its private repos are left out.', googlecalendar: 'On Google’s screen, tick “See events on all your calendars”.' };
+const HINT: Record<string, string> = { github: 'On GitHub’s screen, click Grant next to each organization, or its private repos are left out.', slack: 'In most companies Slack lets our app read too little to count, so connect your code or tickets too.', googlecalendar: 'On Google’s screen, tick “See events on all your calendars”.' };
 const CARD: Record<string, string> = { closed: 'Closed together', friday: 'Friday nights', peak: 'Peak hour', longestPr: 'The PR that would not die', reviewer: 'Most generous reviewer',
   reactions: 'Reaction of the year', channels: 'Loudest channels', meetings: 'Time in meetings', genre: "The team's type" };
 // Each card keeps the colour it has in the story.
@@ -90,12 +90,13 @@ export default function Setup() {
 
   const b = T.build;
   const liveAccounts = T.accounts.filter(a => a.id);
-  const needsChannels = chatLive && !T.channels.length;
-  const can = liveAccounts.length > 0 && !needsChannels && !running && !starting;
+  const slow = liveAccounts.some(a => a.slow), stuck = slow && liveAccounts.length === 1;
+  const needsChannels = chatLive && !slow && !T.channels.length;
+  const can = liveAccounts.length > 0 && !needsChannels && !stuck && !running && !starting;
   const counts = b?.counts || {};
 
   const done = !!T.cards && (b?.state === 'done' || !!b?.story);
-  const status = running && done ? 'Play it now. We are still reading reviews for one more card; you can close this tab.' : running ? 'Reading your year. You can close this tab and come back.' : needsChannels ? 'Pick at least one Slack channel.' : done ? (liveAccounts.length ? 'Play it, or build again with what is connected now.' : 'Your connections were removed. To build again, connect again.')
+  const status = running && done ? 'Play it now. We are still reading reviews for one more card; you can close this tab.' : running ? 'Reading your year. You can close this tab and come back.' : stuck ? 'Slack is not enough on its own here. Connect your code or tickets too.' : needsChannels ? 'Pick at least one Slack channel.' : done ? (liveAccounts.length ? 'Play it, or build again with what is connected now.' : 'Your connections were removed. To build again, connect again.')
     : liveAccounts.length ? 'Ready. Add more tools for more cards, or build now.' : 'Connect one tool to start. Each one adds cards.';
 
   return (
@@ -121,7 +122,7 @@ export default function Setup() {
                       if (s.k === 'chat') setChans(null);
                     })}>Disconnect</button>
                   </div>
-                  {s.k === 'chat' && <ChannelPicker me={me} chans={chans} chosen={T.channels} retry={() => { setChans('loading'); loadChannels(T.id); }} onChange={act(next => patch({ channels: next.slice(0, 20) }))} />}
+                  {s.k === 'chat' && (slow ? <p role="status" className="text-sm font-bold leading-snug">{SLOW}. Its cards are left out{stuck ? ': connect your code or tickets too.' : '.'}</p> : <ChannelPicker me={me} chans={chans} chosen={T.channels} retry={() => { setChans('loading'); loadChannels(T.id); }} onChange={act(next => patch({ channels: next.slice(0, 20) }))} />)}
                 </>) : (
                   <div className="mt-auto grid gap-3 pt-2">
                     {s.tools.length > 1 && <div role="group" aria-label={`${s.name} tool`} className="flex flex-wrap gap-1">{s.tools.map(({ id, name: n }) =>

@@ -44,7 +44,12 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .mq{position:absolute;left:-30%;width:160%;display:grid;gap:var(--s1);pointer-events:none}.mq .out{font:900 16cqw/1 var(--font-archivo);white-space:nowrap;letter-spacing:-.03em;-webkit-text-stroke-width:.3cqw;-webkit-text-stroke-color:var(--mc);width:max-content}
 .vert{position:absolute;right:4cqw;top:12%;writing-mode:vertical-rl;rotate:180deg;line-height:.82}
 .strip{position:absolute;left:0;right:0;bottom:12%;background:#111;padding:var(--s2) 0;overflow:hidden;rotate:-3deg;width:110%;margin-left:-5%}.strip .out{font:900 var(--t-2xl)/1 var(--font-archivo);white-space:nowrap;width:max-content;-webkit-text-stroke:.3cqw #d4ff3a}
-.sticker{align-self:flex-start;display:grid;place-items:center;width:34cqw;height:34cqw;border-radius:50%;background:#111;color:#ff8fd0;font-size:15cqw;rotate:-10deg;box-shadow:0 0 0 1.4cqw #fff}
+.hh{font-size:10.5cqw}
+/* cards of the person's own */
+.thing{position:absolute;aspect-ratio:1;image-rendering:pixelated}
+.slab{position:absolute;left:-10%;width:120%;padding:var(--s6) 0 var(--s6);box-shadow:0 1.4cqw 0 rgb(0 0 0/.25)}
+.step{position:absolute;left:0;right:0}.step>div{display:flex;flex-direction:column;justify-content:center;gap:var(--s1);padding:0 var(--edge)}.step .nm{font:800 var(--t-md)/1.2 var(--font-archivo);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.say{position:relative;background:#fff;color:#111;border-radius:6cqw;padding:var(--s6);transform-origin:24% 110%}.say::after{content:'';position:absolute;left:18cqw;top:calc(100% - .2cqw);border:solid transparent;border-width:7cqw 8cqw 0 0;border-top-color:#fff}
 .conf{position:absolute;top:0;aspect-ratio:1;pointer-events:none} /* decoration: taps go through to the buttons under it */
 .band{position:absolute;left:-10%;width:120%}
 .rain{position:absolute;top:0;font-size:7cqw;line-height:1}

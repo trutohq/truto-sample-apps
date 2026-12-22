@@ -11,7 +11,7 @@ const cl=x=>x<0?0:x>1?1:x,lerp=(a,b,q)=>a+(b-a)*q;
 const bez=(a,b,c,d)=>x=>{if(x<=0)return 0;if(x>=1)return 1;let lo=0,hi=1,t=.5;for(let i=0;i<24;i++){t=(lo+hi)/2;(3*a*t*(1-t)**2+3*c*t*t*(1-t)+t**3)<x?lo=t:hi=t}return 3*b*t*(1-t)**2+3*d*t*t*(1-t)+t**3};
 const EZ=bez(.2,.8,.2,1),POP=bez(.34,1.56,.64,1),COUNT=bez(.15,.75,.25,1),IO=bez(.42,0,.58,1),EIN=bez(.42,0,1,1),EOUT=bez(0,0,.58,1),WALK=bez(.25,.9,.3,1),FALL=bez(.3,.1,.6,1),STAMP=bez(.5,0,.75,0),RAIN=bez(.4,0,.8,.6),LIN=x=>x;
 // the player's type scale (player.css --t-*): 2xs 2.6, xs 3.4, sm 4, md 5.2, lg 7.6, xl 8.4, 2xl 9.4
-const CLS={k:[800,5.2,1.2,0],h:[900,8.4,1.02,-.025],j:[700,5.2,1.3,0],s:[700,3.4,1.3,0],big:[900,25,.95,-.045]};
+const CLS={k:[800,5.2,1.2,0],h:[900,8.4,1.02,-.025],j:[700,5.2,1.3,0],s:[700,3.4,1.3,0],big:[900,25,.95,-.045],hh:[900,10.5,1.02,-.025]};
 
 // X: what play() knows (the numbers, the cast, the card list, its helpers). onProgress(0..1) as frames are made. Returns an MP4 Blob.
 export async function makeVideo(X,onProgress=()=>{}){
@@ -81,6 +81,40 @@ export async function makeVideo(X,onProgress=()=>{}){
  // ---------- sound: the times of the stings, gathered while the cards are built ----------
  const SFX=[];let CT=0;const sfx=(name,t)=>SFX.push([CT+t*SP,name]),ding=t=>sfx('ding',t);
 
+ // ---------- the person's own cards, as play.js's SCENES: x is the card with its scene, colours (a, b) and person (h) ----------
+ const pp=(d,t=0)=>{const z=lp(d,t);return Math.floor(z)%2?1-IO(z%1):IO(z%1)}; // there and back
+ const thing=(x,px,py,w)=>{const c=X.token(x,w>50?48:24);return (tf={})=>T({x:px/100*W+(tf.dx||0),y:py/100*H+(tf.dy||0),r:tf.r,s:tf.s},()=>{g.imageSmoothingEnabled=false;g.drawImage(c,-w*u/2,-w*u/2,w*u,w*u)})};
+ const rays=(cx,cy)=>rot=>T({x:cx*W,y:cy*H,r:rot},()=>{g.fillStyle='rgb(255 255 255/.16)';for(let a=0;a<360;a+=18){g.beginPath();g.moveTo(0,0);g.arc(0,0,3*H,(a-90)*Math.PI/180,(a+9-90)*Math.PI/180);g.fill()}});
+ const mound=(col,top,q)=>{g.fillStyle=col;g.beginPath();g.ellipse(W/2,top*H+80*u+(1-q)*40*u,.8*W,80*u,0,0,7);g.fill()};
+ const fitPx=(t,max,w)=>{let px=max*u;font(900,px,-.045);while(px>8*u&&g.measureText(t).width>w){px-=.5*u;font(900,px,-.045)}return px};
+ function value(x,b,max,t,col){const px=fitPx(x.value,max,b.x1-b.x0),LH=.95*px,f=X.tally(x.value);sfx('thud',t);if(f)ding(t+1.4);
+  b.add(LH,y0=>{const q=p(t,.7);T({y:(1-q)*.4*LH,a:q},()=>{font(900,px,-.045);g.textBaseline='middle';g.textAlign='left';g.fillStyle=col||FG;g.fillText(f?f(COUNT(p(t,1.4,LIN))):x.value,b.x0,y0+LH/2)})})}
+ const CHEER=[{arm:'both',ex:'happy',mouth:'open'},{arm:'both',ex:'happy'}];
+ const E={
+ hill(x){const ry=rays(.5,.62),b=box(11);b.words(x.label,'k',.2);value(x,b,30,.5);if(x.line)b.words(x.line,'j',1.6);
+  const small=[[13,70],[87,67],[24,76],[77,77]].map(([l,t])=>thing(x,l,t,9)),d=person(x.h,50,80.6,PP?17:34,CHEER,{fps:.5}),t=thing(x,50,53.5,24);
+  return ()=>{ry(lp(60)%1*2*Math.PI);mound(x.a,.8,p(.1,.8));b.draw();small.forEach((s,k)=>s({s:p(2.2+k*.15,.55,POP),dy:-2*u*pp(.9+k*.13)}));d({s:p(.9,.55,POP)});t({s:p(1.4,.55,POP),dy:-2.4*u*pp(.5)})}},
+ giant(x){const dt=still(g0=>dots(g0,'rgb(255 255 255/.35)',.7*u,4.8*u,-1e6)),t=thing(x,60,28,80),d=person(x.h,17,55.6,PP?14:28,CHEER,{fps:.5}),b=box(59);b.words(x.label,'k',.4);value(x,b,26,.7);if(x.line)b.words(x.line,'j',1.7);
+  return ()=>{dt();const q=p(.2,.9,POP);t({dy:-110*u*(1-q),r:(lerp(-40,-10,q)+lerp(-3,4,pp(1.6)))*Math.PI/180});
+   const y=.52*H+(1-p(0,.7))*.48*H;g.fillStyle=x.a;g.beginPath();g.moveTo(0,y+.07*.48*H);g.lineTo(W,y);g.lineTo(W,H);g.lineTo(0,H);g.fill();d({s:p(1.1,.55,POP)});b.draw()}},
+ ticker(x){const mq=marquee(x.value,10,{top:4,size:18,op:.22}),col=X.on(x.b),b=box(0);b.words(x.label,'k',.4,{col});value(x,b,26,.6,col);
+  const px=fitPx(x.value,26,b.x1-b.x0),h=lines(x.label,'k',86*u).length*6.24*u+1.8*u+.95*px+12*u,lb=box(59);if(x.line)lb.words(x.line,'j',1.6);
+  const d=person(x.h,28,93,PP?17:34,[{arm:'out',ex:'happy',mouth:'open'},{arm:'up',side:1,ex:'happy'}],{fps:.35}),t=thing(x,68,86,25);
+  return ()=>{mq();T({x:W/2+lerp(-1.15,0,p(.1,.7))*1.2*W,y:.24*H+h/2,r:-5*Math.PI/180},()=>{g.fillStyle='rgb(0 0 0/.25)';g.fillRect(-.6*W,-h/2+1.4*u,1.2*W,h);g.fillStyle=x.b;g.fillRect(-.6*W,-h/2,1.2*W,h);g.translate(-W/2,-h/2+6*u);b.draw()});lb.draw();
+   const dx=-120*u*(1-WALK(p(1.2,1.4,LIN)));d({dx,dy:-.07*Math.sin(Math.PI*EOUT(lp(.35)%1))});t({dx,r:lp(1.6)%1*2*Math.PI})}},
+ list(x){const [Hs,top]=X.steps(x),cs=X.tread(x),b=box(11);b.words(x.label,'h',.2);let y=top;
+  const rows=x.rows.map((r,k)=>{const y0=y*u,h=Hs[k]*u;y+=Hs[k];sfx('boop',.5+k*.18);const px=r.value?fitPx(r.value,Hs[k]*.42,86*u):0;return {r,k,y0,h,px}}),yp=top/1.7778,d=person(x.h,76,yp+.3,PP?14:28,CHEER,{fps:.5}),t=thing(x,46,yp-5.6,17);
+  return ()=>{g.save();g.fillStyle='rgb(255 255 255/.14)';const per=14.14*u,off=(lp(6)%1)*per;g.translate(off,0);for(let z=-H-per;z<W+per;z+=per){g.beginPath();g.moveTo(z+H,0);g.lineTo(z+H+per/2,0);g.lineTo(z+per/2,H);g.lineTo(z,H);g.fill()}g.restore();b.draw();
+   rows.forEach(({r,k,y0,h,px})=>T({x:(k%2?1.1:-1.1)*(1-p(.4+k*.18,.7))*W},()=>{const c=cs[k];g.fillStyle=c;g.fillRect(0,y0,W,k===rows.length-1?H-y0:h+.2*u);
+    const nh=6.24*u,all=nh+(px?u+.95*px:0),t0=y0+(h-all)/2;g.fillStyle=X.on(c);g.textAlign='left';g.textBaseline='middle';font(800,5.2*u);let nm=r.name;while(g.measureText(nm).width>86*u&&nm.length>2)nm=nm.slice(0,-2)+'…';g.fillText(nm,7*u,t0+nh/2);
+    if(px){font(900,px,-.045);g.fillText(r.value,7*u,t0+nh+u+.475*px)}}));
+   d({s:p(1.2,.55,POP)});const z=S<2.4*SP?0:lp(.9,2.4)%1;t({s:p(1.5,.55,POP),dy:-7*u*(z<.5?IO(z*2):1-IO(z*2-1))})}},
+ line(x){const ry=rays(.28,.72),cls=x.line.length>36?'h':'hh',lh=lines(x.label,'k',86*u).length*6.24*u,sh=lines(x.line,cls,74*u).length*CLS[cls][1]*CLS[cls][2]*u+12*u,y1=.55*H,y0=y1-sh;sfx('boop',.5);
+  const b=box((y0-2*u-lh)/H*100),sb=box((y0+6*u)/H*100,{left:13,right:13});b.words(x.label,'k',.2);sb.words(x.line,cls,.9,{col:'#111'});
+  const d=person(x.h,28,92,PP?24:46,[{ex:'happy',mouth:'open'},{ex:'happy',arm:'out',side:1}],{fps:.45}),t=thing(x,72,78,32);
+  return ()=>{ry(0);mound(x.a,.86,1);b.draw();const ox=7*u+.24*86*u,oy=y0+1.1*sh;T({x:ox,y:oy,s:p(.5,.5,POP)},()=>{g.translate(-ox,-oy);g.fillStyle='#fff';rr(7*u,y0,86*u,sh,6*u);g.fill();g.beginPath();g.moveTo(25*u,y1-.2*u);g.lineTo(33*u,y1-.2*u);g.lineTo(25*u,y1+6.8*u);g.fill();sb.draw()});
+   const q=p(.1,.7);d({a:q,dy:(1-q)*.4});t({s:p(1.5,.55,POP),dy:-3*u*pp(.8)})}}};
+
  // ---------- the cards: each build() runs once and returns a draw(); the card's colours come from play.js ----------
  const B={
  open(){const mq=marquee(D.year+' WRAPPED',6,{top:38,size:15,op:.14,angle:-14}),bd=bands([C.lime,C.cobalt,C.tomato,C.pink],.1,9,7.5),b=box(PP?63:62);sfx('whoosh',0);sfx('thud',.9);
@@ -99,7 +133,7 @@ export async function makeVideo(X,onProgress=()=>{}){
    T({x:W-4*u-.41*px,y:.12*H+tw+(1-q)*.3*tw,r:-Math.PI/2,a:q},()=>{g.textAlign='left';g.textBaseline='middle';g.fillStyle=FG;g.fillText(v,0,0)});b.draw()}},
  friday(){seed=21;const sky=still(g0=>{const gr=g0.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#070923');gr.addColorStop(.55,C.night);gr.addColorStop(1,'#4a2a86');g0.fillStyle=gr;g0.fillRect(0,0,W,H);dots(g0,'#ffd84a',.55*u,3.2*u,.62,.5)});
   const stars=Array.from({length:22},()=>({x:rnd()*W,y:(.04+rnd()*.36)*H,s:(.6+rnd()*.8)*u,t:rnd()*2,d:.6+rnd()})),moon=shape(X.MOON,'#fff4b8',80,11,16,.2);sfx('boop',1.4);sfx('boop',2.1);
-  const b=box(30);b.words('Friday nights','k',1);b.count(D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');b.words('closed after 6 pm.','h',2.6);
+  const b=box(30);b.words('Friday nights','k',1);b.count(D.friday.pct,1.7,1.5,v=>Math.round(v)+'%');b.words('of Friday\'s work closed after 6 pm.','h',2.6);
   
   const crew=X.crew(['Roopi','Nachi','Uday']).map((pr,k)=>[person(pr,22+k*28,93,17,[{ex:'tired'},{ex:'tired',blink:1}],{fps:2.2+k*.3}),person(pr,22+k*28,93,17,[{ex:'happy'},{ex:'happy',blink:1}],{fps:.3}),k]);
   return ()=>{sky();stars.forEach(s=>{const x=lp(s.d,s.t),a=S<s.t*SP?.15:Math.floor(x)%2?1-IO(x%1)*.85:.15+IO(x%1)*.85;g.globalAlpha=a;g.fillStyle='#fff';g.fillRect(s.x,s.y,s.s,s.s);g.globalAlpha=1});
@@ -128,17 +162,6 @@ export async function makeVideo(X,onProgress=()=>{}){
     g.fillStyle='#111';g.textAlign='left';g.textBaseline='top';font(900,11*u,-.045);g.fillText('#'+L.number,cx+3.4*u,cy+3.4*u);
     let t='Opened '+X.dt(L.opened);for(const [at,m] of mo)if(S>=at*SP)t=m;if(S>=4.3*SP)t='Merged '+X.dt(L.merged);font(800,5.2*u);g.fillText(t,cx+3.4*u,cy+3.4*u+11*u*.95+2*u)});
    stamp('MERGED',44*u,.235*H,7.6*u,C.lime,C.cobalt,-8,p(4,.35,STAMP));conf();b.draw();if(U){if(S<4.3*SP){const q2=p(.5,.7);ut({a:q2,dy:(1-q2)*.4})}else uh()}}},
- reopened(){const R=D.reopened,tk=[{x:0,o:0}];for(let k=0;k<R.times;k++)tk.push({x:1.21,o:(k+.45)/(R.times+.2)},{x:0,o:(k+1)/(R.times+.2)});tk.push({x:1.21,o:1});
-  const bounces=Array.from({length:R.times},(_,k)=>.7+4.6*(k+1)/(R.times+.2));bounces.forEach(t=>sfx('boop',t));sfx('thud',5.8);
-  const b=box(46);b.words('The ticket that kept coming back','k',.3);b.add(34*u,y0=>{const q=p(5.6,.55,POP);T({x:b.x0+17*u,y:y0+17*u,s:q,r:-10*Math.PI/180},()=>{g.fillStyle='#fff';g.beginPath();g.arc(0,0,18.4*u,0,7);g.fill();g.fillStyle='#111';g.beginPath();g.arc(0,0,17*u,0,7);g.fill();font(900,15*u,-.045);g.fillStyle=C.pink;g.textAlign='center';g.textBaseline='middle';g.fillText(R.times+'×',0,u)})});
-  b.words('The SDETs send their regards.','j',6.4,{more:1});const crew=X.crew(['Nidhi','Pranasri']).map((pr,k)=>[person(pr,PP?86:72+k*15,95,PP?10:15,[{arm:'out',ex:'happy'},{arm:'down',ex:'happy',blink:1}],{fps:.7+k*.1}),k]);
-  return ()=>{// stripes drifting sideways
-   g.save();g.fillStyle='rgb(255 255 255/.28)';const per=14.14*u,off=(lp(6)%1)*per;g.translate(off,0);for(let x=-H-per;x<W+per;x+=per){g.beginPath();g.moveTo(x,0);g.lineTo(x+per/2,0);g.lineTo(x+per/2+H,H);g.lineTo(x+H,H);g.fill()}g.restore();
-   font(800,5.2*u);g.textAlign='left';g.textBaseline='top';['Open','Done'].forEach((c,k)=>{const q=p(.1,.7);g.globalAlpha=.7*q;g.fillStyle=FG;g.fillText(c,(8+k*46)*u,.11*H+(1-q)*2*u);g.globalAlpha=1});
-   const q0=cl((S-.7*SP)/(4.6*SP));let x=0;for(let i=1;i<tk.length;i++)if(q0<=tk[i].o){x=lerp(tk[i-1].x,tk[i].x,IO((q0-tk[i-1].o)/(tk[i].o-tk[i-1].o||1)));break}else x=tk[i].x;
-   const tq=p(.2,.7);T({x:8*u+x*38*u,y:.16*H+(1-tq)*.06*H,a:tq},()=>{g.fillStyle='rgb(0 0 0/.25)';rr(0,1.4*u,38*u,.15*H,2.4*u);g.fill();g.fillStyle='#fff';rr(0,0,38*u,.15*H,2.4*u);g.fill();g.fillStyle='#111';font(900,5.2*u);g.textBaseline='top';g.fillText(R.key,3*u,3*u)});
-   let n=0,last=0;bounces.forEach((t,k)=>{if(S>=t*SP){n=k+1;last=t}});if(n){const pq=lerp(1.4,1,POP(cl((S-last*SP)/(.25*SP)))),fa=1-p(5.4,.3);font(900,12*u,-.045);g.textAlign='right';g.textBaseline='top';T({x:W-7*u,y:.31*H,s:pq,a:fa},()=>{g.fillStyle=FG;g.fillText('×'+n,0,0)})}
-   stamp('CLOSED. FOR REAL.',20*u,.33*H,5.2*u,'#111',null,5,p(5.5,.3,STAMP));b.draw();crew.forEach(([d,k])=>d({s:p(6.6+k*.15,.55,POP)}))}},
  reviewer(){seed=61;const RV=D.reviewer,me=D.team==='Truto'&&RV.name==='Nitan'&&!RV.self,ht=shape(X.HEART,C.tomato,50,13,40,.2),conf=confetti(3.6,[C.tomato,C.cobalt,'#fff',C.pink]);
   const pr=RV.self?X.ME:D.sample&&X.who(RV.name)||X.CREW[6],hero=pr&&person(pr,50,62,RV.self?20:30,[{arm:'up',side:1,ex:'happy',mouth:'open'},{arm:'out',side:1,ex:'happy',mouth:'open'}],{fps:.5});
   const sparks=me?[[20,34],[80,34],[20,50]].map(([x,y],k)=>[shape(X.SPARK,'#d97757',x,y,9,1.4+k*.35),k]):[];
@@ -165,16 +188,8 @@ export async function makeVideo(X,onProgress=()=>{}){
   const crew=X.crew(['Raaj','Gautham']).map((pr,k)=>[person(pr,78+k*12,93,14,[{ex:'shock',arm:'both'},{ex:'shock',arm:'out'}],{fps:.35}),k]);
   return ()=>{lines_();const hq=p(.2,1.2);font(900,90*u);g.textAlign='right';g.textBaseline='bottom';T({x:W+6*u,y:.94*H,r:lerp(-20,0,hq)*Math.PI/180,a:.14*hq},()=>out('#',0,0,.45*u,FG));
    b.draw();lb.draw();crew.forEach(([d,k])=>{const q=p(4.4+k*.1,.7);d({a:q,dy:(1-q)*.4})})}},
- // set_extra_cards' own cards, as play.js's extraCard
- extra({x}){const R=Math.hypot(W/2,1.15*H)*.6,glow=still(g0=>{const gr=g0.createRadialGradient(W/2,1.15*H,0,W/2,1.15*H,R);gr.addColorStop(0,'rgb(255 255 255/.3)');gr.addColorStop(1,'rgb(255 255 255/0)');g0.fillStyle=gr;g0.fillRect(0,0,W,H)});
-  const upq=(t,f)=>{const q=p(t,.7);T({y:(1-q)*.4*f.h,a:q},f.d)};let b;
-  if(x.layout==='list'){b=box(12);b.words(x.label,'h',.2);const lb=box(30);
-   x.rows.forEach(({name,value},k)=>lb.add(5.2*u+3*u,y0=>upq(.6+k*.15,{h:5.2*u,d:()=>{g.fillStyle=FG;g.textBaseline='middle';font(900,5.2*u);const vw=g.measureText(value).width;g.textAlign='right';g.fillText(value,lb.x1,y0+2.6*u);
-    font(800,5.2*u);g.textAlign='left';let nm=name;const room=lb.x1-lb.x0-vw-3*u;while(g.measureText(nm).width>room&&nm.length>2)nm=nm.slice(0,-2)+'…';g.fillText(nm,lb.x0,y0+2.6*u)}})));return ()=>{glow();b.draw();lb.draw()}}
-  b=box(36);b.words(x.label,'k',.3);if(x.layout==='line'){b.words(x.line,'h',.8);return ()=>{glow();b.draw()}}
-  font(900,19*u,-.045);let px=19*u;while(px>8*u&&g.measureText(x.value).width>b.x1-b.x0){px-=.5*u;font(900,px,-.045)}const LH=.95*px;sfx('thud',.8);
-  b.add(LH,y0=>upq(.8,{h:LH,d:()=>{font(900,px,-.045);g.textBaseline='middle';g.textAlign='left';g.fillStyle=FG;g.fillText(x.value,b.x0,y0+LH/2)}}));
-  if(x.line)b.words(x.line,'j',1.6,{more:1});return ()=>{glow();b.draw()}},
+ // set_extra_cards' own cards: play.js's SCENES
+ extra({x}){return E[x.scene](x)},
  meetings(){seed=91;const face=still(g0=>{const cx=.62*W,cy=.64*H,R=55*u;g0.save();g0.beginPath();g0.arc(cx,cy,R,0,7);g0.clip();g0.fillStyle='rgb(255 255 255/.35)';g0.beginPath();g0.arc(cx,cy,.4*Math.SQRT2*R,0,7);g0.fill();
    g0.fillStyle='rgb(17 17 17/.12)';for(let a=0;a<360;a+=30){g0.beginPath();g0.moveTo(cx,cy);g0.arc(cx,cy,R,(a-90)*Math.PI/180,(a+1-90)*Math.PI/180);g0.fill()}g0.restore()});
   const cw=16*u,chh=cw/2.6,ord=Array.from({length:45},(_,k)=>[rnd(),k]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]).slice(0,41),fillAt=new Map(ord.map((c,k)=>[c,k]));

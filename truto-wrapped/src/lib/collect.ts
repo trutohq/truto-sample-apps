@@ -5,7 +5,7 @@ import { pixelFace } from './face.ts';
 import type { Look } from './look.ts';
 import { emojiUrl, picture } from './images.ts';
 import { CODE, githubPulls, readChannel, readTickets, whoAmI } from './sources.ts';
-import { toolFor } from './tools.ts';
+import { SLOW, toolFor } from './tools.ts';
 
 // Truto also has Google's and Microsoft's whole suites as one integration each; their calendars read the same way.
 export const slotOf = (integration: string) => toolFor(integration)?.slot || (['google', 'microsoft'].includes(integration) ? 'calendar' : null);
@@ -178,7 +178,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
       slack = id;
       // Re-check at build time: only channels that are public right now are read, whatever was saved.
       const ok = new Map<string, { name: string; member?: boolean }>((await listChannels(truto, id)).map(c => [c.id, c]));
-      let slow = false;
+      let slow = !!acc.slow; // known since it was connected: nothing is asked
       const unjoined: string[] = [];
       await pool((team.channels || []).filter(c => ok.has(c.id)), 4, async ch => {
         if (slow) return;
@@ -189,7 +189,7 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         const unified = async () => [{ weight: 1, rows: await truto.list('instant-messaging/messages', id, { channel: { id: ch.id, type: 'channel' } },
           (page, all) => { lean(page, true); return all.length < CAP && !(page.length && page.every(m => old(m.created_at, start))); }) }];
         const parts = truto.history ? await readChannel(truto, id, ch.id, start, end, CAP).catch(e => {
-          if (e.slow) { slow = true; return []; }
+          if (e.slow) { slow = acc.slow = true; return []; }
           if (e.status >= 400 && e.status < 500 && e.status !== 429) return unified();
           throw e;
         }) : await unified();
@@ -227,9 +227,8 @@ export async function collect(truto: any, team: any, progress: (label: string, n
         resume.note = why + (unjoined.length === (team.channels || []).length ? ', so the Slack cards are left out.' : ', so ' + (unjoined.length > 1 ? 'they are' : 'it is') + ' left out.');
       }
       if (slow) {
-        const why = "Slack lets Truto's app read only 15 messages a minute in your workspace, too few to count a year";
-        if (!team.accounts.some(a => a.id && a !== acc)) throw Object.assign(new Error(why), { say: why + '. Connect another tool as well.' });
-        resume.note = why + ', so the Slack cards are left out.'; data.messages = []; messages = 0; count('Slack messages', 0);
+        if (!team.accounts.some(a => a.id && a !== acc)) throw Object.assign(new Error(SLOW), { say: SLOW + '. Connect your code or tickets as well.' });
+        resume.note = SLOW + ', so the Slack cards are left out.'; data.messages = []; messages = 0; count('Slack messages', 0);
       }
       if (!personal && team.usePhoto) faces = await teamFaces(truto, id, posts, team.noFaces || [], team.draw);
     }

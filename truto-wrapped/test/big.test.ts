@@ -136,14 +136,17 @@ test('an estimate is rounded, and exact channels next to it stay exact', () => {
 });
 
 test('where Slack allows 15 messages a minute, its cards are left out with the reason, and alone it is an error', async () => {
-  const s = slack(YEAR / 500, 15), chat = { id: 's', slot: 'chat', integration: 'slack' }, resume: any = {};
+  const s = slack(YEAR / 500, 15), chat: any = { id: 's', slot: 'chat', integration: 'slack' }, resume: any = {};
   const truto = { ...github(sample), history: s.history, list: async (r, id, q) => (r === 'instant-messaging/channels' ? [{ id: 'C', name: 'c', type: 'channel' }] : unified(sample)(r, id, q)) };
   const team = { ...code, channels: [{ id: 'C', name: 'c' }] };
   const c = await collect(truto, { ...team, accounts: [...code.accounts, chat] }, undefined, resume);
   assert.ok(c.closed && !c.channels && !c.reactions);
   assert.match(resume.note, /15 messages a minute/);
   assert.equal(s.windows.length, 1);
-  await assert.rejects(collect(truto, { ...team, accounts: [chat] }), (e: any) => /Connect another tool/.test(e.say));
+  assert.equal(chat.slow, true); // kept, so the next build doesn't ask Slack again
+  await collect(truto, { ...team, accounts: [...code.accounts, chat] });
+  assert.equal(s.windows.length, 1);
+  await assert.rejects(collect(truto, { ...team, accounts: [{ ...chat, slow: undefined }] }), (e: any) => /Connect your code or tickets as well/.test(e.say));
 });
 
 test('where Slack refuses the bigger pages, the unified list is read', async () => {

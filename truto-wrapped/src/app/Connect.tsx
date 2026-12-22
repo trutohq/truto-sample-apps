@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { connect } from './signin';
 import { api, btn, dark, Header } from './ui';
-import { TOOLS, toolFor } from '@/lib/tools';
+import { SLOW, TOOLS, toolFor } from '@/lib/tools';
 
-type View = { photos?: boolean; kind: 'me' | 'team'; name: string; connectExpired: boolean; accounts: { id: string | null; slot: string; tool: string }[]; wants: string[] };
+type View = { photos?: boolean; kind: 'me' | 'team'; name: string; connectExpired: boolean; accounts: { id: string | null; slot: string; tool: string; slow?: boolean }[]; wants: string[] };
 type Tool = (typeof TOOLS)[number];
 
 const live = (v: View) => v.accounts.filter(a => a.id);
@@ -45,14 +45,15 @@ export default function Connect() {
   if (missing) return <Page><h1 className={H1}>This link doesn&apos;t work</h1><p className={SUB}>{missing}. Ask Claude to start a new Wrapped.</p></Page>;
   if (!T) return <Page><p className="text-mute">Loading…</p></Page>;
   const all = wanted(T), count = all.filter(t => has(T, t)).length, done = !tool && live(T).length > 0;
+  const slow = live(T).some(a => a.slow), stuck = slow && live(T).length === 1;
   const more = TOOLS.filter(t => !has(T, t) && !all.some(w => w.slot === t.slot) && (T.kind === 'me' || t.slot !== 'calendar'));
   return (
     <Page>
       {all.length > 1 && <div role="img" aria-label={`${count} of ${all.length} connected`} className="flex gap-2">{all.map(t => <i key={t.id} className={`h-2 flex-1 rounded-full ${has(T, t) ? 'bg-ink' : 'bg-line'}`} />)}</div>}
       <div role="status">
         {!done && <p className="text-sm font-bold">You&apos;re connecting to the Wrapped “{T.name}”. Whoever gave you this link sees its totals and can build it, so only connect if they&apos;re you or someone you trust.</p>}
-        <h1 className={H1}>{done ? 'All set' : tool ? `Connect ${tool.name}` : 'Connect a tool'}</h1>
-        <p className={SUB}>{done ? `${live(T).map(a => a.tool).join(', ')} connected. Go back to your chat, it carries on from there.` : busy ? "Sign in on Truto's screen. We never see your password." : live(T).length ? `${live(T).map(a => a.tool).join(', ')} connected.` : 'It takes a few seconds.'}</p>
+        <h1 className={H1}>{done ? (stuck ? 'One more tool' : 'All set') : tool ? `Connect ${tool.name}` : 'Connect a tool'}</h1>
+        <p className={SUB}>{done && stuck ? `${SLOW}. Connect your code or tickets below, and your story is made from those.` : done ? `${live(T).map(a => a.tool).join(', ')} connected. ${slow ? `${SLOW}, so its cards are left out. ` : ''}Go back to your chat, it carries on from there.` : busy ? "Sign in on Truto's screen. We never see your password." : live(T).length ? `${live(T).map(a => a.tool).join(', ')} connected.` : 'It takes a few seconds.'}</p>
       </div>
       {err && <p role="alert" className="font-bold text-alert">{err}</p>}
       {tool && !busy && <div className="grid gap-2">
