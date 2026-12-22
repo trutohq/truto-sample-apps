@@ -1,4 +1,4 @@
-# Chasewell: an AI collections assistant built on Truto
+# Chasewell: an AI collections assistant built with Truto
 
 Chasewell answers one question for a small business: **who owes us money, how late are they, and who do we chase first?**
 
@@ -67,7 +67,7 @@ npm run demo           # http://127.0.0.1:3000
 
 ## Before you start
 
-- A Truto team. Sign up free, with no card, at [app.truto.one/signup](https://app.truto.one/signup).
+- A Truto team. Sign up free, with no card, at [app.truto.one/signup](https://app.truto.one/signup?utm_source=github&utm_medium=repo&utm_campaign=chasewell).
 - [Node.js](https://nodejs.org/en/download) 22.12 or later.
 - A HubSpot account you can connect. A free HubSpot account works.
 - An [Intuit developer account](https://developer.intuit.com/) with a QuickBooks sandbox company (free). ([QuickBooks guide](https://truto.one/docs/integration-guides/quickbooks))
