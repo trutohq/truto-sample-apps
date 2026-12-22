@@ -165,3 +165,25 @@ test('a build that starts while Slack is being asked: the new sign-in is refused
   await assert.rejects(W.addAccount(store, truto, wrapped_id, 'slack'), { status: 409 });
   assert.deepEqual([gone, (await W.load(store, wrapped_id)).accounts.map(a => a.id)], [['slack'], ['github']]);
 });
+
+test("Slack's export is offered on a ready story with a limited Slack, with rules for me or the team and the cards to keep", async () => {
+  const store = mem();
+  const answer = async (kind: string, slow: boolean, over = {}) => {
+    const { wrapped_id } = await call(store, 'start_wrapped', { kind, tools: ['github', 'slack'], timezone: 'UTC' });
+    await store.put(`team:${wrapped_id}`, { ...(await W.load(store, wrapped_id)), name: 'Mira', accounts: [{ id: null, slot: 'code', integration: 'github' }, { id: null, slot: 'chat', integration: 'slack', ...(slow && { slow }) }], build: { state: 'done', counts: {} }, cards: { genre: 'The Night Owl' }, ...over });
+    return call(store, 'get_wrapped', { wrapped_id });
+  };
+  const me = await answer('me', true);
+  assert.match(me.next_step, /if you can open files and run code.*slack_export\.offer.*if you can't, say in half a line that the Slack cards are left out/);
+  assert.ok(/owner or admin/.test(me.slack_export.offer) && /users\.json by the name on the story \(Mira\)/.test(me.slack_export.how) && !/bot_id/.test(me.slack_export.how));
+  assert.deepEqual(me.slack_export.cards_now, []);
+  // a team's rules, and its cards in full: set_extra_cards replaces them all, so a new chat needs more than their labels
+  const card = { layout: 'number', colour: 'teal', label: 'Deploys', value: '412', line: 'Most on a Tuesday.' };
+  const team = await answer('team', true, { extra: [card] });
+  assert.ok(/Leave out those with a bot_id/.test(team.slack_export.how) && !/users\.json by the name/.test(team.slack_export.how));
+  assert.deepEqual(team.slack_export.cards_now, [card]);
+  // never where Slack could be counted, nor before there is a story
+  const fine = await answer('me', false);
+  assert.ok(fine.slack_export === undefined && !/slack_export/.test(fine.next_step));
+  assert.equal((await answer('me', true, { cards: null, build: null })).slack_export, undefined);
+});
