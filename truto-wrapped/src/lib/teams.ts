@@ -202,12 +202,16 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
   // Google's consent screen lets a person untick calendar access; the sign-in still works but can't read a single event.
   const granted = acc.context?.oauth?.token?.scope;
   if (['googlecalendar', 'google'].includes(integration) && typeof granted === 'string' && !granted.includes('/auth/calendar')) { await drop(iaid); throw new HttpError(400, "Google Calendar didn't get permission to see your events. Connect again and tick \"See events on all your calendars\"."); }
-  const old = was.accounts.filter(a => a.slot === slot && a.id && a.id !== iaid).map(a => a.id!);
   const slow = slot === 'chat' && await isSlow(truto, iaid);
+  let old: string[] = [], late = false;
   const t = await update(store, id, t => {
+    late = building(t); // started while Slack was being asked: it doesn't read this one, so nothing would remove it later
+    if (late) return false;
+    old = t.accounts.filter(a => a.slot === slot && a.id && a.id !== iaid).map(a => a.id!);
     t.accounts = t.accounts.filter(a => a.slot !== slot && a.id !== iaid).concat({ id: iaid, integration, slot, ...(slow && { slow }) });
     if (t.build?.state === 'error' && !t.cards) t.build = null; // what failed is out of date with another tool in
   });
+  if (late) { if (!t.accounts.some(a => a.id === iaid)) await drop(iaid); throw new HttpError(409, 'Wait for the build to finish first, then connect it again'); }
   for (const o of old) await drop(o);
   return t;
 }
@@ -217,7 +221,7 @@ export async function addAccount(store: Store, truto: Truto, id: string, iaidIn:
 async function isSlow(truto: Truto, id: string) {
   const ask = async () => {
     const c = truto.history && (await listChannels(truto, id)).find((c: any) => c.member);
-    return !!c && capped(await truto.history!(id, { channel: c.id, oldest: 0, latest: Date.now() / 1000 }));
+    return !!c && capped(await truto.history!(id, { channel: c.id, oldest: 1, latest: Date.now() / 1000 }));
   };
   let timer: any;
   return Promise.race([ask().catch(() => false), new Promise<boolean>(r => { timer = setTimeout(() => r(false), 10_000); })]).finally(() => clearTimeout(timer));

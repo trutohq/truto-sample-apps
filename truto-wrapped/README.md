@@ -72,5 +72,5 @@ Each Wrapped is a Truto tenant `wrapped-<share id>` (never the admin id, which T
 - Reopened-ticket card: needs status history (Jira changelog via Proxy API).
 - Microsoft Teams: not wired. GitLab, Bitbucket and the ticket tools other than Jira are untried on real accounts.
 - No auth beyond the unguessable Wrapped link, and calls are only limited per address (200 a minute, 1,000 for MCP).
-- Image per card (the summary card exports as a PNG) and 9:16 video export.
+- Image per card (the summary card exports as a PNG).
 - KV can show build progress up to a minute late away from where it was written.

@@ -104,7 +104,7 @@ test('a ready story says cards of their own are possible, about anything, until 
 // A Slack whose workspace gives the app 15 messages a minute. joined: the app is already in a channel, so connecting can tell.
 const slowSlack = (joined: boolean) => ({ ...mockTruto({ year: 2026 }), account: async id => ({ id, integration: id, tenant_id: slowSlack.tenant }),
   list: async (r, id, q) => (r === 'instant-messaging/channels' ? [{ id: 'C1', name: 'general', type: 'channel', remote_data: { is_member: joined } }] : mockTruto({ year: 2026 }).list(r, id, q)),
-  join: async () => {}, history: async () => ({ rows: Array(15).fill({ created_at: '2026-05-01T10:00:00Z', remote_data: {} }), next: 'more' }) }) as any;
+  join: async () => {}, history: async (_id, { oldest }) => { if (oldest - 1e-6 < 0) throw Object.assign(new Error('Slack: invalid_ts_oldest'), { status: 400 }); return { rows: Array(15).fill({ created_at: '2026-05-01T10:00:00Z', remote_data: {} }), next: 'more' }; } }) as any;
 slowSlack.tenant = '';
 
 test('a Slack that is too slow to count is said right after connecting, with a way on', async () => {
@@ -145,4 +145,23 @@ test("a team's top reviewer: the assistant says a card is waiting for a name and
   assert.ok(!/card is waiting/.test(await step({ hidden: ['reviewer'] })));
   const reading = await step({ resume: { reviewed: [], reviews: [] }, cards: { genre: 'The Night Owl' } });
   assert.ok(/that teammate's yes on setup_url/.test(reading) && !/joins by itself/.test(reading));
+});
+
+test('a slow Slack that connects first leaves the other sign-ins alone', async () => {
+  const store = mem(), truto = slowSlack(true);
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['github', 'slack'], timezone: 'UTC' });
+  slowSlack.tenant = W.tenant(await W.load(store, wrapped_id));
+  await W.addAccount(store, truto, wrapped_id, 'slack');
+  const now = await call(store, 'get_wrapped', { wrapped_id });
+  assert.ok(/^Slack connected, still waiting for GitHub/.test(now.next_step) && !/go on without/.test(now.next_step), now.next_step);
+});
+
+test('a build that starts while Slack is being asked: the new sign-in is refused and removed, not left behind', async () => {
+  const store = mem(), gone: string[] = [];
+  const { wrapped_id } = await call(store, 'start_wrapped', { kind: 'team', tools: ['github', 'slack'], timezone: 'UTC' });
+  slowSlack.tenant = W.tenant(await W.load(store, wrapped_id));
+  const truto = { ...slowSlack(true), deleteAccount: async id => { gone.push(id); }, history: async () => { await W.startBuild(store, wrapped_id); return { rows: [] }; } };
+  await W.addAccount(store, truto, wrapped_id, 'github');
+  await assert.rejects(W.addAccount(store, truto, wrapped_id, 'slack'), { status: 409 });
+  assert.deepEqual([gone, (await W.load(store, wrapped_id)).accounts.map(a => a.id)], [['slack'], ['github']]);
 });
