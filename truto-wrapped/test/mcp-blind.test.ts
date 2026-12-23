@@ -176,6 +176,7 @@ test("Slack's export is offered on a ready story with a limited Slack, with rule
   const me = await answer('me', true);
   assert.match(me.next_step, /if you can open files and run code.*slack_export\.offer.*if you can't, say in half a line that the Slack cards are left out/);
   assert.ok(/owner or admin/.test(me.slack_export.offer) && /users\.json by the name on the story \(Mira\)/.test(me.slack_export.how) && !/bot_id/.test(me.slack_export.how));
+  assert.match(me.slack_export.how, /Open only the folders of channels in channels\.json/); // a full export holds private channels too
   assert.deepEqual(me.slack_export.cards_now, []);
   // a team's rules, and its cards in full: set_extra_cards replaces them all, so a new chat needs more than their labels
   const card = { layout: 'number', colour: 'teal', label: 'Deploys', value: '412', line: 'Most on a Tuesday.' };
