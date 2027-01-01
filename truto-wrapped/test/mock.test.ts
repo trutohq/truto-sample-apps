@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockTruto } from '../src/lib/mock.ts';
+import { wrappedYear } from '../src/lib/year.ts';
 
 const status = (s: number) => (e: any) => e.status === s;
 const m: any = mockTruto({ year: 2026 });
@@ -16,3 +17,8 @@ test('the stand-in still answers what Wrapped reads', async () => {
 });
 
 test('the stand-in answers 404 for a proxy path it does not have', () => assert.rejects(m.raw('mock.gitlab.wrapped-x', 'api/v4/users', { page: 1 }), status(404)));
+
+test('the made-up year is the one being wrapped, also in January', async () => {
+  const [pr] = await (mockTruto() as any).list('ci-cd/pull-requests', 'x');
+  assert.equal(new Date(pr.created_at).getUTCFullYear(), wrappedYear());
+});

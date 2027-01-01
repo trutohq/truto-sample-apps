@@ -36,13 +36,21 @@ The structure of the code is in `README.md`.
 
 In the same environment as the token:
 
-1. In **Catalog**, install each tool the person named. Where a tool's sign-in uses OAuth, Truto's own app works to start with. For their own OAuth app, open **Integrations → <tool> → Authentication**, turn on **Use your own OAuth settings**, add the redirect URL shown there to the tool's app, and paste its client ID and secret.
+1. In **Catalog**, install each tool the person named. Where a tool's sign-in uses OAuth, Truto's own app works to start with, except for Slack (below). For their own OAuth app, open **Integrations → <tool> → Configuration**, turn on **Use your own OAuth settings**, add the redirect URL shown there to the tool's app, and paste its client ID and secret.
 2. Install the unified APIs **CI/CD**, **Ticketing**, **Instant Messaging**, **Calendar** and **User Directory**.
 3. If they skip a tool, take it out of `TOOLS` in `src/lib/tools.ts`, so the pages and Claude don't offer it.
 
 Each sign-in asks only for the permissions in `src/lib/tools.ts` (`scopes`). The one write is Slack's `channels:join`: Slack's bot can only read a channel it is in, so it joins the public channels the person picks, and Slack posts "joined" there.
 
-**Slack outside its Marketplace:** in another company's workspace, Slack lets an app that is not in its Marketplace read 15 messages a minute. Truto's shared Slack app is not listed, so for other workspaces the build notices on its first call, leaves the Slack cards out and says why. The person's own workspace is not limited.
+**Slack needs the person's own Slack app.** Slack lets an app from outside its Marketplace, such as Truto's shared one, read 15 messages a minute in other companies' workspaces: too few to count a year. An app a company makes for its own workspace [keeps the normal limits](https://docs.slack.dev/changelog/2025/05/29/rate-limit-changes-for-non-marketplace-apps/). The person does these steps; it may need a Slack admin's approval:
+
+1. Open [this link](https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22Wrapped%22%2C%22description%22%3A%22Counts%20a%20year%20of%20messages%20in%20public%20channels%20for%20Truto%20Wrapped.%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22Wrapped%22%7D%7D%2C%22oauth_config%22%3A%7B%22redirect_urls%22%3A%5B%22https%3A%2F%2Fapi.truto.one%2Fconnect%2Fslack%2Fcallback%22%5D%2C%22scopes%22%3A%7B%22bot%22%3A%5B%22users%3Aread%22%2C%22channels%3Aread%22%2C%22channels%3Ahistory%22%2C%22channels%3Ajoin%22%2C%22emoji%3Aread%22%5D%7D%7D%2C%22settings%22%3A%7B%22org_deploy_enabled%22%3Afalse%2C%22socket_mode_enabled%22%3Afalse%2C%22token_rotation_enabled%22%3Afalse%7D%7D). Slack's "create app" screen opens with the name, the five permissions and the redirect URL filled in. Pick the workspace the Wrapped is about, then **Next** and **Create and Install**. Slack notes that the manifest was made by a third party: that is this guide, and it holds no secret.
+2. Check that the redirect URL on the Slack integration's **Configuration** tab in Truto is `https://api.truto.one/connect/slack/callback`. If it differs, add that one in the Slack app, under **OAuth & Permissions**.
+3. On the same Truto tab, turn on **Use your own OAuth settings**. The person pastes the **Client ID** and **Client Secret** from the Slack app's **Basic Information** page, sets the scopes to `users:read`, `channels:read`, `channels:history`, `channels:join` and `emoji:read`, and saves. Don't ask for the secret.
+4. Leave **Public Distribution** off in Slack: the exemption is for an app used only in the company's own workspace.
+5. Two places tell people that Slack lets the app read too little, which is no longer true with their own app. Remove the `slack` entry from `HINT` in `src/app/Setup.tsx`, and the same remark from the "Code and chat" question in `src/mcp.ts`.
+
+If Slack answers `invalid_scope` at sign-in, the scopes in Truto and in the Slack app differ: make them match. Check: after a build with a busy channel, the story has Slack cards. If Slack's limit applies anyway, the build leaves those cards out and says why.
 
 ### Tenants
 

@@ -1,7 +1,8 @@
 // A stand-in for Truto when TRUTO_MOCK=1, so the whole flow runs locally without an API token.
 // Same interface as trutoClient; data is generated from a fixed seed.
+import { wrappedYear } from './year.ts';
 
-const PEOPLE = ['nachi', 'roopi', 'uday', 'bhavani', 'yuvraj', 'raaj', 'sidharth', 'abdul', 'rishabh', 'nidhi', 'pranasri', 'wahab', 'gautham', 'nitan', 'raina', 'hansikha', 'satwik', 'advik'];
+const PEOPLE = ['milo', 'theo', 'felix', 'clara', 'oscar', 'hugo', 'jonas', 'silas', 'ezra', 'nora', 'iris', 'marcus', 'simon', 'robin', 'juno', 'stella', 'arlo', 'otis'];
 const CHANNELS = [['C1', 'truto-alerts', 15], ['C2', 'random', 22], ['C3', 'pr-reviews', 18], ['C4', 'general', 24], ['C5', 'fitness-challenge', 12], ['C6', 'truto', 27]];
 
 const KNOWN = ['user-directory/me', 'ci-cd/repos', 'ci-cd/pull-requests', 'ci-cd/reviews', 'ticketing/tickets', 'instant-messaging/channels', 'instant-messaging/messages', 'calendar/events'];
@@ -18,10 +19,10 @@ function fake(resource, year, rnd) {
   const n = { 'user-directory/me': 1, 'ci-cd/repos': 3, 'ci-cd/pull-requests': 600, 'ci-cd/reviews': 2, 'ticketing/tickets': 1400, 'instant-messaging/messages': 1400, 'calendar/events': 700, 'instant-messaging/channels': CHANNELS.length }[resource] || 0;
   return Array.from({ length: n }, (_, i) => {
     switch (resource) {
-      case 'user-directory/me': return { id: 'U014', username: 'nitan', name: 'Nitan' };
+      case 'user-directory/me': return { id: 'U014', username: 'robin', name: 'Robin' };
       case 'ci-cd/repos': return { id: 'r' + i, name: ['truto', 'truto-app', 'kyoto2'][i], owner: { login: 'trutohq' } };
       case 'ci-cd/pull-requests': { const c = t(); return { id: 'p' + i, number: 100 + i, created_at: c, merged_at: rnd() < .8 ? after(c, i === 7 ? 220 : 6) : null, author: { id: 'G' + (i % 18), username: PEOPLE[i % 18] } }; }
-      case 'ci-cd/reviews': return { author: { username: rnd() < .35 ? 'nitan' : PEOPLE[Math.floor(rnd() * 18)] }, submitted_at: t() };
+      case 'ci-cd/reviews': return { author: { username: rnd() < .35 ? 'robin' : PEOPLE[Math.floor(rnd() * 18)] }, submitted_at: t() };
       case 'ticketing/tickets': { const c = t(); return { id: 'T' + i, created_at: c, completed_at: rnd() < .85 ? after(c, 9) : null, assignees: [{ id: 'U' + String(i % 18).padStart(3, '0') }] }; }
       case 'instant-messaging/channels': { const [id, name, m] = CHANNELS[i]; return { id, name, type: 'public', remote_data: { num_members: m } }; }
       case 'instant-messaging/messages': return { id: 'm' + i, created_at: t(), author: { id: 'U' + String(i % 18).padStart(3, '0') }, remote_data: rnd() < .4 ? { reactions: [{ name: ['pray', 'pray', 'fire', 'eyes', 'white_check_mark', 'joy'][Math.floor(rnd() * 6)], count: 1 + Math.floor(rnd() * 4) }] } : {} };
@@ -30,7 +31,7 @@ function fake(resource, year, rnd) {
   });
 }
 
-export function mockTruto({ year = new Date().getUTCFullYear() } = {}) {
+export function mockTruto({ year = wrappedYear() } = {}) {
   return {
     // Refuses what real Truto refuses: a link token without a tenant (400), an account that isn't there (404), a resource it doesn't have (404).
     linkToken: async tenant_id => { if (!tenant_id) throw Object.assign(new Error('tenant_id required'), { status: 400 }); return { link_token: `mock_${tenant_id}` }; },

@@ -7,6 +7,10 @@
   --color-teal: #00c2a8; --color-lilac: #b9a7ff; --color-alert: #b3260b;
   --font-archivo: 'Archivo Variable';
   --font-sans: var(--font-archivo), system-ui, sans-serif;
+  /* One type scale and two letter-spacings for every page: use these, not text-[Npx] or tracking-[...]. */
+  --text-sm: 15px; --text-2xl: 28px; --text-4xl: 34px;
+  --tracking-tight: -.035em; --tracking-tighter: -.045em;
+  --radius-3xl: 28px;
 }
 :root { color-scheme: light; }
 body { background: var(--color-bg); color: var(--color-ink); }

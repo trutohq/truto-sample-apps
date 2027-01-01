@@ -4,6 +4,7 @@ import { aggregate, localParts } from '../src/lib/aggregate.ts';
 import { collect } from '../src/lib/collect.ts';
 import { buildUrl, TRUTO } from '../src/lib/links.ts';
 import { mockTruto } from '../src/lib/mock.ts';
+import { wrappedYear } from '../src/lib/year.ts';
 
 function mem() {
   const m = new Map();
@@ -26,8 +27,8 @@ test('closed, friday, longest PR and reviewer', () => {
     ],
     tickets: [{ created_at: '2026-03-06T09:00:00Z', completed_at: '2026-03-06T10:00:00Z' }, { created_at: '2026-04-01T09:00:00Z', completed_at: null }],
     reviews: [
-      { author: { username: 'nitan' }, submitted_at: '2026-02-01T11:00:00Z' }, { author: { username: 'nitan' }, submitted_at: '2026-02-02T11:00:00Z' },
-      { author: { username: 'uday' }, submitted_at: '2026-02-03T11:00:00Z' }, { author: { username: 'dependabot[bot]' }, submitted_at: '2026-02-03T11:00:00Z' },
+      { author: { username: 'robin' }, submitted_at: '2026-02-01T11:00:00Z' }, { author: { username: 'robin' }, submitted_at: '2026-02-02T11:00:00Z' },
+      { author: { username: 'felix' }, submitted_at: '2026-02-03T11:00:00Z' }, { author: { username: 'dependabot[bot]' }, submitted_at: '2026-02-03T11:00:00Z' },
       { author: { username: 'dependabot[bot]' }, submitted_at: '2026-02-04T11:00:00Z' }, { author: { username: 'dependabot[bot]' }, submitted_at: '2026-02-05T11:00:00Z' },
     ] });
   assert.equal(r.closed.total, 3);
@@ -36,7 +37,7 @@ test('closed, friday, longest PR and reviewer', () => {
   assert.deepEqual(r.friday, { pct: 50, late: 1 }); // two Friday closes, one after 18:00
   assert.equal(r.longestPr.number, 1);
   assert.equal(r.longestPr.days, 60);
-  assert.deepEqual(r.reviewer, { login: 'nitan', count: 2 }); // bots don't win
+  assert.deepEqual(r.reviewer, { login: 'robin', count: 2 }); // bots don't win
   assert.equal(r.peak, undefined); // under 20 timestamps: no heatmap
 });
 
@@ -212,7 +213,7 @@ test('personal mode finds PRs and reviews through date-scoped GitHub search', as
       { html_url: 'u2', number: 2, created_at: '2026-04-01T10:00:00Z', pull_request: { merged_at: null } }];
   };
   const r = await collect(t, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] });
-  assert.ok(qs.every(q => q.includes('author:nitan') || q.includes('reviewed-by:nitan')));
+  assert.ok(qs.every(q => q.includes('author:robin') || q.includes('reviewed-by:robin')));
   assert.ok(qs.some(q => q.includes('created:2026-01-01..2026-12-31')) && qs.some(q => q.includes('merged:2026-01-01..2026-12-31')));
   assert.deepEqual(reviewCalls, ['trutohq/truto#7:7']);
   assert.equal(r.closed.prs, 1); // u1/u2 came back from both queries but count once
@@ -230,9 +231,9 @@ test('a year past GitHub search\'s 1,000 cap is searched month by month', async 
   };
   let prs = 0;
   await collect(t, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }] }, (k, n) => { if (k === 'Pull requests') prs = n; });
-  assert.ok(qs.includes('is:pr author:nitan created:2026-12-01..2026-12-31') && qs.includes('is:pr author:nitan created:2026-02-01..2026-02-28'));
+  assert.ok(qs.includes('is:pr author:robin created:2026-12-01..2026-12-31') && qs.includes('is:pr author:robin created:2026-02-01..2026-02-28'));
   assert.equal(prs, 1200); // 100 a month, not the 1,000 the capped search gave
-  assert.ok(qs.some(q => q.includes('reviewed-by:nitan') && q.includes('updated:>=2026-01-01')));
+  assert.ok(qs.some(q => q.includes('reviewed-by:robin') && q.includes('updated:>=2026-01-01')));
 });
 
 test('a month still at the 1,000 cap makes the closed count "at least"', async () => {
@@ -366,7 +367,7 @@ test('the photo is read only when asked for, and only its pixels are stored', as
   const png = await portrait('png');
   t.mock.method(globalThis, 'fetch', async () => new Response(png, { headers: { 'content-type': 'image/png' } }));
   const W = await import('../src/lib/teams.ts'), { store, m } = mem();
-  const made = await W.create(store, { kind: 'me', name: 'Nitan', tz: 'UTC' });
+  const made = await W.create(store, { kind: 'me', name: 'Robin', tz: 'UTC' });
   const ready = { ...made, channels: slackTeam.channels, accounts: slackTeam.accounts };
   await store.put(`team:${made.id}`, ready);
   assert.equal((await W.build(store, slack({}), ready)).cards.avatar, undefined);
@@ -478,7 +479,7 @@ test('a build that was cut off does not lock the Wrapped, and a rebuild claims o
 });
 
 test('a refused storage write is tried again, and January still wraps last year', async () => {
-  const { putRetry } = await import('../src/lib/env.ts'), { wrappedYear } = await import('../src/lib/year.ts');
+  const { putRetry } = await import('../src/lib/env.ts');
   let n = 0;
   await putRetry(async () => { if (++n < 3) throw new Error('429'); }, 1);
   assert.equal(n, 3);
@@ -546,7 +547,7 @@ test('mcp: from start to story, with no sign-in, secret or unnamed reviewer in t
   const queue = async id => W.startBuild(store, id);
   const rpc = async (method, params = {}) => (await (await handleMcp(new Request('https://w.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }), { store, truto, origin: 'https://w.test', photos: true, queue })).json()).result;
   const call = async (name, args) => { const r = await rpc('tools/call', { name, arguments: args }); return r.isError ? r.content[0].text : JSON.parse(r.content[0].text); };
-  assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['start_wrapped', 'get_wrapped', 'list_slack_channels', 'build_wrapped', 'draw_character', 'draw_teammates', 'remove_photos']);
+  assert.deepEqual((await rpc('tools/list')).tools.map(t => t.name), ['start_wrapped', 'get_wrapped', 'list_slack_channels', 'build_wrapped', 'draw_character', 'set_extra_cards', 'draw_teammates', 'remove_photos']);
 
   assert.match(await call('start_wrapped', { kind: 'team', tools: ['github'], timezone: 'Mars/Base' }), /not a time zone/);
   assert.match(await call('start_wrapped', { kind: 'me', tools: ['jira', 'linear'], timezone: 'UTC' }), /one ticket tool/);
@@ -585,7 +586,7 @@ test('mcp: from start to story, with no sign-in, secret or unnamed reviewer in t
 });
 
 test('a team story is ready before its reviews, names no reviewer until all are read, and goes on by itself', async () => {
-  const W = await import('../src/lib/teams.ts'), { store } = mem(), y = new Date().getUTCFullYear(), day = `${y}-02-03T10:00:00Z`;
+  const W = await import('../src/lib/teams.ts'), { store } = mem(), y = wrappedYear(), day = `${y}-02-03T10:00:00Z`;
   const t = await W.create(store, { kind: 'team', name: 'A', tz: 'UTC' });
   t.accounts = [{ id: 'g', integration: 'github', slot: 'code' }]; await store.put(`team:${t.id}`, t);
   const asked: string[] = [];
@@ -690,4 +691,14 @@ test('mcp without photos (Truto\'s own site): no photo question, none read, and 
   assert.ok(s.last_questions.ask.every(q => !/photo/i.test(q)));
   await call('build_wrapped', { wrapped_id: id, character: 'photo' });
   assert.ok(!(await W.load(store, id)).usePhoto);
+});
+
+test('a calendar that turns down its sign-in loses only the meetings card; alone, it still fails the build', async () => {
+  const truto = mockTruto({ year: 2026 }), list = truto.list;
+  truto.list = async (r, ...a) => r === 'calendar/events' ? Promise.reject(Object.assign(new Error('Invalid Credentials'), { status: 401 })) : list.call(truto, r, ...a);
+  const resume: any = {};
+  const r = await collect(truto, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'a', slot: 'code', integration: 'github' }, { id: 'd', slot: 'calendar', integration: 'googlecalendar' }] }, () => {}, resume);
+  assert.ok(r.closed && !r.meetings);
+  assert.match(resume.note, /Google Calendar turned down the sign-in, so the meetings card is left out/);
+  await assert.rejects(collect(truto, { year: 2026, tz: 'UTC', kind: 'me', channels: [], accounts: [{ id: 'd', slot: 'calendar', integration: 'googlecalendar' }] }), /Invalid Credentials/);
 });

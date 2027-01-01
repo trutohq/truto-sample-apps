@@ -10,17 +10,17 @@ const ROWS: { part: keyof Look; name: string }[] = [
 type Props = { look: Look; onChange: (l: Look) => void; face?: string; photo: null | { on: boolean; note: string; set: (on: boolean) => void }; hint?: React.ReactNode };
 export function Maker({ look, onChange, face, photo, hint }: Props) {
   return (
-    <section aria-labelledby="maker" className="mt-5 grid gap-x-10 gap-y-6 rounded-[28px] bg-lilac p-6 lg:grid-cols-[280px_1fr]">
+    <section aria-labelledby="maker" className="mt-5 grid gap-x-10 gap-y-6 rounded-3xl bg-lilac p-6 lg:grid-cols-[280px_1fr]">
       <div className="flex flex-col">
-        <h2 id="maker" className="text-[34px] font-black leading-none tracking-[-.035em]">Make it you</h2>
-        <p className="mt-3 max-w-[34ch] text-[15px] font-medium leading-snug">This is who walks through your Wrapped. Skip it if you like this one.</p>
+        <h2 id="maker" className="text-4xl font-black leading-none tracking-tight">Make it you</h2>
+        <p className="mt-3 max-w-[34ch] text-sm font-medium leading-snug">This is who walks through your Wrapped. Skip it if you like this one.</p>
         <div className="my-4 flex flex-1 items-center justify-center"><Person p={lookSprite(look)} face={face} className="h-[240px] lg:h-[420px]" /></div>
         <button onClick={() => onChange(shuffleLook())} className="inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-5 py-3 font-extrabold text-white hover:bg-[#333]">Shuffle</button>
       </div>
       <div className="grid content-start gap-4">
         {ROWS.filter(r => r.part !== 'topColour2' || TWO.includes(look.top)).map(({ part, name }) => (
           <div key={part} role="group" aria-label={name}>
-            <h3 aria-hidden className="mb-1.5 text-[15px] font-bold">{name}</h3>
+            <h3 aria-hidden className="mb-2 text-sm font-bold">{name}</h3>
             <div className="flex flex-wrap gap-2">{(PARTS[part] as Option[]).map(([id, label, colour]) => {
               const on = look[part] === id;
               return (
@@ -31,11 +31,11 @@ export function Maker({ look, onChange, face, photo, hint }: Props) {
                 </button>);
             })}</div>
           </div>))}
-        {photo && <label className="flex min-h-11 items-center gap-3 rounded-2xl bg-white/55 p-3.5 text-[15px] font-medium leading-snug">
+        {photo && <label className="flex min-h-11 items-center gap-3 rounded-2xl bg-white/55 p-4 text-sm font-medium leading-snug">
           <input type="checkbox" className="size-5 shrink-0 accent-ink" checked={photo.on} onChange={e => photo.set(e.target.checked)} />
           <span><b className="font-extrabold">Use my profile photo as the head.</b> {photo.note}</span>
         </label>}
-        {hint && <p className="max-w-[68ch] text-[15px] font-medium leading-snug">{hint}</p>}
+        {hint && <p className="max-w-[68ch] text-sm font-medium leading-snug">{hint}</p>}
       </div>
     </section>
   );
