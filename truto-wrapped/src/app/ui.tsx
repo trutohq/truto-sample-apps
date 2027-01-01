@@ -9,7 +9,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   return j;
 }
 
-export const PRIVACY = 'We only count things. What your messages, code and tickets say is never used or saved. Your connection is removed as soon as your Wrapped is made (or after a day if you never make it), and only the totals on your cards and the characters in your story are saved, so you can share them. Delete your Wrapped any time.';
+export const PRIVACY = 'We save your totals, never what you write. Your connections are removed once your Wrapped is made, or after a day.';
 
 export const btn = 'inline-flex items-center justify-center rounded-full px-5 py-3 font-extrabold min-h-12';
 export const dark = 'bg-ink text-white hover:bg-[#333]';

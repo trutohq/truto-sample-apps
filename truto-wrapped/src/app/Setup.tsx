@@ -153,9 +153,9 @@ export default function Setup() {
         </aside>
       </div>
       {err && <p role="alert" className="mt-5 font-bold text-alert">{err}</p>}
-      {me && <Maker look={mine} onChange={act(look => patch({ look }))} face={T.photos ? T.cards?.avatar : undefined} hint={!T.photos && <PhotoHint />} photo={T.photos && (chatLive || T.usePhoto || T.accounts.some(a => a.slot === 'code' && a.id) ? { on: T.usePhoto, set: act(on => patch({ usePhoto: on })),
+      {me && <Maker look={mine} onChange={act(look => patch({ look }))} face={T.photos ? T.cards?.avatar : undefined} photo={T.photos && (chatLive || T.usePhoto || T.accounts.some(a => a.slot === 'code' && a.id) ? { on: T.usePhoto, set: act(on => patch({ usePhoto: on })),
         note: T.cards?.avatar ? 'Only its pixels are saved. Turn this off to delete them.' : 'It is turned into pixels when you build, and only those are saved. Anyone with your link will see it.' } : null) || null} />}
-      {!me && !T.photos && <p className="mt-5 max-w-[68ch] text-sm font-medium leading-snug"><PhotoHint team /></p>}
+      {!T.photos && <p className="mt-5 max-w-[68ch] text-sm font-medium leading-snug"><OwnCopy /></p>}
       {!me && T.photos && (chatLive || T.usePhoto) && <Faces on={T.usePhoto} faces={(T.cards?.faces || []).filter((f: any) => (f.img || f.look) && !T.noFaces.includes(f.id))} set={act(on => patch({ usePhoto: on }))} remove={act(id => patch({ noFaces: [...T.noFaces, id] }))} />}
       {T.cards ? <Cards T={T} me={me} patch={act(patch)} setErr={setErr} /> : null}
       <p className="mt-8 max-w-[68ch] text-sm leading-normal text-mute">{PRIVACY}{' '}
@@ -218,8 +218,5 @@ function Shell({ mock, children }: { mock?: boolean; children: React.ReactNode }
   </>);
 }
 
-// Truto's own site reads no photos. Someone who wants a character drawn from theirs runs the code with their own Claude.
-function PhotoHint({ team = false }: { team?: boolean }) {
-  return <>Want {team ? 'your teammates drawn from their photos' : 'a pixel character drawn from your own photo'}? Run Wrapped yourself from{' '}
-    <a href={REPO} target="_blank" rel="noopener" className="font-bold underline underline-offset-4">our GitHub repo</a> and let your Claude draw {team ? 'them' : 'it'}.</>;
-}
+// Truto's own site reads no photos and has one look. Whoever wants more runs the code.
+const OwnCopy = () => <>Want to customize it yourself? <a href={REPO} target="_blank" rel="noopener" className="font-bold underline underline-offset-4">Run your own copy</a></>;
