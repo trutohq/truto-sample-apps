@@ -19,6 +19,8 @@ For your own numbers, you need:
 - For Slack cards, your own Slack app. One link fills it in for you.
 - To put it online, a Cloudflare account on the Workers paid plan.
 
+Your copy uses your own Truto team: the connections, usage and data stay there, separate from wrapped.builtwithtruto.dev. After the 30-day trial, new builds need the Pro add-on.
+
 **[SETUP.md](SETUP.md) has every step.** Follow it by hand, or open this folder in your coding agent and say "Follow SETUP.md".
 
 ## How it's built

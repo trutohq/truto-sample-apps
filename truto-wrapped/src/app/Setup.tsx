@@ -21,13 +21,13 @@ type Edit = Partial<View>;
 type Chan = { id: string; name: string; members: number | null };
 
 const SLOTS = ([
-  { k: 'code', name: 'Code', bg: 'bg-cobalt text-white on-dark', reads: 'When pull requests opened and merged, and who reviewed them.', mine: 'When your pull requests opened and merged, and how many reviews you gave.' },
-  { k: 'chat', name: 'Chat', bg: 'bg-pink', reads: 'How many messages and reactions are in the public channels you pick. Never the text. Truto’s app joins those channels to read them.', mine: 'How many messages you posted and reactions you got, in the channels you pick. Never the text. Truto’s app joins those channels to read them.' },
-  { k: 'tickets', name: 'Tickets', bg: 'bg-lime', reads: 'When tickets were created and completed.', mine: 'When your tickets were created and completed.' },
-  { k: 'calendar', name: 'Calendar', bg: 'bg-sun', reads: 'When meetings started and ended. Never the titles.' },
+  { k: 'code', name: 'Code', bg: 'bg-cobalt text-white on-dark', reads: 'Pull requests and who reviewed them.', mine: 'Your pull requests and reviews.' },
+  { k: 'chat', name: 'Chat', bg: 'bg-pink', reads: 'Messages and reactions.', mine: 'Your messages and reactions.' },
+  { k: 'tickets', name: 'Tickets', bg: 'bg-lime', reads: 'Tickets created and completed.', mine: 'Your tickets, created and completed.' },
+  { k: 'calendar', name: 'Calendar', bg: 'bg-sun', reads: 'Your meeting times, never the titles.' },
 ] as { k: string; name: string; bg: string; reads: string; mine?: string }[]).map(s => ({ ...s, tools: TOOLS.filter(t => t.slot === s.k) }));
 // What people miss on a tool's own sign-in screen, shown while that tool is the one picked.
-const HINT: Record<string, string> = { github: 'On GitHub’s screen, click Grant next to each organization, or its private repos are left out.', slack: 'In most companies Slack lets our app read too little to count, so connect your code or tickets too.', googlecalendar: 'On Google’s screen, tick “See events on all your calendars”.' };
+const HINT: Record<string, string> = { github: 'For private repos, click Grant next to your organization.', slack: 'Slack limits us in most companies, so add code or tickets too.', googlecalendar: 'Tick “See events on all your calendars”.' };
 const CARD: Record<string, string> = { closed: 'Closed together', friday: 'Friday nights', peak: 'Peak hour', longestPr: 'The PR that would not die', reviewer: 'Most generous reviewer',
   reactions: 'Reaction of the year', channels: 'Loudest channels', meetings: 'Time in meetings', genre: "The team's type" };
 // Each card keeps the colour it has in the story.
@@ -102,7 +102,7 @@ export default function Setup() {
   return (
     <Shell mock={T.mock}>
       <h1 className="text-[clamp(40px,6.4vw,84px)] font-black leading-[.95] tracking-tighter [word-spacing:.1em]">{T.name}&apos;s {T.year}</h1>
-      <p className="mb-8 mt-4 max-w-[58ch] text-lg leading-normal text-mute">{me ? 'Connect what you work in. Only your own activity is counted.' : 'Connect what your team works in.'} You sign in on Truto&apos;s screen, never here. Save this page&apos;s link to come back.</p>
+      <p className="mb-8 mt-4 max-w-[58ch] text-lg leading-normal text-mute">{me ? 'Connect what you work in. We count your own activity, never what you write.' : 'Connect what your team works in. We count activity, never what anyone writes.'} Save this page&apos;s link to come back.</p>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_340px]">
         {/* Two columns that grow on their own: opening the Slack channel list must not stretch the tile next to it. */}
         <div className="grid items-start gap-5 sm:grid-cols-2">{[[SLOTS[0], SLOTS[2]], [SLOTS[1], ...(me ? [SLOTS[3]] : [])]].map((col, i) => <div key={i} className="grid gap-5">
@@ -112,7 +112,7 @@ export default function Setup() {
             return (
               <section key={s.k} className={`flex min-h-[260px] flex-col gap-3 rounded-3xl p-6 ${s.bg}`}>
                 <h2 className="text-4xl font-black leading-none tracking-tight">{s.name}</h2>
-                <p className="max-w-[34ch] text-sm font-medium leading-snug">{me ? s.mine || s.reads : s.reads}{!acc?.id && HINT[sel] && ' ' + HINT[sel]}</p>
+                <p className="max-w-[34ch] text-sm font-medium leading-snug">{me ? s.mine || s.reads : s.reads}</p>
                 {acc?.id ? (<>
                   <div className="mt-auto flex min-h-12 items-center justify-between gap-3 pt-2">
                     <span className="flex items-center gap-2 text-lg font-extrabold"><i aria-hidden className="grid size-7 place-items-center rounded-full bg-ink text-sm not-italic text-white">✓</i>{acc.tool} connected</span>
@@ -127,6 +127,7 @@ export default function Setup() {
                   <div className="mt-auto grid gap-3 pt-2">
                     {s.tools.length > 1 && <div role="group" aria-label={`${s.name} tool`} className="flex flex-wrap gap-1">{s.tools.map(({ id, name: n }) =>
                       <button key={id} aria-pressed={id === sel} className={`min-h-11 rounded-full px-4 text-sm font-bold ${id === sel ? 'bg-ink/12' : 'hover:bg-ink/5'}`} onClick={() => setPick({ ...pick, [s.k]: id })}>{n}</button>)}</div>}
+                    {HINT[sel] && <p className="max-w-[34ch] text-sm font-medium leading-snug">{HINT[sel]}</p>}
                     <button className={`${btn} ${s.k === 'code' ? 'bg-white text-ink hover:bg-[#e6e9ff]' : dark}`} onClick={act(() => link(s.k, sel))}>Connect {toolFor(sel)!.name}</button>
                   </div>
                 )}
@@ -171,7 +172,7 @@ function ChannelPicker({ me, chans, chosen, retry, onChange }: { me: boolean; ch
   if (chans === 'error') return <p className="text-sm font-medium">Couldn&apos;t load channels. <button className="min-h-11 font-bold underline" onClick={retry}>Try again</button></p>;
   const on = new Set(chosen.map(c => c.id));
   return (<div>
-    <p className="mb-3 text-sm font-medium leading-snug">Pick up to 20 public channels{me ? ' you post in' : ''} ({on.size} picked). DMs and private channels are never read.</p>
+    <p className="mb-3 text-sm font-medium leading-snug">Pick up to 20 public channels{me ? ' you post in' : ''} ({on.size} picked). Truto&apos;s app joins them to count.</p>
     <div className="grid max-h-[264px] overflow-auto rounded-2xl bg-white/55 p-2">{chans.map(c =>
       <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-white/70">
         <input type="checkbox" className="size-5 accent-ink" checked={on.has(c.id)} onChange={e => onChange(e.target.checked ? [...chosen, { id: c.id, name: c.name }] : chosen.filter(x => x.id !== c.id))} />
