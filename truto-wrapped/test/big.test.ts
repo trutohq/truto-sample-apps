@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { aggregate } from '../src/lib/aggregate.ts';
 import { collect } from '../src/lib/collect.ts';
 import { githubPulls, readChannel } from '../src/lib/sources.ts';
+import { publicCards } from '../src/lib/teams.ts';
 import { trutoClient } from '../src/lib/truto.ts';
 
 const start = new Date('2026-01-01T00:00:00Z'), end = new Date('2027-01-01T00:00:00Z');
@@ -136,14 +137,17 @@ test('an estimate is rounded, and exact channels next to it stay exact', () => {
 });
 
 test('where Slack allows 15 messages a minute, its cards are left out with the reason, and alone it is an error', async () => {
-  const s = slack(YEAR / 500, 15), chat = { id: 's', slot: 'chat', integration: 'slack' }, resume: any = {};
+  const s = slack(YEAR / 500, 15), chat: any = { id: 's', slot: 'chat', integration: 'slack' }, resume: any = {};
   const truto = { ...github(sample), history: s.history, list: async (r, id, q) => (r === 'instant-messaging/channels' ? [{ id: 'C', name: 'c', type: 'channel' }] : unified(sample)(r, id, q)) };
   const team = { ...code, channels: [{ id: 'C', name: 'c' }] };
   const c = await collect(truto, { ...team, accounts: [...code.accounts, chat] }, undefined, resume);
   assert.ok(c.closed && !c.channels && !c.reactions);
   assert.match(resume.note, /15 messages a minute/);
   assert.equal(s.windows.length, 1);
-  await assert.rejects(collect(truto, { ...team, accounts: [chat] }), (e: any) => /Connect another tool/.test(e.say));
+  assert.equal(chat.slow, true); // kept, so the next build doesn't ask Slack again
+  await collect(truto, { ...team, accounts: [...code.accounts, chat] });
+  assert.equal(s.windows.length, 1);
+  await assert.rejects(collect(truto, { ...team, accounts: [{ ...chat, slow: undefined }] }), (e: any) => /Connect your code or tickets as well/.test(e.say));
 });
 
 test('where Slack refuses the bigger pages, the unified list is read', async () => {
@@ -198,4 +202,12 @@ test('a refusal for a permission not given names the tool, not a rate limit', as
   await assert.rejects(t.list('calendar/events', 'g', {}), { status: 403, missing: true });
   await assert.rejects(collect(t, { year: 2026, tz: 'UTC', accounts: [{ id: 'g', slot: 'calendar', integration: 'googlecalendar' }] }), { say: /^Google Calendar wasn't given every permission/ });
   await assert.rejects(trutoClient('tok', async () => new Response('', { status: 403 })).list('x', 'g', {}), { status: 403, missing: false });
+});
+
+test('the public story names an estimated channel only if its card shows it', () => {
+  const team = (hidden: string[]) => ({ name: 'T', kind: 'team', accounts: [], hidden, cards: { channels: [['#big', 60000]], reactions: [['🔥', 60000]], about: ['#big', '#sixth'] } }) as any;
+  assert.deepEqual(publicCards(team([]))!.about, ['#big']);
+  const hidden = publicCards(team(['channels']))!;
+  assert.ok(hidden.about, 'the reactions card still says about');
+  assert.ok(!/#big|#sixth/.test(JSON.stringify(hidden)));
 });

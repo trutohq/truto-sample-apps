@@ -21,7 +21,7 @@ Vite + React + TypeScript + Tailwind for the pages, and a Hono API, all served b
 
 - **GitHub**: pull requests come with their reviews, up to 100 in one GraphQL call through Truto's passthrough (`githubPulls` in `src/lib/sources.ts`). About 9,300 pull requests and 9,200 reviews took 215 calls and 80 seconds, with the same numbers as one call per pull request. If GitHub refuses GraphQL or its points run out, the build reads reviews one pull request at a time again: 3,000 an hour, with the story playable meanwhile and the reviewer card added at the end.
 - **Slack**: 999 messages a call (`readChannel`). A channel with more than 5,000 messages is read in windows side by side. One with more than about 20,000 is counted from every fourth week of the year, and its numbers are rounded and say "about". On a real channel made ten and fifty times bigger, the totals were within 12%.
-- **Slack's limit for apps outside its Marketplace**: in other companies' workspaces, Slack gives such an app 15 messages a minute ([changelog](https://docs.slack.dev/changelog/2025/05/29/rate-limit-changes-for-non-marketplace-apps/)). Truto's shared Slack app has no Marketplace page, so expect this for customers. The build notices on the first call, leaves the Slack cards out and says why.
+- **Slack's limit for apps outside its Marketplace**: in other companies' workspaces, Slack gives such an app 15 messages a minute ([changelog](https://docs.slack.dev/changelog/2025/05/29/rate-limit-changes-for-non-marketplace-apps/)). Truto's shared Slack app has no Marketplace page, so expect this for customers. If the app is already in a channel, this is noticed right after Slack is connected; otherwise the build notices on its first call. Either way the Slack cards are left out with the reason, and a Wrapped with only Slack asks for code or tickets as well. Made through an AI app that can open files and run code, a Slack owner or admin is offered another way once: export the public channels (possible on every Slack plan), let the AI app count the ZIP where it is, and add up to three cards from the totals with `set_extra_cards`. The file never comes to Wrapped.
 - In dev, restarting the server loses a build that is waiting for GitHub's next hour. Build again.
 
 ## Run
@@ -47,7 +47,7 @@ Deploy (needs the Workers paid plan: the free one allows 50 outside calls per bu
 
 1. Install every tool in `src/lib/tools.ts` (GitHub, GitLab, Bitbucket, Slack, Jira, Linear, Asana, ClickUp, monday.com, Shortcut, Wrike, Google Calendar, Outlook), each with its OAuth app where it has one. Remove from that list what you don't install.
 2. Install the unified models: CI/CD, Ticketing, Instant Messaging, Calendar.
-3. Slack: add the `emoji:read` scope so custom emoji show as pictures. Without it they show as their name.
+3. Slack: use your own Slack app, made in your own workspace, or Slack's limit leaves the Slack cards out (`SETUP.md`, section 2, has a link that fills in the whole app). Its `emoji:read` scope shows custom emoji as pictures; without it they show as their name.
 4. Branding: set the Connect UI name and icon to Truto Wrapped.
 
 Each Wrapped is a Truto tenant `wrapped-<share id>` (never the admin id, which Truto's sign-in could show). The server accepts an integrated account only if its `tenant_id` matches.
@@ -60,6 +60,7 @@ Each Wrapped is a Truto tenant `wrapped-<share id>` (never the admin id, which T
 - Team mode through Claude: after a yes, Claude draws up to 18 teammates from their Slack photos. Until it has, only the photos' addresses are kept; afterwards only the chosen hair, clothes and so on.
 - Personal mode: your own profile photo (Slack's, or GitHub's without it) is read only if you tick "Use my profile photo" on the page. Through Claude you choose: drawn to look like the photo (Claude gets the photo once, picks the closest hair, glasses, clothes and so on, and the photo is never saved), the photo itself, or a character without it. It is turned into a 36-pixel picture while your Wrapped is built, and only that is saved. Turning it off deletes it. 
 - Team mode: teammates' photos are read only if someone turns on "Use our Slack photos". Whoever connected Slack and the people who wrote most in the chosen channels, up to 18, are shown as pixels, without names. Guests, bots and people who left are skipped, and anyone can be removed, which deletes their pixels and keeps them out of later builds.
+- Cards of their own (`set_extra_cards`, from any MCP app): up to 5 cards (plain text and one emoji, drawn as pixel art in the card's scene) about anything the person picks, made from whatever the assistant can reach (its other connectors, local files such as Claude Code's or Cursor's logs, a search), or from a connector it asks them to add. The assistant works out the numbers where it runs and sends only totals and short labels; the server keeps only the card text, checked for length, and the assistant adds only the cards the person picks after seeing their exact text, since anyone with the story link sees them. Nothing is added unless they choose it.
 - The reviewer card stays off until the admin types a display name and ticks that the person said yes.
 - The Truto integrated accounts are deleted as soon as a build finishes. Exception: if GitHub's rate limit cut the reviews short, they stay while the build waits an hour and reads the rest by itself (the PRs already read are kept as timestamps only). Disconnecting a tool stops that.
 - "Delete my Wrapped" deletes the saved totals, any remaining connection and the share link.
@@ -71,5 +72,5 @@ Each Wrapped is a Truto tenant `wrapped-<share id>` (never the admin id, which T
 - Reopened-ticket card: needs status history (Jira changelog via Proxy API).
 - Microsoft Teams: not wired. GitLab, Bitbucket and the ticket tools other than Jira are untried on real accounts.
 - No auth beyond the unguessable Wrapped link, and calls are only limited per address (200 a minute, 1,000 for MCP).
-- Image per card (the summary card exports as a PNG) and 9:16 video export.
+- Image per card (the summary card exports as a PNG).
 - KV can show build progress up to a minute late away from where it was written.

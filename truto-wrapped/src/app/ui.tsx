@@ -19,7 +19,7 @@ export const Logo = ({ className = '' }: { className?: string }) => <svg viewBox
 export function Header({ dark = true }: { dark?: boolean }) {
   return (
     <header className="mx-auto flex w-full max-w-[1240px] items-center justify-between gap-5 px-[max(4vw,20px)] py-5">
-      <a href="/" className="flex items-baseline gap-[.28em] text-[26px] font-black leading-none tracking-[-.04em]"><Logo className="h-[.74em]" />Wrapped</a>
+      <a href="/" className="flex items-baseline gap-[.28em] text-2xl font-black leading-none tracking-tight"><Logo className="h-[.74em]" />Wrapped</a>
       <a href={TRUTO} target="_blank" rel="noopener" className={`text-sm font-bold ${dark ? '' : 'text-mute'}`}>truto.one</a>
     </header>
   );
