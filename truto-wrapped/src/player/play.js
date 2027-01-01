@@ -1,5 +1,5 @@
 // Truto Wrapped player, ported from the single-page version: play(D, share) runs the whole story inside #stage.
-// Every motion is a Web Animation (so pausing is document.getAnimations()); GSAP drives the card transition.
+// Every motion is a Web Animation (so pausing is document.getAnimations()).
 import {sprite} from '@/engine/sprites.js';
 import {snd,sndInit,tone,noise,IN,music} from '@/engine/audio.js';
 import {icon,keys,toggleFullscreen,onFullscreen} from '@/engine/ui.js';

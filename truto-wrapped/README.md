@@ -1,13 +1,34 @@
 # Truto Wrapped
 
-A Spotify-Wrapped-style year in review for a team, built from its work tools through Truto's unified APIs.
+A Spotify-Wrapped-style year in review for a team, built from its work tools through Truto's unified APIs. See one at [wrapped.builtwithtruto.dev](https://wrapped.builtwithtruto.dev).
 
-Vite + React + TypeScript + Tailwind for the pages, and a Hono API, all served by one Cloudflare Worker (`wrangler.jsonc`): each Wrapped in its own Durable Object, links and build progress in KV. To run it on your own Truto account, follow [SETUP.md](SETUP.md). In dev, the Cloudflare Vite plugin runs the same Worker locally.
+## Run your own
+
+Try it with made-up data first. It needs Node.js 22.12 or later, and no account or token:
+
+```bash
+git clone https://github.com/trutohq/truto-sample-apps
+cd truto-sample-apps/truto-wrapped
+npm install
+npm run demo          # http://localhost:8787, or the address it prints
+```
+
+For your own numbers, you need:
+
+- A [Truto account](https://app.truto.one/signup) with the unified APIs: the Pro add-on, or its 30-day trial on the Free plan.
+- For Slack cards, your own Slack app. One link fills it in for you.
+- To put it online, a Cloudflare account on the Workers paid plan.
+
+**[SETUP.md](SETUP.md) has every step.** Follow it by hand, or open this folder in your coding agent and say "Follow SETUP.md".
+
+## How it's built
+
+Vite + React + TypeScript + Tailwind for the pages, and a Hono API, all served by one Cloudflare Worker (`wrangler.jsonc`): each Wrapped in its own Durable Object, links and build progress in KV. In dev, the Cloudflare Vite plugin runs the same Worker locally.
 
 - `src/main.tsx`: picks the page. `/w` is the story, anything else is setup.
 - `src/app/Setup.tsx`: setup page. Start a Wrapped, connect tools with Truto's Connect UI (Link SDK, vendored in `src/vendor/`), pick Slack channels, build, hide cards, share, delete.
-- `src/app/Maker.tsx`: "Make it you", where someone builds their own character. The choices live in `src/lib/look.ts`, which also makes the 18 neutral people in a team's story. Truto's own team only appears in the sample and on the start page.
-- `src/app/Player.tsx`: the share page. `/w?s=<share>` plays real numbers; with no `?s=` it plays the labelled sample. The story itself is `src/player/play.js` (ported as-is; GSAP drives the card transition), sprites and sound from `src/engine/`.
+- `src/app/Maker.tsx`: "Make it you", where someone builds their own character. The choices live in `src/lib/look.ts`, which also makes the 18 neutral people in a team's story. The made-up people in the sample and on the start page are in `src/player/team.js`.
+- `src/app/Player.tsx`: the share page. `/w?s=<share>` plays real numbers; with no `?s=` it plays the labelled sample. The story itself is `src/player/play.js` (plain JavaScript and Web Animations), its video is `src/player/video.js`, sprites and sound from `src/engine/`.
 - `src/player/avatar.js`: puts that portrait on your character.
 - `src/worker.ts`: the JSON API (Hono), and the MCP server at `/mcp`.
 - `src/build.ts`: builds run as a Cloudflare Workflow, so the tab can be closed. Progress is kept in KV as `progress:<id>`; a build that is silent for 3 minutes counts as stopped.
