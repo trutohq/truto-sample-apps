@@ -7,8 +7,8 @@ const ROWS: { part: keyof Look; name: string }[] = [
   { part: 'beard', name: 'Beard' }, { part: 'moustache', name: 'Moustache' }, { part: 'jewellery', name: 'Jewellery' }, { part: 'top', name: 'Clothes' }, { part: 'topColour', name: 'Clothes colour' }, { part: 'topColour2', name: 'Second colour' },
 ];
 
-type Props = { look: Look; onChange: (l: Look) => void; face?: string; photo: null | { on: boolean; note: string; set: (on: boolean) => void }; hint?: React.ReactNode };
-export function Maker({ look, onChange, face, photo, hint }: Props) {
+type Props = { look: Look; onChange: (l: Look) => void; face?: string; photo: null | { on: boolean; note: string; set: (on: boolean) => void } };
+export function Maker({ look, onChange, face, photo }: Props) {
   return (
     <section aria-labelledby="maker" className="mt-5 grid gap-x-10 gap-y-6 rounded-3xl bg-lilac p-6 lg:grid-cols-[280px_1fr]">
       <div className="flex flex-col">
@@ -35,7 +35,6 @@ export function Maker({ look, onChange, face, photo, hint }: Props) {
           <input type="checkbox" className="size-5 shrink-0 accent-ink" checked={photo.on} onChange={e => photo.set(e.target.checked)} />
           <span><b className="font-extrabold">Use my profile photo as the head.</b> {photo.note}</span>
         </label>}
-        {hint && <p className="max-w-[68ch] text-sm font-medium leading-snug">{hint}</p>}
       </div>
     </section>
   );
